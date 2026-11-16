@@ -4,19 +4,23 @@
         <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     </PropertyGroup>
     <ItemGroup>
-        <!-- Avalonia packages -->
-        <!-- Important: keep version in sync! -->
+        <!-- Avalonia packages — keep all Avalonia.* versions in sync -->
         <PackageVersion Include="Avalonia" Version="12.1.6" />
         <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.6" />
         <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.1.6" />
         <PackageVersion Include="Avalonia.Desktop" Version="12.1.6" />
-        <PackageVersion Include="Avalonia.iOS" Version="12.1.6" />
-        <PackageVersion Include="Avalonia.Browser" Version="12.1.6" />
         <PackageVersion Include="Avalonia.Android" Version="12.1.6" />
-        <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
 
+        <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
+        <PackageVersion Include="Xamarin.AndroidX.Core.SplashScreen" Version="1.0.1.15" />
         <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 
-        <PackageVersion Include="Xamarin.AndroidX.Core.SplashScreen" Version="1.0.1.15" />
+        <!-- echo additions -->
+        <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+
+        <!-- test stack -->
+        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+        <PackageVersion Include="xunit" Version="2.9.3" />
+        <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.1" />
     </ItemGroup>
 </Project>
