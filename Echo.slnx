@@ -1,0 +1,11 @@
+﻿<Solution>
+  <Project Path="Echo.Android/Echo.Android.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="Echo.Browser/Echo.Browser.csproj" />
+  <Project Path="Echo.Desktop/Echo.Desktop.csproj" />
+  <Project Path="Echo.iOS/Echo.iOS.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="Echo/Echo.csproj" />
+</Solution>
