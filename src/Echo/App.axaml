@@ -1,15 +1,32 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="using:Echo"
              x:Class="Echo.App"
-             RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="Light">
 
-    <Application.DataTemplates>
-        <local:ViewLocator />
-    </Application.DataTemplates>
+  <Application.Styles>
+    <FluentTheme />
 
-    <Application.Styles>
-        <FluentTheme />
-    </Application.Styles>
+    <!-- echo design tokens (temporary minimal set; Material pass comes in Phase 5) -->
+    <Style Selector="Border.topBar, Border.bottomBar">
+      <Setter Property="Background" Value="#FFEEEEF2" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="#FFF7F7FA" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Button.iconButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="Button.navItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.navItem.active">
+      <Setter Property="Background" Value="#240078D4" />
+    </Style>
+  </Application.Styles>
 </Application>

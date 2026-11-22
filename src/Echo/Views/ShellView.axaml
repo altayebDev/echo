@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Echo.Core.ViewModels;assembly=Echo.Core"
+             xmlns:nav="clr-namespace:Echo.Core.Navigation;assembly=Echo.Core"
+             xmlns:views="clr-namespace:Echo.Views"
+             x:Class="Echo.Views.ShellView"
+             x:DataType="vm:ShellViewModel">
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- Top app bar -->
+    <Border Grid.Row="0" Classes="topBar" Padding="10,8">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button Classes="iconButton" Command="{Binding ToggleDrawerCommand}">
+          <PathIcon Width="22" Height="22" Data="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>
+        </Button>
+        <TextBlock Text="{Binding CurrentPageTitle}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Border>
+
+    <!-- Drawer + page region -->
+    <SplitView Grid.Row="1"
+               IsPaneOpen="{Binding IsDrawerOpen, Mode=TwoWay}"
+               DisplayMode="Overlay"
+               OpenPaneLength="260">
+      <SplitView.Pane>
+        <StackPanel Margin="0,12">
+          <TextBlock Text="echo" Margin="16,0,16,12" FontSize="20" FontWeight="Bold"/>
+          <ItemsControl ItemsSource="{Binding DrawerItems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="nav:NavigationItem">
+                <Button Classes="navItem" Classes.active="{Binding IsSelected}" Margin="8,2"
+                        Command="{Binding $parent[ItemsControl].((vm:ShellViewModel)DataContext).NavigateToCommand}"
+                        CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="14">
+                    <PathIcon Width="22" Height="22" Data="{Binding Icon}"/>
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </SplitView.Pane>
+
+      <!-- Page region: implicit DataTemplates map ViewModel type → View -->
+      <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+        <ContentControl.DataTemplates>
+          <DataTemplate x:DataType="vm:HomeViewModel"><views:HomePage/></DataTemplate>
+          <DataTemplate x:DataType="vm:ProfileViewModel"><views:ProfilePage/></DataTemplate>
+          <DataTemplate x:DataType="vm:AudiogramViewModel"><views:AudiogramPage/></DataTemplate>
+          <DataTemplate x:DataType="vm:SettingsViewModel"><views:SettingsPage/></DataTemplate>
+          <DataTemplate x:DataType="vm:AboutViewModel"><views:AboutPage/></DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
+    </SplitView>
+
+    <!-- Bottom navigation bar -->
+    <Border Grid.Row="2" Classes="bottomBar" Padding="8,4">
+      <ItemsControl ItemsSource="{Binding BottomItems}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="24"/>
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="nav:NavigationItem">
+            <Button Classes="navItem" Classes.active="{Binding IsSelected}"
+                    Command="{Binding $parent[ItemsControl].((vm:ShellViewModel)DataContext).NavigateToCommand}"
+                    CommandParameter="{Binding}">
+              <StackPanel Orientation="Vertical" Spacing="2">
+                <PathIcon Width="22" Height="22" Data="{Binding Icon}"/>
+                <TextBlock Text="{Binding Label}" FontSize="11"/>
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+  </Grid>
+</UserControl>

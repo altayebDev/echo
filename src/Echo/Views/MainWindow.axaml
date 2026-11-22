@@ -1,12 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:Echo.ViewModels"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:views="using:Echo.Views"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        xmlns:views="clr-namespace:Echo.Views"
         x:Class="Echo.Views.MainWindow"
-        Icon="/Assets/avalonia-logo.ico"
-        Title="Echo">
-        <views:MainView />
+        Title="echo" Width="400" Height="720" MinWidth="360" MinHeight="640">
+  <views:ShellView />
 </Window>
