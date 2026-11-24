@@ -11,8 +11,15 @@ namespace Echo;
 
 public sealed class App : Application
 {
+    /// <summary>
+    /// Platform heads (Desktop, Android) inject their audio adapters through this hook
+    /// before the app starts. Dependency inversion at the process boundary: the shared
+    /// composition root cannot know its heads, so the heads hand it their pieces.
+    /// </summary>
+    public static Action<IServiceCollection>? PlatformConfiguration { get; set; }
+    
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
-
+    
     public override void OnFrameworkInitializationCompleted()
     {
         IServiceProvider services = ConfigureServices();
@@ -42,19 +49,22 @@ public sealed class App : Application
         services.AddSingleton<INavigationService, NavigationService>();
 
         // Page ViewModels as singletons: navigation state survives page switches.
+        services.AddSingleton<ShellViewModel>();
         services.AddSingleton<HomeViewModel>();
-        services.AddSingleton<ProfileViewModel>();
         services.AddSingleton<AudiogramViewModel>();
+        services.AddSingleton<ProfileViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AboutViewModel>();
 
-        services.AddSingleton(_ => new NavigationItem(NavigationRegion.BottomBar, "Home", Icons.Home, new HomeViewModel()));
-        services.AddSingleton(_ => new NavigationItem(NavigationRegion.BottomBar, "Profile", Icons.Profile, new ProfileViewModel()));
-        services.AddSingleton(_ => new NavigationItem(NavigationRegion.Drawer, "Audiogram", Icons.Audiogram, new AudiogramViewModel()));
-        services.AddSingleton(_ => new NavigationItem(NavigationRegion.Drawer, "Settings", Icons.Settings, new SettingsViewModel()));
-        services.AddSingleton(_ => new NavigationItem(NavigationRegion.Drawer, "About", Icons.About, new AboutViewModel()));
+        // Navigation items resolve their page from the container at first use,
+        // so the page instance IS the singleton registered above.
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Profile", Icons.Profile, sp.GetRequiredService<ProfileViewModel>()));
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Audiogram", Icons.Audiogram, sp.GetRequiredService<AudiogramViewModel>()));
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Settings", Icons.Settings, sp.GetRequiredService<SettingsViewModel>()));
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "About", Icons.About, sp.GetRequiredService<AboutViewModel>()));
 
-        services.AddSingleton<ShellViewModel>();
+        PlatformConfiguration?.Invoke(services);
 
         return services.BuildServiceProvider();
     }

@@ -17,6 +17,7 @@
 
         <!-- echo additions -->
         <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+        <PackageVersion Include="PortAudioSharp2" Version="1.0.6" />
 
         <!-- test stack -->
         <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

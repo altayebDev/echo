@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="PortAudioSharp2" />
   </ItemGroup>
 
   <ItemGroup>
