@@ -10,7 +10,7 @@ namespace Echo.Desktop.Audio;
 /// it needs frames; we hand it what the pipeline wrote into the bridge ring, zero-filling
 /// any shortfall with silence — silence always beats garbage.
 /// </summary>
-internal sealed class PortAudioSink : IHeadsetSink
+internal sealed class PortAudioSink : IHeadsetSink, IDisposable
 {
     private const int BridgeCapacity = 8192;
 
@@ -105,4 +105,6 @@ internal sealed class PortAudioSink : IHeadsetSink
         }
         return StreamCallbackResult.Continue;
     }
+    
+    public void Dispose() => Stop();
 }

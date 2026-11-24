@@ -9,7 +9,7 @@ namespace Echo.Desktop.Audio;
 /// Adapter: microphone via PortAudio. The device's audio thread pushes frames into a
 /// lock-free SPSC ring; the pipeline thread drains it through the IMicrophoneSource port.
 /// </summary>
-internal sealed class PortAudioSource : IMicrophoneSource
+internal sealed class PortAudioSource : IMicrophoneSource, IDisposable
 {
     private const int BridgeCapacity = 8192;   // power of two · ~170 ms headroom at 48 kHz mono
 
@@ -109,4 +109,6 @@ internal sealed class PortAudioSource : IMicrophoneSource
         }
         return StreamCallbackResult.Continue;
     }
+    
+    public void Dispose() => Stop();
 }
