@@ -2,20 +2,30 @@
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Echo.Android.Audio;
 
-namespace Echo.Android
+namespace Echo.Android;
+
+/// <summary>
+/// Avalonia 12 host: the AppBuilder is composed in the android Application subclass,
+/// which Android instantiates at process start — BEFORE any activity runs.
+/// </summary>
+[Application]
+public class Application : AvaloniaAndroidApplication<App>
 {
-    [Application]
-    public class Application : AvaloniaAndroidApplication<App>
+    // Android creates this object through this JNI constructor — do not remove.
+    protected Application(nint javaReference, JniHandleOwnership transfer)
+        : base(javaReference, transfer)
     {
-        protected Application(nint javaReference, JniHandleOwnership transfer) : base(javaReference, transfer)
-        {
-        }
+    }
 
-        protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
-        {
-            return base.CustomizeAppBuilder(builder)
+    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
+    {
+        // Composition-root hook: the android host contributes its audio adapters.
+        // Runs before App.OnFrameworkInitializationCompleted → ConfigureServices reads it.
+        App.PlatformConfiguration = AndroidAudioModule.Register;   // ← wired with the adapters
+        
+        return base.CustomizeAppBuilder(builder)
             .WithInterFont();
-        }
     }
 }

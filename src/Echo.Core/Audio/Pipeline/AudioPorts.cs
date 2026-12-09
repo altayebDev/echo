@@ -12,7 +12,7 @@ public interface IMicrophoneSource
 
     void Stop();
 
-    /// <summary>Blocks up to timeoutMs; copies at most frames frames into buffer. Returns frames copied (0 = nothing yet).</summary>
+    /// <summary>Blocks up to timeoutMs; copies at most frames into buffer. Returns frames copied (0 = nothing yet).</summary>
     int Read(short[] buffer, int frames, int timeoutMs);
 }
 

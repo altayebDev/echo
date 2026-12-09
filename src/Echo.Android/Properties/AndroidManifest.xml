@@ -1,10 +1,15 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
-	<uses-permission android:name="android.permission.INTERNET" />
-	<application android:label="Echo" android:icon="@drawable/Icon" />
-  
-  <!-- Phase 2: microphone capture for the hear-through engine -->
+  <!-- Template default; harmless to keep. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Phase 2: microphone capture for the hear-through engine.
+       RECORD_AUDIO is a "dangerous" permission: declared here AND consented at runtime. -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
-  <application android:label="echo" android:icon="@drawable/icon"
-               android:allowBackup="false" android:supportsRtl="true" />
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <application
+    android:label="echo"
+    android:icon="@drawable/icon"
+    android:allowBackup="false"
+    android:supportsRtl="true" />
 </manifest>

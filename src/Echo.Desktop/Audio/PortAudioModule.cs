@@ -10,11 +10,16 @@ public static class PortAudioModule
 {
     public static void Register(IServiceCollection services)
     {
-        services.AddSingleton<AudioPipeline>(_ =>
+        // Shared instance: the pipeline reads Gain while processing samples,
+        // HomeViewModel's slider writes it from the UI thread.
+        services.AddSingleton<GainStage>();
+
+        services.AddSingleton<AudioPipeline>(sp =>
         {
             var source = new PortAudioSource(AudioFormat.Mono16Bit48k);
             var sink = new PortAudioSink(AudioFormat.Mono16Bit48k);
-            return new AudioPipeline(source, sink, AudioFormat.Mono16Bit48k);
+            return new AudioPipeline(source, sink, AudioFormat.Mono16Bit48k,
+                stages: [sp.GetRequiredService<GainStage>()]);
         });
 
         // Same instance, exposed under the port the ViewModel consumes.

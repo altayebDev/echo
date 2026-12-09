@@ -1,0 +1,95 @@
+// src/Echo.Android/Audio/AndroidAudioSink.cs
+using Android.Media;
+using Android.Util;
+using Echo.Core.Audio;
+using Echo.Core.Audio.Pipeline;
+using AudioFormat = Echo.Core.Audio.AudioFormat;
+using AndroidFormat = Android.Media.AudioFormat;
+
+namespace Echo.Android.Audio;
+
+/// <summary>
+/// Adapter: headset via AudioTrack in blocking STREAM mode. AudioTrack.Write BLOCKS
+/// while playback drains the buffer — the pipeline thread is throttled by real playback,
+/// so AudioTrack itself is the clock. That's why there is no producer thread here.
+/// </summary>
+internal sealed class AndroidAudioSink : IHeadsetSink, IDisposable
+{
+    private const string Tag = "echo";
+
+    private AudioTrack? _track;
+
+    public AudioFormat Format { get; }
+
+    public AndroidAudioSink(AudioFormat format) => Format = format;
+
+    public void Start()
+    {
+        if (_track is not null) return;
+
+        int minBytes = AudioTrack.GetMinBufferSize(Format.SampleRate, ChannelOut.Mono, Encoding.Pcm16bit);
+        if (minBytes <= 0)
+            throw new InvalidOperationException(
+                $"AudioTrack.GetMinBufferSize rejected {Format.SampleRate} Hz mono PCM16 on this device.");
+
+        int bufferBytes = minBytes * 2;
+
+        var attrBuilder = new AudioAttributes.Builder();
+        attrBuilder.SetUsage(AudioUsageKind.Media);
+        attrBuilder.SetContentType(AudioContentType.Music);
+
+        var fmtBuilder = new AndroidFormat.Builder();
+        fmtBuilder.SetSampleRate(Format.SampleRate);
+        fmtBuilder.SetEncoding(Encoding.Pcm16bit);
+        fmtBuilder.SetChannelMask(ChannelOut.Mono);
+
+        var trackBuilder = new AudioTrack.Builder();
+        trackBuilder.SetAudioAttributes(attrBuilder.Build()!);
+        trackBuilder.SetAudioFormat(fmtBuilder.Build()!);
+        trackBuilder.SetTransferMode(AudioTrackMode.Stream);
+        trackBuilder.SetBufferSizeInBytes(bufferBytes);
+
+        AudioTrack track = trackBuilder.Build()!;
+
+        try
+        {
+            track.Play();   // authoritative init check: throws IllegalStateException unless STATE_INITIALIZED
+        }
+        catch (Exception ex)
+        {
+            track.Release();
+            throw new InvalidOperationException(
+                $"AudioTrack refused to start ({Format.SampleRate} Hz mono PCM16, {bufferBytes} B buffer).", ex);
+        }
+
+        _track = track;
+        Log.Info(Tag, $"[echo] headset started · AudioTrack {Format.SampleRate} Hz mono PCM16 · buffer {bufferBytes} B");
+    }
+
+    public void Stop()
+    {
+        int underruns = 0;
+        if (OperatingSystem.IsAndroidVersionAtLeast(24))
+        {
+            try { underruns = _track?.UnderrunCount ?? 0; } catch { /* diagnostic sugar only */ }
+        }
+        try { _track?.Stop(); } catch { /* best-effort teardown */ }
+        try { _track?.Release(); } catch { /* best-effort teardown */ }
+        _track = null;
+        Log.Info(Tag, $"[echo] headset stopped · underruns: {underruns}");
+    }
+
+    public void Write(short[] buffer, int frames)
+    {
+        if (_track is null)
+            throw new InvalidOperationException("AndroidAudioSink.Write called before Start().");
+
+        int written = _track.Write(buffer, 0, frames);   // blocks while playback drains the buffer
+        if (written < 0)
+            throw new InvalidOperationException($"AudioTrack.Write failed with code {written}.");
+        if (written < frames)
+            throw new InvalidOperationException($"AudioTrack.Write short write: {written}/{frames} frames.");
+    }
+
+    public void Dispose() => Stop();
+}
