@@ -191,7 +191,7 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
 
     private static bool HasBluetoothInput(AudioManager am)
     {
-        var devices = am.GetDevices(GetDevicesTargets.Outputs);
+        var devices = am.GetDevices(GetDevicesTargets.Outputs) ?? Array.Empty<AudioDeviceInfo>();
         foreach (var device in devices)
         {
             if (device.Type == AudioDeviceType.BluetoothSco)

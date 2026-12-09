@@ -22,9 +22,9 @@ namespace Echo.Android.Controls;
 /// (a music app can steal media buttons while it is the latest active
 /// session), Dispose in OnDestroy.
 /// </summary>
-public sealed class AndroidMediaButtonController : MediaSession.Callback, IDisposable
+public sealed class AndroidMediaButtonController : IDisposable
 {
-    private const string Tag = "EchoAudio";
+    private const string Tag = "echo";   // unified with AndroidAudioSource → one `adb logcat -s echo` filter
     private readonly MediaSession _session;
     private bool _disposed;
 
@@ -32,6 +32,14 @@ public sealed class AndroidMediaButtonController : MediaSession.Callback, IDispo
     {
         _session = new MediaSession(context, "EchoListeningSession");
         _session.SetFlags(MediaSessionFlags.HandlesMediaButtons);
+
+        // Android 12+ only routes media buttons to sessions it considers
+        // media-capable; a playback state with actions is what qualifies us.
+        _session.SetPlaybackState(new PlaybackState.Builder()
+            .SetActions(PlaybackState.ActionPlayPause)
+            .SetState(PlaybackStateCode.Stopped, 0, 0f)
+            .Build());
+
         _session.SetCallback(new Callback());
         _session.Active = true;
         Log.Info(Tag, "[echo] media button session active");
