@@ -37,7 +37,7 @@
           <TextBlock Text="{Binding VolumePercent}" VerticalAlignment="Center" Opacity="0.6"/>
           <TextBlock Text="%" VerticalAlignment="Center" Opacity="0.6"/>
         </StackPanel>
-        <Slider Minimum="0" Maximum="400"
+        <Slider Minimum="0" Maximum="1000"
                 Value="{Binding VolumePercent}"
                 TickFrequency="10"
                 Width="240" HorizontalAlignment="Left"/>

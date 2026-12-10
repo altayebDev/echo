@@ -12,7 +12,7 @@ public sealed class GainStage : IAudioStage
 {
     /// <summary>Linear gain multiplier bounds. 1.0 = unity, 4.0 = +12 dB, 0 = mute.</summary>
     public const float MinGain = 0f;
-    public const float MaxGain = 4f;
+    public const float MaxGain = 10f;
 
     private volatile float _gain = 1f;
 

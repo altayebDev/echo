@@ -40,7 +40,7 @@ public partial class HomeViewModel : ViewModelBase
     // 200 = +6 dB, 400 = +12 dB (ceiling).
     partial void OnVolumePercentChanged(int value)
     {
-        _gainStage?.Gain = Math.Clamp(value, 0, 400) / 100f;
+        _gainStage?.Gain = Math.Clamp(value, 0, 1000) / 100f;
     }
 
     public bool IsRunning => _engine.State

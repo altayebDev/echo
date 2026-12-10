@@ -1,4 +1,6 @@
 // src/Echo.Android/Audio/AndroidAudioSink.cs
+
+using System.Diagnostics;
 using Android.Media;
 using Android.Util;
 using Echo.Core.Audio;
@@ -16,8 +18,10 @@ namespace Echo.Android.Audio;
 internal sealed class AndroidAudioSink : IHeadsetSink, IDisposable
 {
     private const string Tag = "echo";
-
     private AudioTrack? _track;
+    
+    private int _lastUnderruns;
+    private long _startTs;
 
     public AudioFormat Format { get; }
 
@@ -62,6 +66,8 @@ internal sealed class AndroidAudioSink : IHeadsetSink, IDisposable
                 $"AudioTrack refused to start ({Format.SampleRate} Hz mono PCM16, {bufferBytes} B buffer).", ex);
         }
 
+        _startTs = Stopwatch.GetTimestamp();
+        _lastUnderruns = 0;
         _track = track;
         Log.Info(Tag, $"[echo] headset started · AudioTrack {Format.SampleRate} Hz mono PCM16 · buffer {bufferBytes} B");
     }
@@ -85,6 +91,12 @@ internal sealed class AndroidAudioSink : IHeadsetSink, IDisposable
             throw new InvalidOperationException("AndroidAudioSink.Write called before Start().");
 
         int written = _track.Write(buffer, 0, frames);   // blocks while playback drains the buffer
+        var u = _track.UnderrunCount;
+        if (u != _lastUnderruns)
+        {
+            Log.Info(Tag, $"[echo] underrun delta +{u - _lastUnderruns} (total {u}) at t={Stopwatch.GetElapsedTime(_startTs).TotalMilliseconds:F0} ms");
+            _lastUnderruns = u;
+        }
         if (written < 0)
             throw new InvalidOperationException($"AudioTrack.Write failed with code {written}.");
         if (written < frames)
