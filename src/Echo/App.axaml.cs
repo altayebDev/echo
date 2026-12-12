@@ -6,6 +6,7 @@ using Echo.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Avalonia.Markup.Xaml;
 using Echo.Design;
+using Echo.Core.Audiometry;
 
 namespace Echo;
 
@@ -55,6 +56,10 @@ public sealed class App : Application
         services.AddSingleton<ProfileViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AboutViewModel>();
+        
+        var audioDir = Path.Combine(Application.Context.FilesDir!.AbsolutePath, "audiogram");
+        services.AddSingleton<IAudiogramStore>(new JsonAudiogramStore(audioDir));
+        services.AddSingleton<IEditingWindow>(new JsonEditingWindowStore(audioDir));
 
         // Navigation items resolve their page from the container at first use,
         // so the page instance IS the singleton registered above.
