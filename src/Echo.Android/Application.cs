@@ -23,7 +23,11 @@ public class Application : AvaloniaAndroidApplication<App>
     {
         // Composition-root hook: the android host contributes its audio adapters.
         // Runs before App.OnFrameworkInitializationCompleted → ConfigureServices reads it.
-        App.PlatformConfiguration = AndroidAudioModule.Register;   // ← wired with the adapters
+        App.PlatformConfiguration = services =>
+        {
+            Audio.AndroidAudioModule.Register(services);       // audio adapters
+            Storage.AndroidStorageModule.Register(services);   // audiogram JSON stores
+        };
         
         return base.CustomizeAppBuilder(builder)
             .WithInterFont();
