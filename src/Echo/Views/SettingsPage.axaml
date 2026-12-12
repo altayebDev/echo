@@ -15,9 +15,9 @@
                      Opacity="0.7" TextWrapping="Wrap"/>
           <ToggleSwitch Content="Allow editing (24 h)"
                         IsChecked="{Binding CanEditNormal, Mode=OneWay}"
-                        Command="{Binding EnableNormalEditingCommand}"/>
+                        Command="{Binding ToggleNormalEditingCommand}"/>
           <TextBlock Text="{Binding NormalEditingUntil}" Opacity="0.6" TextWrapping="Wrap"/>
-          <TextBlock Text="Tapping the switch while it is unlocked simply renews the 24-hour window; there is no manual way to lock it early."
+          <TextBlock Text="Tapping the switch locks the reference again immediately; the window also closes by itself after 24 hours."
                      FontSize="11" Opacity="0.5" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>

@@ -101,6 +101,31 @@ public sealed class JsonEditingWindowStoreTests
     }
 
     [Fact]
+    public void Disable_closes_the_window_and_persists_across_instances()
+    {
+        string dir = FreshDir();
+        try
+        {
+            var first = new JsonEditingWindowStore(dir);
+            first.EnableFor(TimeSpan.FromHours(24));
+            Assert.True(first.CanEditNormal);
+
+            first.Disable();
+
+            Assert.False(first.CanEditNormal);
+            Assert.Null(first.UntilUtc);
+
+            var second = new JsonEditingWindowStore(dir);   // simulates an app restart
+            Assert.False(second.CanEditNormal);             // a restart must not resurrect it
+            Assert.Null(second.UntilUtc);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Expired_window_is_closed()
     {
         string dir = FreshDir();
@@ -129,21 +154,55 @@ public sealed class SettingsViewModelTests
     private sealed class FakeEditingWindow : IEditingWindow
     {
         public bool Open;
+        public int EnableCount, DisableCount;
         public bool CanEditNormal => Open;
         public DateTimeOffset? UntilUtc => Open ? DateTimeOffset.UtcNow + TimeSpan.FromHours(24) : null;
-        public void EnableFor(TimeSpan duration) => Open = true;
+        public void EnableFor(TimeSpan duration) { Open = true; EnableCount++; }
+        public void Disable() { Open = false; DisableCount++; }
     }
 
     [Fact]
-    public void EnableNormalEditing_opens_a_24h_window()
+    public void ToggleNormalEditing_opens_a_24h_window_when_locked()
     {
         var window = new FakeEditingWindow();
         var vm = new SettingsViewModel(window);
         Assert.False(vm.CanEditNormal);
 
-        vm.EnableNormalEditingCommand.Execute(null);
+        vm.ToggleNormalEditingCommand.Execute(null);
 
         Assert.True(vm.CanEditNormal);
         Assert.NotNull(vm.NormalEditingUntil);
+        Assert.Equal(1, window.EnableCount);
+        Assert.Equal(0, window.DisableCount);
+    }
+
+    [Fact]
+    public void ToggleNormalEditing_locks_again_when_open()
+    {
+        var window = new FakeEditingWindow();
+        var vm = new SettingsViewModel(window);
+        vm.ToggleNormalEditingCommand.Execute(null);   // on
+        Assert.True(vm.CanEditNormal);
+
+        vm.ToggleNormalEditingCommand.Execute(null);   // off
+
+        Assert.False(vm.CanEditNormal);
+        Assert.Equal("Editing is locked.", vm.NormalEditingUntil);
+        Assert.Equal(1, window.EnableCount);
+        Assert.Equal(1, window.DisableCount);
+    }
+
+    [Fact]
+    public void ToggleNormalEditing_reopens_after_manual_lock()
+    {
+        var window = new FakeEditingWindow();
+        var vm = new SettingsViewModel(window);
+        vm.ToggleNormalEditingCommand.Execute(null);   // on
+        vm.ToggleNormalEditingCommand.Execute(null);   // off
+
+        vm.ToggleNormalEditingCommand.Execute(null);   // on again
+
+        Assert.True(vm.CanEditNormal);
+        Assert.Equal(2, window.EnableCount);
     }
 }

@@ -28,9 +28,17 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public partial string? NormalEditingUntil { get; set; }
 
     [RelayCommand]
-    private void EnableNormalEditing()
+    private void ToggleNormalEditing()
     {
-        _editingWindow.EnableFor(TimeSpan.FromHours(24));
+        if (_editingWindow.CanEditNormal)
+        {
+            _editingWindow.Disable();
+        }
+        else
+        {
+            _editingWindow.EnableFor(TimeSpan.FromHours(24));
+        }
+
         OnPropertyChanged(nameof(CanEditNormal));
         RefreshWindow();
     }

@@ -36,4 +36,10 @@ public sealed class JsonEditingWindowStore : IEditingWindow
         File.WriteAllText(_path,
             JsonSerializer.Serialize(new FileDto(DateTimeOffset.UtcNow + duration), Options));
     }
+
+    public void Disable()
+    {
+        // Persist the closed state too: a restart must not resurrect the window.
+        File.WriteAllText(_path, JsonSerializer.Serialize(new FileDto(null), Options));
+    }
 }

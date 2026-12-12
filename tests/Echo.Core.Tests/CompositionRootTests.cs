@@ -44,6 +44,7 @@ public sealed class CompositionRootTests
         public bool CanEditNormal => false;
         public DateTimeOffset? UntilUtc => null;
         public void EnableFor(TimeSpan duration) { }
+        public void Disable() { }
     }
 
     private static ServiceProvider BuildContainer()

@@ -34,6 +34,7 @@ public sealed class AudiogramViewModelTests
         public bool CanEditNormal => Open;
         public DateTimeOffset? UntilUtc => Open ? DateTimeOffset.UtcNow + TimeSpan.FromHours(24) : null;
         public void EnableFor(TimeSpan duration) => Open = true;
+        public void Disable() => Open = false;
     }
 
     private static (AudiogramViewModel Vm, FakeStore Store, FakeEditingWindow Window, NavigationService Nav) Build()
