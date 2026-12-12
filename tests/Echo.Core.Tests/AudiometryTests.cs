@@ -214,14 +214,16 @@ public sealed class AudiogramLabelTests
     public void Labels_use_invariant_digits_on_any_device_locale()
     {
         // An Arabic-locale device must still see Western digits in the
-        // chart and table: 250, 1000, 4k, 8k — never Arabic-Indic ones.
+        // chart and table: 250, 1k, 2k, 4k, 8k — never Arabic-Indic ones.
         CultureInfo original = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo("ar-EG");
 
             Assert.Equal("250", Audiogram.Label(250));
-            Assert.Equal("1000", Audiogram.Label(1000));
+            Assert.Equal("500", Audiogram.Label(500));
+            Assert.Equal("1k", Audiogram.Label(1000));
+            Assert.Equal("2k", Audiogram.Label(2000));
             Assert.Equal("4k", Audiogram.Label(4000));
             Assert.Equal("8k", Audiogram.Label(8000));
         }

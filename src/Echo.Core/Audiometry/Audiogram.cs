@@ -19,7 +19,7 @@ public sealed record Audiogram(
     public const int StepDb = 5;
 
     // Invariant on purpose: chart and table labels must show Western digits
-    // ("250", "1000", "4k") on every device locale — CA1305.
+    // ("250", "1k", "4k") on every device locale — CA1305.
     public static string Label(int hz) =>
         hz >= 1000 ? (hz / 1000).ToString(CultureInfo.InvariantCulture) + "k"
                    : hz.ToString(CultureInfo.InvariantCulture);

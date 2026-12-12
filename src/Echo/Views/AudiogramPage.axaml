@@ -18,6 +18,20 @@
     </Flyout>
   </UserControl.Resources>
 
+  <!-- Page-local styles live right here: <UserControl.Styles>. App-wide
+       classes (card, iconButton, navItem, …) live in App.axaml under
+       <Application.Styles>. -->
+  <UserControl.Styles>
+    <!-- +/- steppers: fixed square hit target, glyph centred in the box -->
+    <Style Selector="Button.stepper">
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+  </UserControl.Styles>
+
   <ScrollViewer Padding="20,16">
     <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
 
@@ -71,33 +85,36 @@
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:AudiogramRowViewModel">
+            <!-- Each stepper is a 34,*,34 grid: the − / + buttons stay pinned to
+                 its own column, so they can never spill into the neighbour and
+                 overlap (a 360 dp phone only leaves ~112 px per ear column). -->
             <Border Classes="card" Padding="12,8" Margin="0,0,0,8">
-              <Grid ColumnDefinitions="76,*,*">
+              <Grid ColumnDefinitions="48,*,*" ColumnSpacing="12">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Label}" FontSize="16" FontWeight="SemiBold"/>
                   <TextBlock Text="Hz" FontSize="10" Opacity="0.5"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2">
-                  <TextBlock Text="Left" FontSize="10" Opacity="0.5"/>
-                  <StackPanel Orientation="Horizontal" Spacing="4">
-                    <Button Width="34" Height="34" Padding="0" Content="-"
+                  <TextBlock Text="Left" FontSize="10" Opacity="0.5" TextAlignment="Center"/>
+                  <Grid ColumnDefinitions="34,*,34" MaxWidth="160">
+                    <Button Classes="stepper" Content="-"
                             Command="{Binding DecrementLeftCommand}"/>
-                    <TextBlock Text="{Binding LeftDb}" Width="44" FontSize="15"
+                    <TextBlock Grid.Column="1" Text="{Binding LeftDb}" FontSize="15"
                                TextAlignment="Center" VerticalAlignment="Center"/>
-                    <Button Width="34" Height="34" Padding="0" Content="+"
+                    <Button Grid.Column="2" Classes="stepper" Content="+"
                             Command="{Binding IncrementLeftCommand}"/>
-                  </StackPanel>
+                  </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="2">
-                  <TextBlock Text="Right" FontSize="10" Opacity="0.5"/>
-                  <StackPanel Orientation="Horizontal" Spacing="4">
-                    <Button Width="34" Height="34" Padding="0" Content="-"
+                  <TextBlock Text="Right" FontSize="10" Opacity="0.5" TextAlignment="Center"/>
+                  <Grid ColumnDefinitions="34,*,34" MaxWidth="160">
+                    <Button Classes="stepper" Content="-"
                             Command="{Binding DecrementRightCommand}"/>
-                    <TextBlock Text="{Binding RightDb}" Width="44" FontSize="15"
+                    <TextBlock Grid.Column="1" Text="{Binding RightDb}" FontSize="15"
                                TextAlignment="Center" VerticalAlignment="Center"/>
-                    <Button Width="34" Height="34" Padding="0" Content="+"
+                    <Button Grid.Column="2" Classes="stepper" Content="+"
                             Command="{Binding IncrementRightCommand}"/>
-                  </StackPanel>
+                  </Grid>
                 </StackPanel>
               </Grid>
             </Border>
