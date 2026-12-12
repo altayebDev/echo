@@ -10,9 +10,11 @@ namespace Echo.Core.Audio.Pipeline;
 /// </summary>
 public sealed class GainStage : IAudioStage
 {
-    /// <summary>Linear gain multiplier bounds. 1.0 = unity, 4.0 = +12 dB, 0 = mute.</summary>
+    /// <summary>Linear gain multiplier bounds. 1.0 = unity, 15.0 = +23.5 dB ceiling, 0 = mute.
+    /// 15.0 matches the three-stage volume slider (3 × 500 %). The soft limiter
+    /// delivered in Phase 4.4 makes this ceiling safe to ride.</summary>
     public const float MinGain = 0f;
-    public const float MaxGain = 10f;
+    public const float MaxGain = 15f;
 
     private volatile float _gain = 1f;
 

@@ -67,6 +67,9 @@ public sealed class CompositionRootTests
         // the exact factory shape from App.axaml.cs.
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", "M0 0", sp.GetRequiredService<HomeViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Profile", "M0 0", sp.GetRequiredService<ProfileViewModel>()));
+        // Drawer "Home" first — same comment as App.axaml.cs: the bottom bar is
+        // hidden on deeper pages, so the drawer is the way back to Home.
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Home", "M0 0", sp.GetRequiredService<HomeViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Audiogram", "M0 0", sp.GetRequiredService<AudiogramViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Settings", "M0 0", sp.GetRequiredService<SettingsViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "About", "M0 0", sp.GetRequiredService<AboutViewModel>()));
@@ -89,6 +92,8 @@ public sealed class CompositionRootTests
 
         // ShellViewModel's constructor navigates to the first bottom-bar item.
         Assert.IsType<HomeViewModel>(shell.CurrentPage);
+        Assert.True(shell.ShowBottomBar);           // Home is a root page
+        Assert.Equal("Home", shell.DrawerItems[0].Label);   // drawer leads with Home
     }
 
     [Fact]

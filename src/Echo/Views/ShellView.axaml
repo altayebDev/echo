@@ -55,8 +55,9 @@
       </ContentControl>
     </SplitView>
 
-    <!-- Bottom navigation bar -->
-    <Border Grid.Row="2" Classes="bottomBar" Padding="8,4">
+    <!-- Bottom navigation bar: only on the root pages (Home, Profile) -->
+    <Border Grid.Row="2" Classes="bottomBar" Padding="8,4"
+            IsVisible="{Binding ShowBottomBar}">
       <ItemsControl ItemsSource="{Binding BottomItems}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>

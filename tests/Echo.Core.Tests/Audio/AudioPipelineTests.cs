@@ -44,6 +44,26 @@ public class AudioPipelineTests
         Assert.Equal(EngineState.Failed, pipeline.State);
         Assert.NotNull(pipeline.LastError);
     }
+
+    [Fact]
+    public void Restarting_from_Failed_clears_the_last_error()
+    {
+        var source = new RecoverableSource();
+        using var pipeline = new AudioPipeline(source, new FakeSink(), AudioFormat.Mono16Bit48k);
+
+        pipeline.Start();
+        Assert.Equal(EngineState.Failed, pipeline.State);
+        Assert.NotNull(pipeline.LastError);
+
+        source.Recover();
+        pipeline.Start();   // fresh attempt straight from Failed — no Stop() in between
+
+        Assert.Equal(EngineState.Running, pipeline.State);
+        Assert.Null(pipeline.LastError);   // the stale banner must not survive the retry
+
+        pipeline.Stop();
+        Assert.Equal(EngineState.Stopped, pipeline.State);
+    }
 }
 
 /// <summary>
@@ -106,5 +126,22 @@ internal sealed class ThrowingSource : IMicrophoneSource
     public AudioFormat Format { get; } = AudioFormat.Mono16Bit48k;
     public void Start() => throw new InvalidOperationException("simulated device open failure");
     public void Stop() { }
+    public int Read(short[] buffer, int frames, int timeoutMs) => 0;
+}
+
+/// <summary>Starts like a Bluetooth SCO link that never comes up, until Recover()
+/// simulates the headset finally connecting (e.g. the user paired it and retries).</summary>
+internal sealed class RecoverableSource : IMicrophoneSource
+{
+    private volatile bool _recovered;
+    public AudioFormat Format { get; } = AudioFormat.Mono16Bit48k;
+    public void Recover() => _recovered = true;
+    public void Stop() { }
+    public void Start()
+    {
+        if (!_recovered)
+            throw new InvalidOperationException(
+                "Bluetooth SCO link did not come up within 4 s (simulated).");
+    }
     public int Read(short[] buffer, int frames, int timeoutMs) => 0;
 }

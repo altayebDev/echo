@@ -7,6 +7,12 @@ namespace Echo.Core.ViewModels;
 
 public partial class HomeViewModel : ViewModelBase
 {
+    /// <summary>Each volume slider stage covers this many percent (0–500, 500–1000, 1000–1500).</summary>
+    public const int StageSpanPercent = 500;
+
+    /// <summary>3 stages × 500 % — matches GainStage.MaxGain (15.0×).</summary>
+    public const int MaxVolumePercent = 3 * StageSpanPercent;
+
     private readonly IAudioEngine _engine;
     private readonly GainStage? _gainStage;
     private readonly SynchronizationContext? _uiContext;
@@ -18,6 +24,7 @@ public partial class HomeViewModel : ViewModelBase
         _uiContext = SynchronizationContext.Current;   // captured on the UI thread
         _engine.StateChanged += OnEngineStateChanged;
         Refresh();
+        SyncProxies();
         ListeningControls.ToggleListening = () => ToggleEngineCommand.Execute(null);
     }
 
@@ -34,13 +41,62 @@ public partial class HomeViewModel : ViewModelBase
     private string? _lastError;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowStage2))]
+    [NotifyPropertyChangedFor(nameof(ShowStage3))]
     private int _volumePercent = 100;   // 100 % = unity gain (1.0)
 
-    // Slider → GainStage. 0 = mute, 100 = unity (no change),
-    // 200 = +6 dB, 400 = +12 dB (ceiling).
+    // The three visible sliders share one underlying volume. Each proxy always
+    // sits strictly inside its own slider's [Minimum, Maximum], so Avalonia never
+    // coerces an out-of-range value and echoes the coerced result back over the
+    // source of truth (the classic multi-range-slider feedback bug).
+    [ObservableProperty]
+    private int _stage1;   // 0–500
+
+    [ObservableProperty]
+    private int _stage2;   // 500–1000
+
+    [ObservableProperty]
+    private int _stage3;   // 1000–1500
+
+    private bool _syncingProxies;
+
+    /// <summary>The second slider appears once the first reaches its 500 % end.</summary>
+    public bool ShowStage2 => VolumePercent >= StageSpanPercent;
+
+    /// <summary>The third slider appears once the second reaches its 1000 % end.</summary>
+    public bool ShowStage3 => VolumePercent >= 2 * StageSpanPercent;
+
+    // Slider → GainStage. 0 = mute, 100 = unity (no change), 1500 = 15.0× ceiling.
     partial void OnVolumePercentChanged(int value)
     {
-        _gainStage?.Gain = Math.Clamp(value, 0, 1000) / 100f;
+        _gainStage?.Gain = Math.Clamp(value, 0, MaxVolumePercent) / 100f;
+        SyncProxies();
+    }
+
+    partial void OnStage1Changed(int value) => SetVolumeFromSlider(value);
+    partial void OnStage2Changed(int value) => SetVolumeFromSlider(value);
+    partial void OnStage3Changed(int value) => SetVolumeFromSlider(value);
+
+    private void SetVolumeFromSlider(int value)
+    {
+        if (_syncingProxies || value == VolumePercent) return;
+        VolumePercent = Math.Clamp(value, 0, MaxVolumePercent);
+    }
+
+    private void SyncProxies()
+    {
+        if (_syncingProxies) return;
+        _syncingProxies = true;
+        try
+        {
+            Stage1 = Math.Min(VolumePercent, StageSpanPercent);
+            Stage2 = Math.Clamp(VolumePercent, StageSpanPercent, 2 * StageSpanPercent);
+            Stage3 = Math.Clamp(VolumePercent, 2 * StageSpanPercent, 3 * StageSpanPercent);
+        }
+        finally
+        {
+            _syncingProxies = false;
+        }
     }
 
     public bool IsRunning => _engine.State
@@ -51,7 +107,9 @@ public partial class HomeViewModel : ViewModelBase
     {
         try
         {
-            if (_engine.State == EngineState.Stopped) _engine.Start();
+            // Failed counts as stopped: pressing Start again makes a fresh
+            // attempt — which also clears the stale error banner.
+            if (_engine.State is EngineState.Stopped or EngineState.Failed) _engine.Start();
             else _engine.Stop();
         }
         catch (Exception ex)

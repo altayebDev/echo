@@ -11,7 +11,12 @@ public interface IAudioEngine
 {
     EngineState State { get; }
     PipelineMetrics Metrics { get; }
+
+    /// <summary>The failure of the most recent attempt, if any. Cleared at the
+    /// start of every fresh Start() — including a restart straight from Failed —
+    /// so the UI banner never shows a stale failure from an earlier attempt.</summary>
     Exception? LastError { get; }
+
     event EventHandler? StateChanged;
     void Start();
     void Stop();

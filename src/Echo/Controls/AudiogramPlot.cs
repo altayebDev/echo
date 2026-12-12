@@ -138,7 +138,8 @@ public sealed class AudiogramPlot : Control
                 new Point(padLeft, y), new Point(padLeft + plotW, y));
             if (major)
             {
-                var ft = Text(db.ToString(), labelBrush);
+                // Invariant: dB axis numbers stay Western digits on every device locale.
+                var ft = Text(db.ToString(CultureInfo.InvariantCulture), labelBrush);
                 context.DrawText(ft, new Point(padLeft - 5 - ft.Width, y - ft.Height / 2));
             }
         }

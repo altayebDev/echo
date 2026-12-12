@@ -57,7 +57,28 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
 
     public void Start()
     {
-        if (State != EngineState.Stopped) return;
+        EngineState current = State;
+        if (current is EngineState.Starting or EngineState.Running or EngineState.Stopping) return;
+
+        // A failed attempt may have left devices half-open (e.g. the sink opened,
+        // then the mic threw) — tear them down exactly like Stop() would, so a
+        // retry starts from a clean slate.
+        if (current == EngineState.Failed)
+        {
+            _stopping = true;
+            _captureThread?.Join(500);
+            _processThread?.Join(500);
+            _captureThread = null;
+            _processThread = null;
+            try { _source.Stop(); _sink.Stop(); }
+            catch { /* best-effort teardown; the device may already be closed */ }
+        }
+
+        // Fresh attempt: drop the stale error. The red banner describes the
+        // previous attempt only; if this one fails, Start's catch block sets a
+        // new LastError immediately.
+        LastError = null;
+
         TransitionTo(EngineState.Starting);
         try
         {

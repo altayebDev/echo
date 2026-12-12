@@ -60,6 +60,9 @@ public sealed class App : Application
         // so the page instance IS the singleton registered above.
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Profile", Icons.Profile, sp.GetRequiredService<ProfileViewModel>()));
+        // Drawer "Home" comes first: the bottom bar is hidden on deeper pages,
+        // so the drawer is the way back to Home (and from there to Profile).
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Audiogram", Icons.Audiogram, sp.GetRequiredService<AudiogramViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Settings", Icons.Settings, sp.GetRequiredService<SettingsViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "About", Icons.About, sp.GetRequiredService<AboutViewModel>()));
