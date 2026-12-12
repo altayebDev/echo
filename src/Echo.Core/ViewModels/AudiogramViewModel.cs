@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
@@ -194,5 +195,6 @@ public sealed partial class AudiogramViewModel : ViewModelBase
         SavedNote = $"Saved {Local(audiogram.SavedAt)} · edits save automatically";
     }
 
-    private static string Local(DateTimeOffset t) => t.ToLocalTime().ToString("ddd d MMM, HH:mm");
+    // Explicit CurrentCulture: display text, so localized day/month names are intended.
+    private static string Local(DateTimeOffset t) => t.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture);
 }

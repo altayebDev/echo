@@ -26,7 +26,9 @@ public sealed class CompositionRootTests
         public EngineState State => EngineState.Stopped;
         public PipelineMetrics Metrics => new(0, 0, 0);
         public Exception? LastError => null;
+#pragma warning disable CS0067 // required by IAudioEngine; the fake never raises it
         public event EventHandler? StateChanged;
+#pragma warning restore CS0067
         public void Start() { }
         public void Stop() { }
     }

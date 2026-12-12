@@ -1,4 +1,6 @@
 // src/Echo.Core/Audiometry/Audiogram.cs
+using System.Globalization;
+
 namespace Echo.Core.Audiometry;
 
 public enum AudiogramKind { Patient, Normal }
@@ -16,7 +18,11 @@ public sealed record Audiogram(
     public const int MaxDb = 120;
     public const int StepDb = 5;
 
-    public static string Label(int hz) => hz >= 4000 ? $"{hz / 1000}k" : hz.ToString();
+    // Invariant on purpose: chart and table labels must show Western digits
+    // ("250", "1000", "4k") on every device locale — CA1305.
+    public static string Label(int hz) =>
+        hz >= 4000 ? (hz / 1000).ToString(CultureInfo.InvariantCulture) + "k"
+                   : hz.ToString(CultureInfo.InvariantCulture);
 
     public static Audiogram Seed(AudiogramKind kind) => new(
         kind, DateTimeOffset.UtcNow, new[]

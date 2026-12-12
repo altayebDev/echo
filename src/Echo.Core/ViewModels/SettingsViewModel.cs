@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
@@ -46,7 +47,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private void RefreshWindow()
     {
         NormalEditingUntil = _editingWindow.CanEditNormal
-            ? "Editing is open until " + _editingWindow.UntilUtc?.ToLocalTime().ToString("ddd d MMM, HH:mm") + "."
+            // Explicit CurrentCulture: display text, so localized day/month names are intended.
+            ? "Editing is open until " + _editingWindow.UntilUtc?.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture) + "."
             : "Editing is locked.";
     }
 }

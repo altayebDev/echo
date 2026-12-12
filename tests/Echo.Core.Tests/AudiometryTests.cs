@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Echo.Core.Audiometry;
@@ -204,5 +205,29 @@ public sealed class SettingsViewModelTests
 
         Assert.True(vm.CanEditNormal);
         Assert.Equal(2, window.EnableCount);
+    }
+}
+
+public sealed class AudiogramLabelTests
+{
+    [Fact]
+    public void Labels_use_invariant_digits_on_any_device_locale()
+    {
+        // An Arabic-locale device must still see Western digits in the
+        // chart and table: 250, 1000, 4k, 8k — never Arabic-Indic ones.
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("ar-EG");
+
+            Assert.Equal("250", Audiogram.Label(250));
+            Assert.Equal("1000", Audiogram.Label(1000));
+            Assert.Equal("4k", Audiogram.Label(4000));
+            Assert.Equal("8k", Audiogram.Label(8000));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 }
