@@ -1,7 +1,44 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Echo.Core.Audiometry;
+
 namespace Echo.Core.ViewModels;
 
-public sealed class SettingsViewModel : ViewModelBase
+/// <summary>Settings. Phase 5 brings full persistence and presets; for now the
+/// page hosts the 24-hour editing window for the normal-hearing audiogram.</summary>
+public sealed partial class SettingsViewModel : ViewModelBase
 {
+    private readonly IEditingWindow _editingWindow;
+
+    public SettingsViewModel(IEditingWindow editingWindow)
+    {
+        _editingWindow = editingWindow;
+        RefreshWindow();
+    }
+
     public override string Title => "Settings";
+
     public string Hint => "Persistence, amplification presets and safety limits arrive in Phase 5.";
+
+    /// <summary>True while the 24-hour normal-hearing editing window is open.
+    /// Re-read on every access, so it self-corrects after the window expires.</summary>
+    public bool CanEditNormal => _editingWindow.CanEditNormal;
+
+    [ObservableProperty]
+    public partial string? NormalEditingUntil { get; set; }
+
+    [RelayCommand]
+    private void EnableNormalEditing()
+    {
+        _editingWindow.EnableFor(TimeSpan.FromHours(24));
+        OnPropertyChanged(nameof(CanEditNormal));
+        RefreshWindow();
+    }
+
+    private void RefreshWindow()
+    {
+        NormalEditingUntil = _editingWindow.CanEditNormal
+            ? "Editing is open until " + _editingWindow.UntilUtc?.ToLocalTime().ToString("ddd d MMM, HH:mm") + "."
+            : "Editing is locked.";
+    }
 }

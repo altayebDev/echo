@@ -1,9 +1,26 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
-             x:Class="Echo.Views.SettingsPage">
-  Welcome to Avalonia!
-</UserControl>
+             xmlns:vm="clr-namespace:Echo.Core.ViewModels;assembly=Echo.Core"
+             x:Class="Echo.Views.SettingsPage"
+             x:DataType="vm:SettingsViewModel">
+  <ScrollViewer Padding="20,16">
+    <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
+      <TextBlock Text="Settings" FontSize="24" FontWeight="Bold"/>
+      <TextBlock Text="{Binding Hint}" Opacity="0.7" TextWrapping="Wrap"/>
 
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Normal-hearing audiogram" FontWeight="SemiBold"/>
+          <TextBlock Text="The reference (normal) audiogram is normally read-only. Unlock it here to correct the reference values — the window stays open for 24 hours and then closes by itself."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <ToggleSwitch Content="Allow editing (24 h)"
+                        IsChecked="{Binding CanEditNormal, Mode=OneWay}"
+                        Command="{Binding EnableNormalEditingCommand}"/>
+          <TextBlock Text="{Binding NormalEditingUntil}" Opacity="0.6" TextWrapping="Wrap"/>
+          <TextBlock Text="Tapping the switch while it is unlocked simply renews the 24-hour window; there is no manual way to lock it early."
+                     FontSize="11" Opacity="0.5" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
