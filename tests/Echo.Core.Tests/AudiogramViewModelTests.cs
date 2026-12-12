@@ -42,8 +42,7 @@ public sealed class AudiogramViewModelTests
         var window = new FakeEditingWindow();
         var settings = new SettingsViewModel(window);
         var nav = new NavigationService();
-        var items = new List<NavigationItem> { new(NavigationRegion.Drawer, "Settings", "M0 0", settings) };
-        var vm = new AudiogramViewModel(store, window, nav, items);
+        var vm = new AudiogramViewModel(store, window, nav, settings);
         return (vm, store, window, nav);
     }
 
@@ -136,6 +135,6 @@ public sealed class AudiogramViewModelTests
 
         vm.OpenSettingsCommand.Execute(null);
 
-        Assert.Equal("Settings", nav.Current?.Title);
+        Assert.IsType<SettingsViewModel>(nav.Current);
     }
 }

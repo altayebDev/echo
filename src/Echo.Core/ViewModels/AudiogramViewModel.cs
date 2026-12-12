@@ -79,18 +79,24 @@ public sealed partial class AudiogramViewModel : ViewModelBase
     private readonly IAudiogramStore _store;
     private readonly IEditingWindow _editingWindow;
     private readonly INavigationService _navigation;
-    private readonly NavigationItem? _settingsItem;
+    private readonly SettingsViewModel _settingsPage;
 
+    // NOTE: this view model is itself resolved BY a NavigationItem factory, so it
+    // must never take IEnumerable<NavigationItem> as a constructor parameter —
+    // that re-enters the item being built and recurses forever (StackOverflow at
+    // startup, invisible to logcat). Injecting the Settings page directly keeps
+    // the dependency chain finite: AudiogramViewModel → SettingsViewModel →
+    // IEditingWindow.
     public AudiogramViewModel(
         IAudiogramStore store,
         IEditingWindow editingWindow,
         INavigationService navigation,
-        IEnumerable<NavigationItem> navigationItems)
+        SettingsViewModel settingsPage)
     {
         _store = store;
         _editingWindow = editingWindow;
         _navigation = navigation;
-        _settingsItem = navigationItems.FirstOrDefault(i => i.Label == "Settings");
+        _settingsPage = settingsPage;
 
         Load(AudiogramKind.Patient);   // the patient audiogram is the landing page
     }
@@ -143,13 +149,7 @@ public sealed partial class AudiogramViewModel : ViewModelBase
     private void DismissBlocked() => BlockedMessage = null;
 
     [RelayCommand]
-    private void OpenSettings()
-    {
-        if (_settingsItem is not null)
-        {
-            _navigation.NavigateTo(_settingsItem.ViewModel);
-        }
-    }
+    private void OpenSettings() => _navigation.NavigateTo(_settingsPage);
 
     private void Load(AudiogramKind kind)
     {
