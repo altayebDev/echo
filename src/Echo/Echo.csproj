@@ -21,4 +21,10 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <ProjectReference Include="..\Echo.Core\Echo.Core.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="Views\EqEditorPage.axaml.cs">
+      <DependentUpon>EqEditorPage.axaml</DependentUpon>
+    </Compile>
+  </ItemGroup>
 </Project>
