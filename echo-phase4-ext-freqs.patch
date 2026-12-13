@@ -1,0 +1,994 @@
+diff --git a/src/Echo.Android/Storage/AndroidStorageModule.cs b/src/Echo.Android/Storage/AndroidStorageModule.cs
+index ae1fb8b..c4f1a8e 100644
+--- a/src/Echo.Android/Storage/AndroidStorageModule.cs
++++ b/src/Echo.Android/Storage/AndroidStorageModule.cs
+@@ -1,6 +1,7 @@
+ using System.IO;
+ using Android.App;
+ using Echo.Core.Audiometry;
++using Echo.Core.Settings;
+ using Microsoft.Extensions.DependencyInjection;
+ 
+ namespace Echo.Android.Storage;
+@@ -14,5 +15,6 @@ public static class AndroidStorageModule
+         var dir = Path.Combine(Application.Context.FilesDir!.AbsolutePath, "audiogram");
+         services.AddSingleton<IAudiogramStore>(new JsonAudiogramStore(dir));
+         services.AddSingleton<IEditingWindow>(new JsonEditingWindowStore(dir));
++        services.AddSingleton<IViewOptions>(new JsonViewOptionsStore(dir));
+     }
+ }
+diff --git a/src/Echo.Core/Audio/Dsp/Equalizer.cs b/src/Echo.Core/Audio/Dsp/Equalizer.cs
+index d8175a4..8b0bdaa 100644
+--- a/src/Echo.Core/Audio/Dsp/Equalizer.cs
++++ b/src/Echo.Core/Audio/Dsp/Equalizer.cs
+@@ -4,10 +4,12 @@ using Echo.Core.Audiometry;
+ namespace Echo.Core.Audio.Dsp;
+ 
+ /// <summary>
+-/// The Phase 4 EQ engine: 7 peaking bands, one per audiogram frequency
+-/// (250 Hz … 8 kHz — BandFrequencies is cloned from Audiogram.Frequencies so
++/// The Phase 4 EQ engine: 9 peaking bands, one per audiogram frequency
++/// (125 Hz … 8 kHz — BandFrequencies is cloned from Audiogram.Frequencies so
+ /// the chart, the table and the EQ stay 1:1; never grow or reorder), running
+ /// in the float domain as a cascade of transposed direct-form-II biquads.
++/// The 125 Hz / 3 kHz bands exist in the model even while hidden in the UI, so
++/// the prescription covers the full audiogram either way.
+ ///
+ /// Threading model mirrors GainStage: gains are written from the UI thread
+ /// while the echo-process thread is inside Process. A gain change rebuilds an
+@@ -33,10 +35,10 @@ public sealed class Equalizer
+     /// Audiogram.Frequencies at type-initialisation time.</summary>
+     public static readonly int[] BandFrequencies = (int[])Audiogram.Frequencies.Clone();
+ 
+-    /// <summary>Number of bands (= Audiogram.Frequencies.Length = 7).</summary>
++    /// <summary>Number of bands (= Audiogram.Frequencies.Length = 9).</summary>
+     public static int BandCount => BandFrequencies.Length;
+ 
+-    /// <summary>Immutable snapshot of the 7 bands' normalised coefficients.
++    /// <summary>Immutable snapshot of the 9 bands' normalised coefficients.
+     /// One flat float[] (band × 5: B0, B1, B2, A1, A2) so publishing a change
+     /// is a single reference write and processing needs no bounds checks.</summary>
+     private sealed class CoeffSet
+@@ -83,7 +85,7 @@ public sealed class Equalizer
+         _coeffSet = Build(_bandGainDb);
+     }
+ 
+-    /// <summary>Processes one sample through the 7-band cascade.</summary>
++    /// <summary>Processes one sample through the 9-band cascade.</summary>
+     public float ProcessSample(float x)
+     {
+         CoeffSet c = _coeffSet;
+diff --git a/src/Echo.Core/Audio/Pipeline/EqualizerStage.cs b/src/Echo.Core/Audio/Pipeline/EqualizerStage.cs
+index a650bd0..3996385 100644
+--- a/src/Echo.Core/Audio/Pipeline/EqualizerStage.cs
++++ b/src/Echo.Core/Audio/Pipeline/EqualizerStage.cs
+@@ -4,8 +4,8 @@ using Echo.Core.Audio.Dsp;
+ namespace Echo.Core.Audio.Pipeline;
+ 
+ /// <summary>
+-/// Bridges the float-domain 7-band Equalizer (Phase 4.1) into the PCM16 stage
+-/// chain: short → float → 7 peaking bands → saturate back to short.
++/// Bridges the float-domain 9-band Equalizer (Phase 4.1) into the PCM16 stage
++/// chain: short → float → 9 peaking bands → saturate back to short.
+ /// Insert BEFORE GainStage (see GainStage's Phase 4 ordering note): band
+ /// shaping runs at unity-ish levels, the master boost comes last.
+ /// Band gains are driven by the audiogram prescription (Phase 4.2) through
+diff --git a/src/Echo.Core/Audiometry/Audiogram.cs b/src/Echo.Core/Audiometry/Audiogram.cs
+index a2b991b..08733ed 100644
+--- a/src/Echo.Core/Audiometry/Audiogram.cs
++++ b/src/Echo.Core/Audiometry/Audiogram.cs
+@@ -1,5 +1,6 @@
+ // src/Echo.Core/Audiometry/Audiogram.cs
+ using System.Globalization;
++using System.Linq;
+ 
+ namespace Echo.Core.Audiometry;
+ 
+@@ -12,8 +13,23 @@ public sealed record Audiogram(
+     DateTimeOffset SavedAt,
+     IReadOnlyList<FrequencyThresholds> Rows)
+ {
+-    // Fixed set — Phase 4 maps these 1:1 onto the 7 EQ bands. Never grow or reorder.
+-    public static readonly int[] Frequencies = { 250, 500, 1000, 2000, 4000, 6000, 8000 };
++    // Fixed set — Phase 4 maps these 1:1 onto the 9 EQ bands. Never grow or reorder.
++    // 125 Hz and 3 kHz are the standard-audiometry extras: measured and stored like
++    // any other row, but hidden in the UI until the user opts in (page menu or
++    // Settings) — most home sessions never touch them.
++    public static readonly int[] Frequencies = { 125, 250, 500, 1000, 2000, 3000, 4000, 6000, 8000 };
++
++    /// <summary>Frequencies hidden in the UI unless the user opts in.</summary>
++    public static readonly int[] ExtendedFrequencies = { 125, 3000 };
++
++    public static bool IsExtended(int hz) => Array.IndexOf(ExtendedFrequencies, hz) >= 0;
++
++    /// <summary>The frequencies the chart/table show under the given preference.
++    /// Hidden ones stay in the model (and keep feeding the EQ); they are a pure
++    /// display concern.</summary>
++    public static IReadOnlyList<int> VisibleFrequencies(bool showExtended) =>
++        showExtended ? Frequencies : Frequencies.Where(hz => !IsExtended(hz)).ToArray();
++
+     public const int MinDb = -10;
+     public const int MaxDb = 120;
+     public const int StepDb = 5;
+@@ -24,13 +40,18 @@ public sealed record Audiogram(
+         hz >= 1000 ? (hz / 1000).ToString(CultureInfo.InvariantCulture) + "k"
+                    : hz.ToString(CultureInfo.InvariantCulture);
+ 
++    // Patient and Normal seeds are identical on purpose: the prescription gain is
++    // half of (patient − normal), so a fresh install must prescribe 0 dB on every
++    // band until the user actually measures.
+     public static Audiogram Seed(AudiogramKind kind) => new(
+         kind, DateTimeOffset.UtcNow, new[]
+         {
++            new FrequencyThresholds(125,  15, 15),
+             new FrequencyThresholds(250,  10, 10),
+             new FrequencyThresholds(500,  10, 10),
+             new FrequencyThresholds(1000, 15, 15),
+             new FrequencyThresholds(2000, 10, 10),
++            new FrequencyThresholds(3000, 15, 15),
+             new FrequencyThresholds(4000, 15, 15),
+             new FrequencyThresholds(6000, 20, 20),
+             new FrequencyThresholds(8000, 25, 25),
+diff --git a/src/Echo.Core/Audiometry/JsonAudiogramStore.cs b/src/Echo.Core/Audiometry/JsonAudiogramStore.cs
+index e657ec3..459d992 100644
+--- a/src/Echo.Core/Audiometry/JsonAudiogramStore.cs
++++ b/src/Echo.Core/Audiometry/JsonAudiogramStore.cs
+@@ -27,14 +27,7 @@ public sealed class JsonAudiogramStore : IAudiogramStore
+             var dto = JsonSerializer.Deserialize<FileDto>(File.ReadAllText(path));
+             if (dto?.Rows is null) return Audiogram.Seed(kind);
+ 
+-            var rows = dto.Rows
+-                .OrderBy(r => r.Hz)
+-                .Select(r => new FrequencyThresholds(r.Hz, r.Left, r.Right))
+-                .ToList();
+-
+-            return IsValid(rows)
+-                ? new Audiogram(kind, dto.SavedAt, rows)
+-                : Audiogram.Seed(kind);
++            return new Audiogram(kind, dto.SavedAt, Normalize(kind, dto.Rows));
+         }
+         catch { return Audiogram.Seed(kind); }   // a corrupt file must never block the app
+     }
+@@ -47,11 +40,30 @@ public sealed class JsonAudiogramStore : IAudiogramStore
+             JsonSerializer.Serialize(dto, Options));
+     }
+ 
+-    private static bool IsValid(List<FrequencyThresholds> rows) =>
+-        rows.Count == Audiogram.Frequencies.Length &&
+-        rows.Zip(Audiogram.Frequencies).All(p => p.First.Hz == p.Second) &&
+-        rows.All(r => r.LeftDb >= Audiogram.MinDb && r.LeftDb <= Audiogram.MaxDb
+-                   && r.RightDb >= Audiogram.MinDb && r.RightDb <= Audiogram.MaxDb);
++    /// <summary>
++    /// Merges the stored rows into a full canonical row set, one row per
++    /// Audiogram.Frequencies entry. Rows the file carries for a known frequency
++    /// (with in-range values) are kept; anything else — pre-extended-frequency
++    /// files that only had 7 rows, unknown Hz entries, out-of-range values — is
++    /// filled from the kind's seed. Upgrading an old install therefore keeps
++    /// every measured threshold (125 Hz / 3 kHz just appear at their seed
++    /// values), and a partially corrupt file loses only its bad rows instead of
++    /// the whole audiogram.
++    /// </summary>
++    private static List<FrequencyThresholds> Normalize(AudiogramKind kind, List<RowDto> rows)
++    {
++        Dictionary<int, FrequencyThresholds> seed =
++            Audiogram.Seed(kind).Rows.ToDictionary(r => r.Hz);
++        Dictionary<int, FrequencyThresholds> stored = rows
++            .Where(r => seed.ContainsKey(r.Hz))
++            .Where(r => r.Left >= Audiogram.MinDb && r.Left <= Audiogram.MaxDb
++                     && r.Right >= Audiogram.MinDb && r.Right <= Audiogram.MaxDb)
++            .ToDictionary(r => r.Hz, r => new FrequencyThresholds(r.Hz, r.Left, r.Right));
++
++        return Audiogram.Frequencies
++            .Select(hz => stored.TryGetValue(hz, out FrequencyThresholds row) ? row : seed[hz])
++            .ToList();
++    }
+ 
+     private static string FileName(AudiogramKind kind) =>
+         kind == AudiogramKind.Patient ? "patient.json" : "normal.json";
+diff --git a/src/Echo.Core/Settings/IViewOptions.cs b/src/Echo.Core/Settings/IViewOptions.cs
+new file mode 100644
+index 0000000..c1625da
+--- /dev/null
++++ b/src/Echo.Core/Settings/IViewOptions.cs
+@@ -0,0 +1,10 @@
++// src/Echo.Core/Settings/IViewOptions.cs
++namespace Echo.Core.Settings;
++
++/// <summary>User display preferences that must survive an app restart.
++/// Phase 5 will grow this into the full settings surface; for now it carries
++/// the audiogram's extended-frequency visibility (125 Hz / 3 kHz).</summary>
++public interface IViewOptions
++{
++    bool ShowExtendedFrequencies { get; set; }
++}
+diff --git a/src/Echo.Core/Settings/JsonViewOptionsStore.cs b/src/Echo.Core/Settings/JsonViewOptionsStore.cs
+new file mode 100644
+index 0000000..766242b
+--- /dev/null
++++ b/src/Echo.Core/Settings/JsonViewOptionsStore.cs
+@@ -0,0 +1,41 @@
++// src/Echo.Core/Settings/JsonViewOptionsStore.cs
++using System.IO;
++using System.Text.Json;
++
++namespace Echo.Core.Settings;
++
++/// <summary>JSON-file backed IViewOptions: one small file next to the
++/// audiogram stores (same directory convention as JsonAudiogramStore).
++/// Read failures fall back to the default (extended frequencies hidden) —
++/// a corrupt preferences file must never block the app.</summary>
++public sealed class JsonViewOptionsStore : IViewOptions
++{
++    private sealed record FileDto(bool? ShowExtendedFrequencies);
++
++    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
++    private readonly string _path;
++
++    public JsonViewOptionsStore(string directory)
++    {
++        Directory.CreateDirectory(directory);
++        _path = Path.Combine(directory, "viewoptions.json");
++    }
++
++    public bool ShowExtendedFrequencies
++    {
++        get
++        {
++            try
++            {
++                return JsonSerializer.Deserialize<FileDto>(File.ReadAllText(_path))
++                       ?.ShowExtendedFrequencies ?? false;
++            }
++            catch { return false; }
++        }
++        set
++        {
++            File.WriteAllText(_path,
++                JsonSerializer.Serialize(new FileDto(value), Options));
++        }
++    }
++}
+diff --git a/src/Echo.Core/ViewModels/AudiogramViewModel.cs b/src/Echo.Core/ViewModels/AudiogramViewModel.cs
+index 98492a9..d0bb637 100644
+--- a/src/Echo.Core/ViewModels/AudiogramViewModel.cs
++++ b/src/Echo.Core/ViewModels/AudiogramViewModel.cs
+@@ -28,7 +28,8 @@ public sealed partial class AudiogramRowViewModel : ObservableObject
+ 
+     public int Hz { get; }
+ 
+-    /// <summary>Chart/table label per spec: 250, 500, 1000, 2000, 4k, 6k, 8k.</summary>
++    /// <summary>Chart/table label per spec: 125, 250, 500, 1k, 2k, 3k, 4k,
++    /// 6k, 8k — Western digits on every device locale.</summary>
+     public string Label => Audiogram.Label(Hz);
+ 
+     [ObservableProperty]
+@@ -99,6 +100,10 @@ public sealed partial class AudiogramViewModel : ViewModelBase
+         _navigation = navigation;
+         _settingsPage = settingsPage;
+ 
++        // The extended-frequency preference lives on the settings page (it is
++        // also reachable from Settings itself); mirror it into this page.
++        _settingsPage.PropertyChanged += OnSettingsPropertyChanged;
++
+         Load(AudiogramKind.Patient);   // the patient audiogram is the landing page
+     }
+ 
+@@ -118,6 +123,18 @@ public sealed partial class AudiogramViewModel : ViewModelBase
+     [ObservableProperty]
+     public partial ObservableCollection<AudiogramRowViewModel> Rows { get; set; } = [];
+ 
++    /// <summary>The rows the chart and table display: all nine when extended
++    /// frequencies are shown, otherwise only the seven standard ones. The row
++    /// view models themselves are reused either way, so edits persist
++    /// identically in both modes; hidden rows still exist (and still feed the
++    /// prescription) — visibility is a pure display concern.</summary>
++    [ObservableProperty]
++    public partial ObservableCollection<AudiogramRowViewModel> VisibleRows { get; set; } = [];
++
++    /// <summary>Whether 125 Hz / 3 kHz are shown, proxied from the settings
++    /// page so the page menu and the Settings toggle always agree.</summary>
++    public bool ShowExtended => _settingsPage.ShowExtended;
++
+     /// <summary>Normal-hearing thresholds drawn as a dashed reference curve
+     /// behind the patient's; null while the normal audiogram itself is shown.</summary>
+     [ObservableProperty]
+@@ -152,6 +169,9 @@ public sealed partial class AudiogramViewModel : ViewModelBase
+     [RelayCommand]
+     private void OpenSettings() => _navigation.NavigateTo(_settingsPage);
+ 
++    [RelayCommand]
++    private void ToggleShowExtended() => _settingsPage.ToggleShowExtendedCommand.Execute(null);
++
+     private void Load(AudiogramKind kind)
+     {
+         Kind = kind;
+@@ -169,8 +189,20 @@ public sealed partial class AudiogramViewModel : ViewModelBase
+         Reference = kind == AudiogramKind.Patient ? _store.Load(AudiogramKind.Normal).Rows : null;
+ 
+         SavedNote = $"Saved {Local(audiogram.SavedAt)} · edits save automatically";
++        RebuildVisibleRows();
+     }
+ 
++    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
++    {
++        if (e.PropertyName != nameof(SettingsViewModel.ShowExtended)) return;
++        OnPropertyChanged(nameof(ShowExtended));
++        RebuildVisibleRows();
++    }
++
++    private void RebuildVisibleRows() =>
++        VisibleRows = new ObservableCollection<AudiogramRowViewModel>(
++            _settingsPage.ShowExtended ? Rows : Rows.Where(r => !Audiogram.IsExtended(r.Hz)));
++
+     private bool MayEdit() => IsPatient || _editingWindow.CanEditNormal;
+ 
+     private void OnEditBlocked()
+diff --git a/src/Echo.Core/ViewModels/SettingsViewModel.cs b/src/Echo.Core/ViewModels/SettingsViewModel.cs
+index 4c34d2c..aed1720 100644
+--- a/src/Echo.Core/ViewModels/SettingsViewModel.cs
++++ b/src/Echo.Core/ViewModels/SettingsViewModel.cs
+@@ -2,25 +2,46 @@ using System.Globalization;
+ using CommunityToolkit.Mvvm.ComponentModel;
+ using CommunityToolkit.Mvvm.Input;
+ using Echo.Core.Audiometry;
++using Echo.Core.Settings;
+ 
+ namespace Echo.Core.ViewModels;
+ 
+ /// <summary>Settings. Phase 5 brings full persistence and presets; for now the
+-/// page hosts the 24-hour editing window for the normal-hearing audiogram.</summary>
++/// page hosts the 24-hour editing window for the normal-hearing audiogram and
++/// the extended-frequency visibility preference (125 Hz / 3 kHz).
++/// SettingsViewModel owns the IViewOptions-backed preference so both the
++/// Settings toggle and the audiogram page's three-dots menu share one source
++/// of truth.</summary>
+ public sealed partial class SettingsViewModel : ViewModelBase
+ {
+     private readonly IEditingWindow _editingWindow;
++    private readonly IViewOptions _viewOptions;
+ 
+-    public SettingsViewModel(IEditingWindow editingWindow)
++    public SettingsViewModel(IEditingWindow editingWindow, IViewOptions viewOptions)
+     {
+         _editingWindow = editingWindow;
++        _viewOptions = viewOptions;
+         RefreshWindow();
++        ShowExtended = _viewOptions.ShowExtendedFrequencies;
+     }
+ 
+     public override string Title => "Settings";
+ 
+     public string Hint => "Persistence, amplification presets and safety limits arrive in Phase 5.";
+ 
++    /// <summary>Whether the audiogram chart/table also show the extended
++    /// frequencies (125 Hz and 3 kHz). Persisted via IViewOptions; the
++    /// audiogram page's menu and the toggle below both flip it.</summary>
++    [ObservableProperty]
++    public partial bool ShowExtended { get; set; }
++
++    [RelayCommand]
++    private void ToggleShowExtended()
++    {
++        ShowExtended = !ShowExtended;
++        _viewOptions.ShowExtendedFrequencies = ShowExtended;   // survives a restart
++    }
++
+     /// <summary>True while the 24-hour normal-hearing editing window is open.
+     /// Re-read on every access, so it self-corrects after the window expires.</summary>
+     public bool CanEditNormal => _editingWindow.CanEditNormal;
+diff --git a/src/Echo.Desktop/Storage/DesktopStorageModule.cs b/src/Echo.Desktop/Storage/DesktopStorageModule.cs
+index e746cd7..7d3df7e 100644
+--- a/src/Echo.Desktop/Storage/DesktopStorageModule.cs
++++ b/src/Echo.Desktop/Storage/DesktopStorageModule.cs
+@@ -1,6 +1,7 @@
+ using System;
+ using System.IO;
+ using Echo.Core.Audiometry;
++using Echo.Core.Settings;
+ using Microsoft.Extensions.DependencyInjection;
+ 
+ namespace Echo.Desktop.Storage;
+@@ -16,5 +17,6 @@ public static class DesktopStorageModule
+             "Echo", "audiogram");
+         services.AddSingleton<IAudiogramStore>(new JsonAudiogramStore(dir));
+         services.AddSingleton<IEditingWindow>(new JsonEditingWindowStore(dir));
++        services.AddSingleton<IViewOptions>(new JsonViewOptionsStore(dir));
+     }
+ }
+diff --git a/src/Echo/Controls/AudiogramPlot.cs b/src/Echo/Controls/AudiogramPlot.cs
+index 9dc2c2e..5f283fe 100644
+--- a/src/Echo/Controls/AudiogramPlot.cs
++++ b/src/Echo/Controls/AudiogramPlot.cs
+@@ -16,11 +16,14 @@ namespace Echo.Controls;
+ 
+ /// <summary>
+ /// Draws an audiogram: the left ear (blue, X markers) and right ear (red, O
+-/// markers) threshold curves over the seven fixed frequencies, log-spaced on
+-/// the x axis, dB HL from −10 (top) to 120 (bottom) on the y axis. An optional
+-/// reference series (the normal-hearing audiogram) is drawn as a dashed grey
+-/// line behind the curves. Redraws live: it observes the bound collection and
+-/// every row's LeftDb/RightDb property.
++/// markers) threshold curves over the fixed audiogram frequencies, log-spaced
++/// on the x axis, dB HL from −10 (top) to 120 (bottom) on the y axis. An
++/// optional reference series (the normal-hearing audiogram) is drawn as a
++/// dashed grey line behind the curves. The extended frequencies (125 Hz,
++/// 3 kHz) are drawn only when ShowExtended is set — hidden ones are excluded
++/// from the axis entirely so the visible bands keep a familiar spread.
++/// Redraws live: it observes the bound collection and every row's
++/// LeftDb/RightDb property.
+ /// </summary>
+ public sealed class AudiogramPlot : Control
+ {
+@@ -30,9 +33,12 @@ public sealed class AudiogramPlot : Control
+     public static readonly StyledProperty<IEnumerable?> ReferenceProperty =
+         AvaloniaProperty.Register<AudiogramPlot, IEnumerable?>(nameof(Reference));
+ 
++    public static readonly StyledProperty<bool> ShowExtendedProperty =
++        AvaloniaProperty.Register<AudiogramPlot, bool>(nameof(ShowExtended));
++
+     static AudiogramPlot()
+     {
+-        AffectsRender<AudiogramPlot>(RowsProperty, ReferenceProperty);
++        AffectsRender<AudiogramPlot>(RowsProperty, ReferenceProperty, ShowExtendedProperty);
+     }
+ 
+     /// <summary>ItemsSource of AudiogramRowViewModel (or anything with Hz, LeftDb, RightDb).</summary>
+@@ -49,6 +55,14 @@ public sealed class AudiogramPlot : Control
+         set => SetValue(ReferenceProperty, value);
+     }
+ 
++    /// <summary>Whether the extended frequencies (125 Hz / 3 kHz) get their own
++    /// axis slot, grid lines, labels and curve points.</summary>
++    public bool ShowExtended
++    {
++        get => GetValue(ShowExtendedProperty);
++        set => SetValue(ShowExtendedProperty, value);
++    }
++
+     private INotifyCollectionChanged? _observedCollection;
+     private readonly List<INotifyPropertyChanged> _observedRows = [];
+ 
+@@ -114,8 +128,9 @@ public sealed class AudiogramPlot : Control
+             return;
+         }
+ 
+-        double logMin = Math.Log10(Audiogram.Frequencies[0]);
+-        double logMax = Math.Log10(Audiogram.Frequencies[^1]);
++        IReadOnlyList<int> frequencies = Audiogram.VisibleFrequencies(ShowExtended);
++        double logMin = Math.Log10(frequencies[0]);
++        double logMax = Math.Log10(frequencies[^1]);
+         double dbSpan = Audiogram.MaxDb - Audiogram.MinDb;
+ 
+         double X(int hz) => padLeft + (Math.Log10(hz) - logMin) / (logMax - logMin) * plotW;
+@@ -144,8 +159,8 @@ public sealed class AudiogramPlot : Control
+             }
+         }
+ 
+-        // Vertical grid + frequency labels.
+-        foreach (int hz in Audiogram.Frequencies)
++        // Vertical grid + frequency labels (extended ones only when shown).
++        foreach (int hz in frequencies)
+         {
+             double x = X(hz);
+             context.DrawLine(new Pen(gridBrush), new Point(x, padTop), new Point(x, padTop + plotH));
+@@ -162,13 +177,16 @@ public sealed class AudiogramPlot : Control
+         if (Reference is not null)
+         {
+             Point[] pts = Reference.OfType<FrequencyThresholds>()
++                .Where(r => frequencies.Contains(r.Hz))
+                 .OrderBy(r => r.Hz)
+                 .Select(r => new Point(X(r.Hz), Y((r.LeftDb + r.RightDb) / 2.0)))
+                 .ToArray();
+             DrawCurve(context, pts, new Pen(referenceBrush, 1.5, new DashStyle([4, 3], 0)), null, referenceBrush);
+         }
+ 
+-        List<AudiogramRowViewModel> rows = Rows?.OfType<AudiogramRowViewModel>().OrderBy(r => r.Hz).ToList() ?? [];
++        List<AudiogramRowViewModel> rows = Rows?.OfType<AudiogramRowViewModel>()
++            .Where(r => frequencies.Contains(r.Hz))
++            .OrderBy(r => r.Hz).ToList() ?? [];
+         DrawCurve(context,
+             rows.Select(r => new Point(X(r.Hz), Y(r.LeftDb))).ToArray(),
+             new Pen(leftBrush, 2, null, PenLineCap.Round, PenLineJoin.Round), 'X', leftBrush);
+diff --git a/src/Echo/Views/AudiogramPage.axaml b/src/Echo/Views/AudiogramPage.axaml
+index 7a42b9b..367592f 100644
+--- a/src/Echo/Views/AudiogramPage.axaml
++++ b/src/Echo/Views/AudiogramPage.axaml
+@@ -51,6 +51,10 @@
+               <MenuItem Header="Normal hearing" Command="{Binding ShowNormalCommand}"/>
+               <Separator/>
+               <MenuItem Header="Save now" Command="{Binding SaveCommand}"/>
++              <Separator/>
++              <MenuItem Header="Show 125 Hz &amp; 3 kHz"
++                        IsChecked="{Binding ShowExtended, Mode=OneWay}"
++                        Command="{Binding ToggleShowExtendedCommand}"/>
+             </MenuFlyout>
+           </Button.Flyout>
+         </Button>
+@@ -72,17 +76,19 @@
+         </StackPanel>
+       </Border>
+ 
+-      <!-- Threshold curves (Phase 3.4) -->
++      <!-- Threshold curves (Phase 3.4); extended frequencies only when shown -->
+       <Border Classes="card" Padding="12,10">
+         <StackPanel Spacing="8">
+-          <controls:AudiogramPlot Rows="{Binding Rows}" Reference="{Binding Reference}" Height="260"/>
++          <controls:AudiogramPlot Rows="{Binding VisibleRows}" ShowExtended="{Binding ShowExtended}"
++                                  Reference="{Binding Reference}" Height="260"/>
+           <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                      Text="X = left ear · O = right ear · grey dashes = normal hearing · dB HL, worse hearing lower"/>
+         </StackPanel>
+       </Border>
+ 
+-      <!-- Threshold table: 7 frequencies x (left, right) steppers, 5 dB steps -->
+-      <ItemsControl ItemsSource="{Binding Rows}">
++      <!-- Threshold table: 9 frequencies x (left, right) steppers, 5 dB steps;
++           125 Hz / 3 kHz stay hidden until shown via the page menu or Settings -->
++      <ItemsControl ItemsSource="{Binding VisibleRows}">
+         <ItemsControl.ItemTemplate>
+           <DataTemplate x:DataType="vm:AudiogramRowViewModel">
+             <!-- Each stepper is a 34,*,34 grid: the − / + buttons stay pinned to
+diff --git a/src/Echo/Views/SettingsPage.axaml b/src/Echo/Views/SettingsPage.axaml
+index 1aa0e4d..521c0dc 100644
+--- a/src/Echo/Views/SettingsPage.axaml
++++ b/src/Echo/Views/SettingsPage.axaml
+@@ -8,6 +8,17 @@
+       <TextBlock Text="Settings" FontSize="24" FontWeight="Bold"/>
+       <TextBlock Text="{Binding Hint}" Opacity="0.7" TextWrapping="Wrap"/>
+ 
++      <Border Classes="card">
++        <StackPanel Spacing="8">
++          <TextBlock Text="Extended audiogram frequencies" FontWeight="SemiBold"/>
++          <TextBlock Text="Standard home audiometry covers 250 Hz to 8 kHz. Echo also measures 125 Hz and 3 kHz, but keeps them hidden so the chart and table stay familiar. Turn this on to show and edit them — they always participate in the prescription either way."
++                     Opacity="0.7" TextWrapping="Wrap"/>
++          <ToggleSwitch Content="Show 125 Hz &amp; 3 kHz"
++                        IsChecked="{Binding ShowExtended, Mode=OneWay}"
++                        Command="{Binding ToggleShowExtendedCommand}"/>
++        </StackPanel>
++      </Border>
++
+       <Border Classes="card">
+         <StackPanel Spacing="8">
+           <TextBlock Text="Normal-hearing audiogram" FontWeight="SemiBold"/>
+diff --git a/tests/Echo.Core.Tests/Audio/EqualizerTests.cs b/tests/Echo.Core.Tests/Audio/EqualizerTests.cs
+index 22c5eef..1b6feb2 100644
+--- a/tests/Echo.Core.Tests/Audio/EqualizerTests.cs
++++ b/tests/Echo.Core.Tests/Audio/EqualizerTests.cs
+@@ -219,10 +219,31 @@ public class EqualizerTests
+         eq.SetBandGain(0, -99f);
+         Assert.Equal(Equalizer.MinBandGainDb, eq.GetBandGain(0));
+ 
+-        Assert.Throws<ArgumentOutOfRangeException>(() => eq.GetBandGain(7));
++        Assert.Throws<ArgumentOutOfRangeException>(() => eq.GetBandGain(9));
+         Assert.Throws<ArgumentOutOfRangeException>(() => eq.SetBandGain(-1, 5f));
+     }
+ 
++    [Fact]
++    public void The_two_extended_bands_are_125_hz_and_3k_hz()
++    {
++        // 125 Hz / 3 kHz live in the EQ even while hidden in the UI: the
++        // prescription must cover the full audiogram either way.
++        Assert.Equal(125, Equalizer.BandFrequencies[0]);
++        Assert.Equal(3000, Equalizer.BandFrequencies[5]);
++        Assert.Equal(Audiogram.ExtendedFrequencies,
++            Equalizer.BandFrequencies.Where(Audiogram.IsExtended).ToArray());
++    }
++
++    [Fact]
++    public void Extended_band_boost_reaches_the_requested_db()
++    {
++        var eq = new Equalizer(48000);
++        eq.SetBandGain(0, 15f);   // 125 Hz band
++
++        double measured = MeasuredGainDb(eq, 125, 48000);
++        Assert.InRange(measured, 14.6, 15.4);
++    }
++
+     [Fact]
+     public void Sample_rate_below_twice_the_top_band_is_rejected()
+     {
+@@ -234,7 +255,7 @@ public class EqualizerTests
+ 
+     // ---- helpers ---------------------------------------------------------
+ 
+-    private const int band1000Hz = 2;   // Audiogram.Frequencies: 250, 500, [1000], 2000, 4k, 6k, 8k
++    private const int band1000Hz = 3;   // Audiogram.Frequencies: 125, 250, 500, [1000], 2000, 3k, 4k, 6k, 8k
+ 
+     private static float[] Sine(double hz, int sampleRate, int frames, float amplitude)
+     {
+@@ -287,7 +308,7 @@ public class EqualizerStageTests
+     public void Stage_boosts_a_sine_in_the_short_domain()
+     {
+         var stage = new EqualizerStage(48000);
+-        stage.Equalizer.SetBandGain(2, 12f);   // 1 kHz band
++        stage.Equalizer.SetBandGain(3, 12f);   // 1 kHz band
+ 
+         const int frames = 9600;
+         var input = new short[frames];
+@@ -306,7 +327,7 @@ public class EqualizerStageTests
+     public void Stage_saturates_instead_of_wrapping()
+     {
+         var stage = new EqualizerStage(48000);
+-        stage.Equalizer.SetBandGain(0, 40f);   // 250 Hz band, ×100 in linear terms
++        stage.Equalizer.SetBandGain(1, 40f);   // 250 Hz band, ×100 in linear terms
+ 
+         const int frames = 9600;
+         var buffer = new short[frames];
+diff --git a/tests/Echo.Core.Tests/AudiogramViewModelTests.cs b/tests/Echo.Core.Tests/AudiogramViewModelTests.cs
+index e9012a4..d8489ad 100644
+--- a/tests/Echo.Core.Tests/AudiogramViewModelTests.cs
++++ b/tests/Echo.Core.Tests/AudiogramViewModelTests.cs
+@@ -3,6 +3,7 @@ using System.Collections.Generic;
+ using System.Linq;
+ using Echo.Core.Audiometry;
+ using Echo.Core.Navigation;
++using Echo.Core.Settings;
+ using Echo.Core.ViewModels;
+ using Xunit;
+ 
+@@ -37,11 +38,16 @@ public sealed class AudiogramViewModelTests
+         public void Disable() => Open = false;
+     }
+ 
++    private sealed class FakeViewOptions : IViewOptions
++    {
++        public bool ShowExtendedFrequencies { get; set; }
++    }
++
+     private static (AudiogramViewModel Vm, FakeStore Store, FakeEditingWindow Window, NavigationService Nav) Build()
+     {
+         var store = new FakeStore();
+         var window = new FakeEditingWindow();
+-        var settings = new SettingsViewModel(window);
++        var settings = new SettingsViewModel(window, new FakeViewOptions());
+         var nav = new NavigationService();
+         var vm = new AudiogramViewModel(store, window, nav, settings);
+         return (vm, store, window, nav);
+@@ -138,4 +144,48 @@ public sealed class AudiogramViewModelTests
+ 
+         Assert.IsType<SettingsViewModel>(nav.Current);
+     }
++
++    [Fact]
++    public void Extended_frequencies_are_hidden_by_default_but_present_in_the_model()
++    {
++        var (vm, _, _, _) = Build();
++
++        Assert.False(vm.ShowExtended);
++        Assert.Equal(Audiogram.Frequencies.Length, vm.Rows.Count);          // all 9 rows exist
++        Assert.Equal(Audiogram.VisibleFrequencies(false).Count, vm.VisibleRows.Count);
++        Assert.DoesNotContain(vm.VisibleRows, r => Audiogram.IsExtended(r.Hz));
++    }
++
++    [Fact]
++    public void Toggling_extended_frequencies_shows_all_nine_rows()
++    {
++        var (vm, _, _, _) = Build();
++
++        vm.ToggleShowExtendedCommand.Execute(null);
++
++        Assert.True(vm.ShowExtended);
++        Assert.Equal(Audiogram.Frequencies.Length, vm.VisibleRows.Count);
++        Assert.Equal(125, vm.VisibleRows[0].Hz);
++        Assert.Equal(3000, vm.VisibleRows[5].Hz);
++
++        vm.ToggleShowExtendedCommand.Execute(null);
++
++        Assert.False(vm.ShowExtended);
++        Assert.Equal(Audiogram.VisibleFrequencies(false).Count, vm.VisibleRows.Count);
++    }
++
++    [Fact]
++    public void Visible_rows_reuse_the_same_row_models_so_hidden_edits_still_persist()
++    {
++        var (vm, store, _, _) = Build();
++
++        vm.ToggleShowExtendedCommand.Execute(null);
++        vm.VisibleRows[0].IncrementLeftCommand.Execute(null);   // 125 Hz row, now visible
++        vm.ToggleShowExtendedCommand.Execute(null);             // hide again
++        vm.VisibleRows[0].IncrementLeftCommand.Execute(null);   // now the 250 Hz row
++
++        Assert.Equal(2, store.SaveCount);
++        Assert.Equal(Audiogram.Seed(AudiogramKind.Patient).Rows[0].LeftDb + Audiogram.StepDb,
++            store.Patient.Rows[0].LeftDb);
++    }
+ }
+diff --git a/tests/Echo.Core.Tests/AudiometryTests.cs b/tests/Echo.Core.Tests/AudiometryTests.cs
+index a9f4e00..3777571 100644
+--- a/tests/Echo.Core.Tests/AudiometryTests.cs
++++ b/tests/Echo.Core.Tests/AudiometryTests.cs
+@@ -3,6 +3,7 @@ using System.Globalization;
+ using System.IO;
+ using System.Linq;
+ using Echo.Core.Audiometry;
++using Echo.Core.Settings;
+ using Echo.Core.ViewModels;
+ using Xunit;
+ 
+@@ -71,6 +72,81 @@ public sealed class JsonAudiogramStoreTests
+             Directory.Delete(dir, recursive: true);
+         }
+     }
++
++    // --- extended-frequency migration -------------------------------------
++    // Files written before 125 Hz / 3 kHz existed carry only 7 rows. Loading
++    // must keep every measured threshold and fill the two new rows from the
++    // seed — never silently reset the audiogram to a fresh install.
++
++    private static void WriteFile(string dir, string name, string json) =>
++        File.WriteAllText(Path.Combine(dir, name), json);
++
++    private static string OldSevenRowFile(int[] lefts, int[] rights, string extraRowsJson = "")
++    {
++        int[] hz = [250, 500, 1000, 2000, 4000, 6000, 8000];
++        var rows = string.Join(",",
++            hz.Select((f, i) => $"{{\"Hz\":{f},\"Left\":{lefts[i]},\"Right\":{rights[i]}}}"));
++        if (extraRowsJson.Length > 0)
++        {
++            rows += "," + extraRowsJson;
++        }
++
++        return $"{{\"SavedAt\":\"2026-01-01T00:00:00Z\",\"Rows\":[{rows}]}}";
++    }
++
++    [Fact]
++    public void Old_seven_row_file_is_upgraded_without_losing_measurements()
++    {
++        string dir = Path.Combine(Path.GetTempPath(), "echo-tests-" + Guid.NewGuid().ToString("N"));
++        try
++        {
++            Directory.CreateDirectory(dir);
++            WriteFile(dir, "patient.json", OldSevenRowFile(
++                [12, 22, 32, 42, 52, 62, 72], [15, 25, 35, 45, 55, 65, 75]));
++
++            var store = new JsonAudiogramStore(dir);
++            Audiogram loaded = store.Load(AudiogramKind.Patient);
++
++            Assert.Equal(Audiogram.Frequencies, loaded.Rows.Select(r => r.Hz));
++            IReadOnlyList<FrequencyThresholds> seed = Audiogram.Seed(AudiogramKind.Patient).Rows;
++            Assert.Equal(12, loaded.Rows.Single(r => r.Hz == 250).LeftDb);
++            Assert.Equal(75, loaded.Rows.Single(r => r.Hz == 8000).RightDb);
++            Assert.Equal(seed.Single(r => r.Hz == 125).LeftDb, loaded.Rows.Single(r => r.Hz == 125).LeftDb);
++            Assert.Equal(seed.Single(r => r.Hz == 3000).RightDb, loaded.Rows.Single(r => r.Hz == 3000).RightDb);
++        }
++        finally
++        {
++            Directory.Delete(dir, recursive: true);
++        }
++    }
++
++    [Fact]
++    public void Unknown_frequencies_and_out_of_range_rows_are_seeded_row_wise()
++    {
++        string dir = Path.Combine(Path.GetTempPath(), "echo-tests-" + Guid.NewGuid().ToString("N"));
++        try
++        {
++            Directory.CreateDirectory(dir);
++            // 1000 Hz has an out-of-range value; 1750 Hz is not an audiometric
++            // row; everything else must survive.
++            WriteFile(dir, "normal.json", OldSevenRowFile(
++                [12, 22, 999, 42, 52, 62, 72], [15, 25, 35, 45, 55, 65, 75],
++                extraRowsJson: "{\"Hz\":1750,\"Left\":5,\"Right\":5}"));
++
++            var store = new JsonAudiogramStore(dir);
++            Audiogram loaded = store.Load(AudiogramKind.Normal);
++
++            IReadOnlyList<FrequencyThresholds> seed = Audiogram.Seed(AudiogramKind.Normal).Rows;
++            Assert.Equal(12, loaded.Rows.Single(r => r.Hz == 250).LeftDb);
++            Assert.Equal(seed.Single(r => r.Hz == 1000).LeftDb, loaded.Rows.Single(r => r.Hz == 1000).LeftDb);
++            Assert.False(loaded.Rows.Any(r => r.Hz == 1750));
++            Assert.Equal(Audiogram.Frequencies, loaded.Rows.Select(r => r.Hz));
++        }
++        finally
++        {
++            Directory.Delete(dir, recursive: true);
++        }
++    }
+ }
+ 
+ public sealed class JsonEditingWindowStoreTests
+@@ -162,11 +238,16 @@ public sealed class SettingsViewModelTests
+         public void Disable() { Open = false; DisableCount++; }
+     }
+ 
++    private sealed class FakeViewOptions : IViewOptions
++    {
++        public bool ShowExtendedFrequencies { get; set; }
++    }
++
+     [Fact]
+     public void ToggleNormalEditing_opens_a_24h_window_when_locked()
+     {
+         var window = new FakeEditingWindow();
+-        var vm = new SettingsViewModel(window);
++        var vm = new SettingsViewModel(window, new FakeViewOptions());
+         Assert.False(vm.CanEditNormal);
+ 
+         vm.ToggleNormalEditingCommand.Execute(null);
+@@ -181,7 +262,7 @@ public sealed class SettingsViewModelTests
+     public void ToggleNormalEditing_locks_again_when_open()
+     {
+         var window = new FakeEditingWindow();
+-        var vm = new SettingsViewModel(window);
++        var vm = new SettingsViewModel(window, new FakeViewOptions());
+         vm.ToggleNormalEditingCommand.Execute(null);   // on
+         Assert.True(vm.CanEditNormal);
+ 
+@@ -197,7 +278,7 @@ public sealed class SettingsViewModelTests
+     public void ToggleNormalEditing_reopens_after_manual_lock()
+     {
+         var window = new FakeEditingWindow();
+-        var vm = new SettingsViewModel(window);
++        var vm = new SettingsViewModel(window, new FakeViewOptions());
+         vm.ToggleNormalEditingCommand.Execute(null);   // on
+         vm.ToggleNormalEditingCommand.Execute(null);   // off
+ 
+@@ -206,6 +287,41 @@ public sealed class SettingsViewModelTests
+         Assert.True(vm.CanEditNormal);
+         Assert.Equal(2, window.EnableCount);
+     }
++
++    [Fact]
++    public void ShowExtended_defaults_to_hidden()
++    {
++        var vm = new SettingsViewModel(new FakeEditingWindow(), new FakeViewOptions());
++
++        Assert.False(vm.ShowExtended);
++    }
++
++    [Fact]
++    public void ToggleShowExtended_flips_and_writes_through_to_the_store()
++    {
++        var options = new FakeViewOptions();
++        var vm = new SettingsViewModel(new FakeEditingWindow(), options);
++
++        vm.ToggleShowExtendedCommand.Execute(null);
++
++        Assert.True(vm.ShowExtended);
++        Assert.True(options.ShowExtendedFrequencies);
++
++        vm.ToggleShowExtendedCommand.Execute(null);
++
++        Assert.False(vm.ShowExtended);
++        Assert.False(options.ShowExtendedFrequencies);
++    }
++
++    [Fact]
++    public void A_stored_preference_survives_a_new_settings_page()
++    {
++        var options = new FakeViewOptions { ShowExtendedFrequencies = true };
++
++        var vm = new SettingsViewModel(new FakeEditingWindow(), options);
++
++        Assert.True(vm.ShowExtended);
++    }
+ }
+ 
+ public sealed class AudiogramLabelTests
+@@ -214,16 +330,18 @@ public sealed class AudiogramLabelTests
+     public void Labels_use_invariant_digits_on_any_device_locale()
+     {
+         // An Arabic-locale device must still see Western digits in the
+-        // chart and table: 250, 1k, 2k, 4k, 8k — never Arabic-Indic ones.
++        // chart and table: 125, 250, 1k, 2k, 3k, 4k, 8k — never Arabic-Indic ones.
+         CultureInfo original = CultureInfo.CurrentCulture;
+         try
+         {
+             CultureInfo.CurrentCulture = new CultureInfo("ar-EG");
+ 
++            Assert.Equal("125", Audiogram.Label(125));
+             Assert.Equal("250", Audiogram.Label(250));
+             Assert.Equal("500", Audiogram.Label(500));
+             Assert.Equal("1k", Audiogram.Label(1000));
+             Assert.Equal("2k", Audiogram.Label(2000));
++            Assert.Equal("3k", Audiogram.Label(3000));
+             Assert.Equal("4k", Audiogram.Label(4000));
+             Assert.Equal("8k", Audiogram.Label(8000));
+         }
+diff --git a/tests/Echo.Core.Tests/CompositionRootTests.cs b/tests/Echo.Core.Tests/CompositionRootTests.cs
+index 10ab433..fdbab7e 100644
+--- a/tests/Echo.Core.Tests/CompositionRootTests.cs
++++ b/tests/Echo.Core.Tests/CompositionRootTests.cs
+@@ -2,6 +2,7 @@ using Echo.Core.Audiometry;
+ using Echo.Core.Audio;
+ using Echo.Core.Audio.Pipeline;
+ using Echo.Core.Navigation;
++using Echo.Core.Settings;
+ using Echo.Core.ViewModels;
+ using Microsoft.Extensions.DependencyInjection;
+ using Xunit;
+@@ -49,6 +50,11 @@ public sealed class CompositionRootTests
+         public void Disable() { }
+     }
+ 
++    private sealed class FakeViewOptions : IViewOptions
++    {
++        public bool ShowExtendedFrequencies { get; set; }
++    }
++
+     private static ServiceProvider BuildContainer()
+     {
+         IServiceCollection services = new ServiceCollection();
+@@ -79,6 +85,7 @@ public sealed class CompositionRootTests
+         services.AddSingleton<IAudioEngine>(new FakeEngine());
+         services.AddSingleton<IAudiogramStore>(new FakeStore());
+         services.AddSingleton<IEditingWindow>(new FakeWindow());
++        services.AddSingleton<IViewOptions>(new FakeViewOptions());
+ 
+         return services.BuildServiceProvider();
+     }
+diff --git a/tests/Echo.Core.Tests/ViewOptionsTests.cs b/tests/Echo.Core.Tests/ViewOptionsTests.cs
+new file mode 100644
+index 0000000..74ff90f
+--- /dev/null
++++ b/tests/Echo.Core.Tests/ViewOptionsTests.cs
+@@ -0,0 +1,69 @@
++// tests/Echo.Core.Tests/ViewOptionsTests.cs
++using System;
++using System.IO;
++using Echo.Core.Settings;
++using Xunit;
++
++namespace Echo.Core.Tests;
++
++/// <summary>The view-options store: display preferences survive a restart and
++/// a corrupt file degrades to the default instead of throwing.</summary>
++public sealed class JsonViewOptionsStoreTests
++{
++    private static string FreshDir() =>
++        Path.Combine(Path.GetTempPath(), "echo-tests-" + Guid.NewGuid().ToString("N"));
++
++    [Fact]
++    public void Defaults_to_hidden_when_no_file_exists()
++    {
++        string dir = FreshDir();
++        try
++        {
++            var store = new JsonViewOptionsStore(dir);
++
++            Assert.False(store.ShowExtendedFrequencies);
++        }
++        finally
++        {
++            Directory.Delete(dir, recursive: true);
++        }
++    }
++
++    [Fact]
++    public void Set_persists_across_instances()
++    {
++        string dir = FreshDir();
++        try
++        {
++            var first = new JsonViewOptionsStore(dir);
++            first.ShowExtendedFrequencies = true;
++
++            var second = new JsonViewOptionsStore(dir);   // simulates an app restart
++
++            Assert.True(second.ShowExtendedFrequencies);
++        }
++        finally
++        {
++            Directory.Delete(dir, recursive: true);
++        }
++    }
++
++    [Fact]
++    public void Corrupt_file_falls_back_to_hidden()
++    {
++        string dir = FreshDir();
++        try
++        {
++            Directory.CreateDirectory(dir);
++            File.WriteAllText(Path.Combine(dir, "viewoptions.json"), "{ not json");
++
++            var store = new JsonViewOptionsStore(dir);
++
++            Assert.False(store.ShowExtendedFrequencies);
++        }
++        finally
++        {
++            Directory.Delete(dir, recursive: true);
++        }
++    }
++}

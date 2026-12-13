@@ -40,20 +40,23 @@ public sealed record Audiogram(
         hz >= 1000 ? (hz / 1000).ToString(CultureInfo.InvariantCulture) + "k"
                    : hz.ToString(CultureInfo.InvariantCulture);
 
-    // Patient and Normal seeds are identical on purpose: the prescription gain is
-    // half of (patient − normal), so a fresh install must prescribe 0 dB on every
+    // Audiometric zero: 0 dB HL is the average normal-hearing threshold at
+    // every audiometric frequency — dB HL is already referenced to it, so the
+    // Normal-hearing page starts as a flat 0 line. Patient and Normal seeds
+    // are identical on purpose: the prescription gain is half of
+    // (patient − normal), so a fresh install must prescribe 0 dB on every
     // band until the user actually measures.
     public static Audiogram Seed(AudiogramKind kind) => new(
         kind, DateTimeOffset.UtcNow, new[]
         {
-            new FrequencyThresholds(125,  15, 15),
-            new FrequencyThresholds(250,  10, 10),
-            new FrequencyThresholds(500,  10, 10),
-            new FrequencyThresholds(1000, 15, 15),
-            new FrequencyThresholds(2000, 10, 10),
-            new FrequencyThresholds(3000, 15, 15),
-            new FrequencyThresholds(4000, 15, 15),
-            new FrequencyThresholds(6000, 20, 20),
-            new FrequencyThresholds(8000, 25, 25),
+            new FrequencyThresholds(125,  0, 0),
+            new FrequencyThresholds(250,  0, 0),
+            new FrequencyThresholds(500,  0, 0),
+            new FrequencyThresholds(1000, 0, 0),
+            new FrequencyThresholds(2000, 0, 0),
+            new FrequencyThresholds(3000, 0, 0),
+            new FrequencyThresholds(4000, 0, 0),
+            new FrequencyThresholds(6000, 0, 0),
+            new FrequencyThresholds(8000, 0, 0),
         });
 }

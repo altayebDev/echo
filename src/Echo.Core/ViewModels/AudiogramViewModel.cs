@@ -135,6 +135,12 @@ public sealed partial class AudiogramViewModel : ViewModelBase
     /// page so the page menu and the Settings toggle always agree.</summary>
     public bool ShowExtended => _settingsPage.ShowExtended;
 
+    /// <summary>The three-dots caption must reflect the current state — a static
+    /// "Show …" label gave no feedback once the bands were already visible.
+    /// The header flips between Show and Hide with the preference.</summary>
+    public string ShowExtendedMenuHeader =>
+        ShowExtended ? "Hide 125 Hz & 3 kHz" : "Show 125 Hz & 3 kHz";
+
     /// <summary>Normal-hearing thresholds drawn as a dashed reference curve
     /// behind the patient's; null while the normal audiogram itself is shown.</summary>
     [ObservableProperty]
@@ -196,6 +202,7 @@ public sealed partial class AudiogramViewModel : ViewModelBase
     {
         if (e.PropertyName != nameof(SettingsViewModel.ShowExtended)) return;
         OnPropertyChanged(nameof(ShowExtended));
+        OnPropertyChanged(nameof(ShowExtendedMenuHeader));   // keep the menu caption in sync (also when flipped from Settings)
         RebuildVisibleRows();
     }
 

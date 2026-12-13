@@ -52,7 +52,9 @@
               <Separator/>
               <MenuItem Header="Save now" Command="{Binding SaveCommand}"/>
               <Separator/>
-              <MenuItem Header="Show 125 Hz &amp; 3 kHz"
+              <!-- Caption swaps Show/Hide with the current state; IsChecked adds
+                   the check glyph for menu hosts that render it. -->
+              <MenuItem Header="{Binding ShowExtendedMenuHeader}"
                         IsChecked="{Binding ShowExtended, Mode=OneWay}"
                         Command="{Binding ToggleShowExtendedCommand}"/>
             </MenuFlyout>
