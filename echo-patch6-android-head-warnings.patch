@@ -1,0 +1,75 @@
+diff --git a/src/Echo.Android/Audio/AndroidAudioSink.cs b/src/Echo.Android/Audio/AndroidAudioSink.cs
+index 226c638..1a31a06 100644
+--- a/src/Echo.Android/Audio/AndroidAudioSink.cs
++++ b/src/Echo.Android/Audio/AndroidAudioSink.cs
+@@ -97,11 +97,13 @@ public void Write(short[] buffer, int frames)
+     }
+ 
+     int written = _track.Write(buffer, 0, frames);   // blocks while playback drains the buffer
+-    var u = _track.UnderrunCount;
+-    if (u != _lastUnderruns)
++    int underruns = 0;
++    if (OperatingSystem.IsAndroidVersionAtLeast(24))
++        underruns = _track.UnderrunCount;   // API 24+; stays 0 below, so no false logging
++    if (underruns != _lastUnderruns)
+     {
+-        Log.Info(Tag, $"[echo] underrun delta +{u - _lastUnderruns} (total {u}) at t={Stopwatch.GetElapsedTime(_startTs).TotalMilliseconds:F0} ms");
+-        _lastUnderruns = u;
++        Log.Info(Tag, $"[echo] underrun delta +{underruns - _lastUnderruns} (total {underruns}) at t={Stopwatch.GetElapsedTime(_startTs).TotalMilliseconds:F0} ms");
++        _lastUnderruns = underruns;
+     }
+     if (written < 0)
+         throw new InvalidOperationException($"AudioTrack.Write failed with code {written}.");
+diff --git a/src/Echo.Android/Audio/AndroidHeadsetMonitor.cs b/src/Echo.Android/Audio/AndroidHeadsetMonitor.cs
+index f3aa28a..3d944e8 100644
+--- a/src/Echo.Android/Audio/AndroidHeadsetMonitor.cs
++++ b/src/Echo.Android/Audio/AndroidHeadsetMonitor.cs
+@@ -24,14 +24,24 @@ public sealed class AndroidHeadsetMonitor : IHeadsetMonitor
+ 
+             try
+             {
+-                AudioDeviceInfo[] outputs = manager.GetDevices(GetDevicesTargets.Outputs);
++                AudioDeviceInfo[]? outputs = manager.GetDevices(GetDevicesTargets.Outputs);
++                if (outputs is null) return false;
++
+                 foreach (AudioDeviceInfo device in outputs)
+                 {
++                    // USB-C headsets report AudioDeviceType.UsbHeadset from
++                    // Android 26 only; the version guard keeps CA1416 quiet on
++                    // the minSdk 23 floor.
++                    if (OperatingSystem.IsAndroidVersionAtLeast(26) &&
++                        device.Type == AudioDeviceType.UsbHeadset)
++                    {
++                        return true;
++                    }
++
+                     switch (device.Type)
+                     {
+                         case AudioDeviceType.WiredHeadset:
+                         case AudioDeviceType.WiredHeadphones:
+-                        case AudioDeviceType.UsbHeadset:
+                         case AudioDeviceType.BluetoothA2dp:
+                         case AudioDeviceType.BluetoothSco:
+                             return true;
+diff --git a/src/Echo.Android/Controls/AndroidMediaButtonController.cs b/src/Echo.Android/Controls/AndroidMediaButtonController.cs
+index da0c4bc..8dcd955 100644
+--- a/src/Echo.Android/Controls/AndroidMediaButtonController.cs
++++ b/src/Echo.Android/Controls/AndroidMediaButtonController.cs
+@@ -35,10 +35,13 @@ public sealed class AndroidMediaButtonController : IDisposable
+ 
+         // Android 12+ only routes media buttons to sessions it considers
+         // media-capable; a playback state with actions is what qualifies us.
+-        _session.SetPlaybackState(new PlaybackState.Builder()
+-            .SetActions(PlaybackState.ActionPlayPause)
+-            .SetState(PlaybackStateCode.Stopped, 0, 0f)
+-            .Build());
++        // The Mono.Android binding marks the fluent setters as returning a
++        // nullable Builder, so a chained call would dereference a possibly-null
++        // receiver (CS8602 x2) — calling them on a named builder avoids that.
++        var builder = new PlaybackState.Builder();
++        builder.SetActions(PlaybackState.ActionPlayPause);
++        builder.SetState(PlaybackStateCode.Stopped, 0, 0f);
++        _session.SetPlaybackState(builder.Build());
+ 
+         _session.SetCallback(new Callback());
+         _session.Active = true;

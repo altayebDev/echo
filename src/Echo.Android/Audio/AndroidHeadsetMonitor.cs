@@ -24,14 +24,24 @@ public sealed class AndroidHeadsetMonitor : IHeadsetMonitor
 
             try
             {
-                AudioDeviceInfo[] outputs = manager.GetDevices(GetDevicesTargets.Outputs);
+                AudioDeviceInfo[]? outputs = manager.GetDevices(GetDevicesTargets.Outputs);
+                if (outputs is null) return false;
+
                 foreach (AudioDeviceInfo device in outputs)
                 {
+                    // USB-C headsets report AudioDeviceType.UsbHeadset from
+                    // Android 26 only; the version guard keeps CA1416 quiet on
+                    // the minSdk 23 floor.
+                    if (OperatingSystem.IsAndroidVersionAtLeast(26) &&
+                        device.Type == AudioDeviceType.UsbHeadset)
+                    {
+                        return true;
+                    }
+
                     switch (device.Type)
                     {
                         case AudioDeviceType.WiredHeadset:
                         case AudioDeviceType.WiredHeadphones:
-                        case AudioDeviceType.UsbHeadset:
                         case AudioDeviceType.BluetoothA2dp:
                         case AudioDeviceType.BluetoothSco:
                             return true;

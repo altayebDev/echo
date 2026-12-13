@@ -97,11 +97,13 @@ public void Write(short[] buffer, int frames)
     }
 
     int written = _track.Write(buffer, 0, frames);   // blocks while playback drains the buffer
-    var u = _track.UnderrunCount;
-    if (u != _lastUnderruns)
+    int underruns = 0;
+    if (OperatingSystem.IsAndroidVersionAtLeast(24))
+        underruns = _track.UnderrunCount;   // API 24+; stays 0 below, so no false logging
+    if (underruns != _lastUnderruns)
     {
-        Log.Info(Tag, $"[echo] underrun delta +{u - _lastUnderruns} (total {u}) at t={Stopwatch.GetElapsedTime(_startTs).TotalMilliseconds:F0} ms");
-        _lastUnderruns = u;
+        Log.Info(Tag, $"[echo] underrun delta +{underruns - _lastUnderruns} (total {underruns}) at t={Stopwatch.GetElapsedTime(_startTs).TotalMilliseconds:F0} ms");
+        _lastUnderruns = underruns;
     }
     if (written < 0)
         throw new InvalidOperationException($"AudioTrack.Write failed with code {written}.");

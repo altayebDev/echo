@@ -35,10 +35,13 @@ public sealed class AndroidMediaButtonController : IDisposable
 
         // Android 12+ only routes media buttons to sessions it considers
         // media-capable; a playback state with actions is what qualifies us.
-        _session.SetPlaybackState(new PlaybackState.Builder()
-            .SetActions(PlaybackState.ActionPlayPause)
-            .SetState(PlaybackStateCode.Stopped, 0, 0f)
-            .Build());
+        // The Mono.Android binding marks the fluent setters as returning a
+        // nullable Builder, so a chained call would dereference a possibly-null
+        // receiver (CS8602 x2) — calling them on a named builder avoids that.
+        var builder = new PlaybackState.Builder();
+        builder.SetActions(PlaybackState.ActionPlayPause);
+        builder.SetState(PlaybackStateCode.Stopped, 0, 0f);
+        _session.SetPlaybackState(builder.Build());
 
         _session.SetCallback(new Callback());
         _session.Active = true;
