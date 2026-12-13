@@ -1,4 +1,4 @@
-namespace Echo.Design;
+namespace Echo.Core.Navigation;
 
 public static class Icons
 {

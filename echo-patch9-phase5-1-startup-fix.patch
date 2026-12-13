@@ -1,0 +1,759 @@
+diff --git a/src/Echo.Android/Application.cs b/src/Echo.Android/Application.cs
+index 3ba3fca..8f67ef8 100644
+--- a/src/Echo.Android/Application.cs
++++ b/src/Echo.Android/Application.cs
+@@ -2,6 +2,7 @@
+ using Android.Runtime;
+ using Avalonia;
+ using Avalonia.Android;
++using Echo.Core.Composition;
+ using Echo.Android.Audio;
+ 
+ namespace Echo.Android;
+@@ -22,8 +23,8 @@ public class Application : AvaloniaAndroidApplication<App>
+     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
+     {
+         // Composition-root hook: the android host contributes its audio adapters.
+-        // Runs before App.OnFrameworkInitializationCompleted → ConfigureServices reads it.
+-        App.PlatformConfiguration = services =>
++        // Runs before App.OnFrameworkInitializationCompleted → EchoComposition.BuildServiceProvider reads it.
++        EchoComposition.PlatformConfiguration = services =>
+         {
+             Audio.AndroidAudioModule.Register(services);       // audio adapters
+             Storage.AndroidStorageModule.Register(services);   // audiogram JSON stores
+diff --git a/src/Echo.Core/Audiometry/AmbientAutoSwitchService.cs b/src/Echo.Core/Audiometry/AmbientAutoSwitchService.cs
+index 944134b..b5ef623 100644
+--- a/src/Echo.Core/Audiometry/AmbientAutoSwitchService.cs
++++ b/src/Echo.Core/Audiometry/AmbientAutoSwitchService.cs
+@@ -31,6 +31,12 @@ namespace Echo.Core.Audiometry;
+ /// it is regenerated first, then activated — derived data can always come
+ /// back. <see cref="StateChanged"/> lets the Home chip and the Settings card
+ /// reflect scene/active/enabled changes without polling.
++///
++/// The editor's preview state reaches this service through the dependency-free
++/// <see cref="EqPreviewGate"/> — never through the editor ViewModel, which
++/// transitively needs <see cref="SettingsViewModel"/>, which needs this
++/// service: resolving both at startup used to close a DI cycle and crash the
++/// app on the splash screen (Patch 9).
+ /// </summary>
+ public sealed class AmbientAutoSwitchService : IDisposable
+ {
+@@ -38,7 +44,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
+     private readonly IViewOptions _viewOptions;
+     private readonly EqProfileService _eqService;
+     private readonly AmbientClassifierStage? _classifier;
+-    private readonly EqEditorViewModel? _editor;
++    private readonly EqPreviewGate? _previewGate;
+     private readonly SynchronizationContext? _uiContext;
+ 
+     private AmbientScene _scene = AmbientScene.Quiet;
+@@ -51,14 +57,14 @@ public sealed class AmbientAutoSwitchService : IDisposable
+         IViewOptions viewOptions,
+         EqProfileService eqService,
+         AmbientClassifierStage? classifier = null,
+-        EqEditorViewModel? editor = null,
++        EqPreviewGate? previewGate = null,
+         SynchronizationContext? uiContext = null)
+     {
+         _store = store;
+         _viewOptions = viewOptions;
+         _eqService = eqService;
+         _classifier = classifier;
+-        _editor = editor;
++        _previewGate = previewGate;
+         // The heads build this service from the composition root on the UI
+         // thread, where the current context IS the UI context — capture it so
+         // classifier events (raised on the AUDIO thread) marshal their store
+@@ -70,7 +76,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
+     public void Dispose()
+     {
+         if (_classifier is not null) _classifier.SceneChanged -= OnSceneChanged;
+-        if (_editor is not null) _editor.PropertyChanged -= OnEditorPropertyChanged;
++        if (_previewGate is not null) _previewGate.Changed -= OnPreviewChanged;
+         _store.Changed -= OnStoreChanged;
+     }
+ 
+@@ -101,8 +107,8 @@ public sealed class AmbientAutoSwitchService : IDisposable
+     /// <summary>Name of the currently active profile (null when none is).</summary>
+     public string? ActiveProfileName => _store.LoadAll().FirstOrDefault(p => p.IsActive)?.Name;
+ 
+-    /// <summary>Subscribes the classifier, the editor's preview flag and the
+-    /// profile store. Runs once from the composition root, AFTER
++    /// <summary>Subscribes the classifier, the EQ editor's preview gate and
++    /// the profile store. Runs once from the composition root, AFTER
+     /// <see cref="EqProfileService.Initialize"/> so the autos already exist.</summary>
+     public void Initialize()
+     {
+@@ -110,7 +116,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
+         _initialized = true;
+ 
+         if (_classifier is not null) _classifier.SceneChanged += OnSceneChanged;
+-        if (_editor is not null) _editor.PropertyChanged += OnEditorPropertyChanged;
++        if (_previewGate is not null) _previewGate.Changed += OnPreviewChanged;
+         _store.Changed += OnStoreChanged;
+ 
+         _scene = _classifier?.CurrentScene ?? AmbientScene.Quiet;
+@@ -141,7 +147,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
+             return;
+         }
+ 
+-        if (_editor is { IsPreviewing: true })
++        if (_previewGate is { IsPreviewing: true })
+         {
+             _pendingScene = scene;   // never stomp a live preview; applied on release
+             return;
+@@ -195,12 +201,10 @@ public sealed class AmbientAutoSwitchService : IDisposable
+         RaiseStateChanged();   // the suppressed intermediate events settle here
+     }
+ 
+-    private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
++    private void OnPreviewChanged(object? sender, EventArgs e)
+     {
+-        if (e.PropertyName != nameof(EqEditorViewModel.IsPreviewing)) return;
+-
+         // Preview released: apply whatever scene change was parked behind it.
+-        if (_editor is { IsPreviewing: false } && _pendingScene is not null)
++        if (_previewGate is { IsPreviewing: false } && _pendingScene is not null)
+         {
+             AmbientScene pending = _pendingScene.Value;
+             _pendingScene = null;
+diff --git a/src/Echo.Core/Composition/EchoComposition.cs b/src/Echo.Core/Composition/EchoComposition.cs
+new file mode 100644
+index 0000000..cf1a9f2
+--- /dev/null
++++ b/src/Echo.Core/Composition/EchoComposition.cs
+@@ -0,0 +1,72 @@
++// src/Echo.Core/Composition/EchoComposition.cs
++using Echo.Core.Audiometry;
++using Echo.Core.Navigation;
++using Echo.Core.ViewModels;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Echo.Core.Composition;
++
++/// <summary>
++/// The shared composition root — the one place the app's object graph is
++/// declared. Platform heads (Desktop, Android) inject their audio and storage
++/// adapters through <see cref="PlatformConfiguration"/> before the container
++/// is built; dependency inversion at the process boundary, since the shared
++/// root cannot know its heads.
++///
++/// Living in Echo.Core (not in the Avalonia App class) lets the tests build
++/// THE production graph — the composition-root tests resolve the exact
++/// startup path both heads run — so a registration that closes a cycle or
++/// misses a port fails in CI instead of on the device's splash screen
++/// (Patch 9).
++/// </summary>
++public static class EchoComposition
++{
++    /// <summary>Head hook: set before the first
++    /// <see cref="BuildServiceProvider"/> call (Program.cs / Application.cs).</summary>
++    public static Action<IServiceCollection>? PlatformConfiguration { get; set; }
++
++    /// <summary>Builds the container exactly as the app starts it: shared
++    /// registrations first, then the head's platform adapters last-in.</summary>
++    public static ServiceProvider BuildServiceProvider()
++    {
++        IServiceCollection services = new ServiceCollection();
++        ConfigureServices(services);
++        PlatformConfiguration?.Invoke(services);
++        return services.BuildServiceProvider();
++    }
++
++    public static void ConfigureServices(IServiceCollection services)
++    {
++        services.AddSingleton<INavigationService, NavigationService>();
++
++        // Page ViewModels as singletons: navigation state survives page switches.
++        services.AddSingleton<ShellViewModel>();
++        services.AddSingleton<HomeViewModel>();
++        services.AddSingleton<AudiogramViewModel>();
++        services.AddSingleton<EqProfilesViewModel>();
++        services.AddSingleton<EqEditorViewModel>();
++        services.AddSingleton<SettingsViewModel>();
++        services.AddSingleton<AboutViewModel>();
++
++        // Phase 4.3: the auto-profile lifecycle + profile→engine bridge.
++        services.AddSingleton<EqProfileService>();
++
++        // Phase 5.1: ambient auto-switching (classifier stage comes from the
++        // platform module; the service needs only Core's stores and, via the
++        // preview gate below, the editor's preview state — never the editor
++        // ViewModel itself, which needs SettingsViewModel back: cycle).
++        services.AddSingleton<AmbientAutoSwitchService>();
++        services.AddSingleton<EqPreviewGate>();
++
++        // Navigation items resolve their page from the container at first use,
++        // so the page instance IS the singleton registered above.
++        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
++        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "EQ", Icons.Equalizer, sp.GetRequiredService<EqProfilesViewModel>()));
++        // Drawer "Home" comes first: the bottom bar is hidden on deeper pages,
++        // so the drawer is the way back to Home (and from there to EQ).
++        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
++        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Audiogram", Icons.Audiogram, sp.GetRequiredService<AudiogramViewModel>()));
++        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Settings", Icons.Settings, sp.GetRequiredService<SettingsViewModel>()));
++        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "About", Icons.About, sp.GetRequiredService<AboutViewModel>()));
++    }
++}
+diff --git a/src/Echo.Core/Echo.Core.csproj b/src/Echo.Core/Echo.Core.csproj
+index 14fea16..43ed456 100644
+--- a/src/Echo.Core/Echo.Core.csproj
++++ b/src/Echo.Core/Echo.Core.csproj
+@@ -5,5 +5,6 @@
+     </PropertyGroup>
+     <ItemGroup>
+         <PackageReference Include="CommunityToolkit.Mvvm" />
++        <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+     </ItemGroup>
+ </Project>
+diff --git a/src/Echo/Design/Icons.cs b/src/Echo.Core/Navigation/Icons.cs
+similarity index 97%
+rename from src/Echo/Design/Icons.cs
+rename to src/Echo.Core/Navigation/Icons.cs
+index 21c4238..1c41d63 100644
+--- a/src/Echo/Design/Icons.cs
++++ b/src/Echo.Core/Navigation/Icons.cs
+@@ -1,4 +1,4 @@
+-namespace Echo.Design;
++namespace Echo.Core.Navigation;
+ 
+ public static class Icons
+ {
+diff --git a/src/Echo.Core/ViewModels/EqEditorViewModel.cs b/src/Echo.Core/ViewModels/EqEditorViewModel.cs
+index 5534acc..bd53295 100644
+--- a/src/Echo.Core/ViewModels/EqEditorViewModel.cs
++++ b/src/Echo.Core/ViewModels/EqEditorViewModel.cs
+@@ -81,6 +81,11 @@ public sealed partial class EqEditorViewModel : ViewModelBase
+     private readonly EqualizerStage? _eqStage;
+     private readonly IHeadsetMonitor? _headset;
+ 
++    // Every preview flip is mirrored here so the ambient auto-switch service
++    // can see "the editor holds the sound" without referencing this ViewModel
++    // (which would close a DI cycle — see EqPreviewGate's doc).
++    private readonly EqPreviewGate? _previewGate;
++
+     // Editing state: a working copy plus the pristine snapshot for dirty checks.
+     private EqProfile _working = new();
+     private EqProfile _original = new();
+@@ -93,7 +98,8 @@ public sealed partial class EqEditorViewModel : ViewModelBase
+         SettingsViewModel settings,
+         IAudioEngine? engine = null,
+         EqualizerStage? eqStage = null,
+-        IHeadsetMonitor? headset = null)
++        IHeadsetMonitor? headset = null,
++        EqPreviewGate? previewGate = null)
+     {
+         _store = store;
+         _navigation = navigation;
+@@ -102,6 +108,7 @@ public sealed partial class EqEditorViewModel : ViewModelBase
+         _engine = engine;
+         _eqStage = eqStage;
+         _headset = headset;
++        _previewGate = previewGate;
+ 
+         // The extended-frequency preference lives on the settings page; mirror
+         // it so hidden bands hide here too (same pattern as AudiogramViewModel).
+@@ -395,6 +402,12 @@ public sealed partial class EqEditorViewModel : ViewModelBase
+         }
+     }
+ 
++    /// <summary>Mirrors the preview state into the shared gate so the ambient
++    /// auto-switch service parks scene switches while the preview runs and
++    /// applies them the moment it releases (the gate raises its Changed event
++    /// on every flip, exactly like the old editor.PropertyChanged watch).</summary>
++    partial void OnIsPreviewingChanged(bool value) => _previewGate?.IsPreviewing = value;
++
+     partial void OnQChanged(double value) => OnQChangedFromView(value);
+ 
+     partial void OnNameChanged(string value) => _working.Name = value;
+diff --git a/src/Echo.Core/ViewModels/EqPreviewGate.cs b/src/Echo.Core/ViewModels/EqPreviewGate.cs
+new file mode 100644
+index 0000000..27a7a0a
+--- /dev/null
++++ b/src/Echo.Core/ViewModels/EqPreviewGate.cs
+@@ -0,0 +1,39 @@
++// src/Echo.Core/ViewModels/EqPreviewGate.cs
++using System;
++
++namespace Echo.Core.ViewModels;
++
++/// <summary>
++/// Whether the EQ editor's live preview currently holds the sound — as a tiny
++/// observable state holder with no dependencies of its own. The EQ editor
++/// writes it (every <c>IsPreviewing</c> flip is mirrored here); the ambient
++/// auto-switch service reads it and listens for releases so a scene switch is
++/// parked while the preview runs and applied the moment it ends.
++///
++/// It exists so the service never has to reference the editor ViewModel
++/// itself: the editor transitively needs <see cref="SettingsViewModel"/>,
++/// which needs the service back — a dependency-injection cycle that threw
++/// "a circular dependency was detected" before the first frame and closed the
++/// app on the splash screen (Patch 9). One tiny class keeps the wiring
++/// pointed the right way: UI state flows down into the decider, never back up.
++/// </summary>
++public sealed class EqPreviewGate
++{
++    private bool _isPreviewing;
++
++    /// <summary>Raised whenever <see cref="IsPreviewing"/> flips. The editor
++    /// only writes the gate from the UI thread, so subscribers run there too.</summary>
++    public event EventHandler? Changed;
++
++    /// <summary>True while the EQ editor's live preview holds the engine.</summary>
++    public bool IsPreviewing
++    {
++        get => _isPreviewing;
++        set
++        {
++            if (value == _isPreviewing) return;
++            _isPreviewing = value;
++            Changed?.Invoke(this, EventArgs.Empty);
++        }
++    }
++}
+diff --git a/src/Echo.Desktop/Program.cs b/src/Echo.Desktop/Program.cs
+index 15ab44c..4e5f796 100644
+--- a/src/Echo.Desktop/Program.cs
++++ b/src/Echo.Desktop/Program.cs
+@@ -1,5 +1,6 @@
+ ﻿using Avalonia;
+ using System;
++using Echo.Core.Composition;
+ using Echo.Desktop.Audio;
+ using Echo.Desktop.Storage;
+ 
+@@ -16,7 +17,7 @@ internal static class Program
+         // Composition-root hook: the desktop head contributes its audio adapters
+         // before the UI composes. Method-group form works whether Register
+         // returns void or IServiceCollection (fluent).
+-        App.PlatformConfiguration = services =>
++        EchoComposition.PlatformConfiguration = services =>
+         {
+             PortAudioModule.Register(services);
+             DesktopStorageModule.Register(services);
+diff --git a/src/Echo/App.axaml.cs b/src/Echo/App.axaml.cs
+index 6fc23ac..e88a615 100644
+--- a/src/Echo/App.axaml.cs
++++ b/src/Echo/App.axaml.cs
+@@ -1,91 +1,47 @@
+-using Avalonia;
+-using Avalonia.Controls.ApplicationLifetimes;
+-using Echo.Core.Audiometry;
+-using Echo.Core.Navigation;
+-using Echo.Core.ViewModels;
+-using Echo.Views;
+-using Microsoft.Extensions.DependencyInjection;
+-using Avalonia.Markup.Xaml;
+-using Echo.Design;
+-
+-namespace Echo;
+-
+-public sealed class App : Application
+-{
+-    /// <summary>
+-    /// Platform heads (Desktop, Android) inject their audio adapters through this hook
+-    /// before the app starts. Dependency inversion at the process boundary: the shared
+-    /// composition root cannot know its heads, so the heads hand it their pieces.
+-    /// </summary>
+-    public static Action<IServiceCollection>? PlatformConfiguration { get; set; }
+-    
+-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+-    
+-    public override void OnFrameworkInitializationCompleted()
+-    {
+-        IServiceProvider services = ConfigureServices();
+-
+-        // Phase 4.3: seed the auto EQ profiles on first run and put the active
+-        // profile's gains on the pipeline EQ before the first page appears.
++using Avalonia;
++using Avalonia.Controls.ApplicationLifetimes;
++using Avalonia.Markup.Xaml;
++using Echo.Core.Audiometry;
++using Echo.Core.Composition;
++using Echo.Core.ViewModels;
++using Echo.Views;
++using Microsoft.Extensions.DependencyInjection;
++
++namespace Echo;
++
++public sealed class App : Application
++{
++    public override void Initialize() => AvaloniaXamlLoader.Load(this);
++
++    public override void OnFrameworkInitializationCompleted()
++    {
++        // The shared composition root (Echo.Core) - both heads contribute their
++        // platform adapters through EchoComposition.PlatformConfiguration.
++        IServiceProvider services = EchoComposition.BuildServiceProvider();
++
++        // Phase 4.3: seed the auto EQ profiles on first run and put the active
++        // profile's gains on the pipeline EQ before the first page appears.
+         services.GetRequiredService<EqProfileService>().Initialize();
+ 
+-        // Phase 5.1: ambient auto-switching — after the autos exist, so the
++        // Phase 5.1: ambient auto-switching - after the autos exist, so the
+         // service can always find its Everyday/Party targets.
+-        services.GetRequiredService<AmbientAutoSwitchService>().Initialize();
+-
+-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+-        {
+-            desktop.MainWindow = new MainWindow
+-            {
+-                DataContext = services.GetRequiredService<ShellViewModel>(),
+-            };
+-        }
+-        else if (ApplicationLifetime is ISingleViewApplicationLifetime single)
+-        {
+-            single.MainView = new ShellView
+-            {
+-                DataContext = services.GetRequiredService<ShellViewModel>(),
+-            };
+-        }
+-
+-        base.OnFrameworkInitializationCompleted();
+-    }
+-
+-    private static ServiceProvider ConfigureServices()
+-    {
+-        IServiceCollection services = new ServiceCollection();
+-
+-        services.AddSingleton<INavigationService, NavigationService>();
+-
+-        // Page ViewModels as singletons: navigation state survives page switches.
+-        services.AddSingleton<ShellViewModel>();
+-        services.AddSingleton<HomeViewModel>();
+-        services.AddSingleton<AudiogramViewModel>();
+-        services.AddSingleton<EqProfilesViewModel>();
+-        services.AddSingleton<EqEditorViewModel>();
+-        services.AddSingleton<SettingsViewModel>();
+-        services.AddSingleton<AboutViewModel>();
+-
+-        // Phase 4.3: the auto-profile lifecycle + profile→engine bridge.
+-        services.AddSingleton<EqProfileService>();
++        services.GetRequiredService<AmbientAutoSwitchService>().Initialize();
++
++        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
++        {
++            desktop.MainWindow = new MainWindow
++            {
++                DataContext = services.GetRequiredService<ShellViewModel>(),
++            };
++        }
++        else if (ApplicationLifetime is ISingleViewApplicationLifetime single)
++        {
++            single.MainView = new ShellView
++            {
++                DataContext = services.GetRequiredService<ShellViewModel>(),
++            };
++        }
+ 
+-        // Phase 5.1: ambient auto-switching (classifier stage comes from the
+-        // platform module; the service needs only Core's stores and the editor).
+-        services.AddSingleton<AmbientAutoSwitchService>();
+-        
+-        // Navigation items resolve their page from the container at first use,
+-        // so the page instance IS the singleton registered above.
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "EQ", Icons.Equalizer, sp.GetRequiredService<EqProfilesViewModel>()));
+-        // Drawer "Home" comes first: the bottom bar is hidden on deeper pages,
+-        // so the drawer is the way back to Home (and from there to EQ).
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Audiogram", Icons.Audiogram, sp.GetRequiredService<AudiogramViewModel>()));
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Settings", Icons.Settings, sp.GetRequiredService<SettingsViewModel>()));
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "About", Icons.About, sp.GetRequiredService<AboutViewModel>()));
+-
+-        PlatformConfiguration?.Invoke(services);
+-
+-        return services.BuildServiceProvider();
+-    }
+-}
++        base.OnFrameworkInitializationCompleted();
++    }
++}
+diff --git a/tests/Echo.Core.Tests/AmbientAutoSwitchServiceTests.cs b/tests/Echo.Core.Tests/AmbientAutoSwitchServiceTests.cs
+index 008f4f4..a69afa7 100644
+--- a/tests/Echo.Core.Tests/AmbientAutoSwitchServiceTests.cs
++++ b/tests/Echo.Core.Tests/AmbientAutoSwitchServiceTests.cs
+@@ -4,7 +4,6 @@ using System.Collections.Generic;
+ using System.Linq;
+ using Echo.Core.Audiometry;
+ using Echo.Core.Audio.Pipeline;
+-using Echo.Core.Navigation;
+ using Echo.Core.Settings;
+ using Echo.Core.ViewModels;
+ using Xunit;
+@@ -14,8 +13,9 @@ namespace Echo.Core.Tests;
+ /// <summary>
+ /// Phase 5.1 decision half, end-to-end over fakes: classifier audio in →
+ /// profile activation out. Covers the two scene mappings, the opt-in flag,
+-/// self-healing of deleted autos, the manual-override rule, the editor
+-/// preview guard, and the Home/Settings surfaces that mirror the state.
++/// self-healing of deleted autos, the manual-override rule, the preview
++/// guard (via the dependency-free gate the editor writes), and the
++/// Home/Settings surfaces that mirror the state.
+ /// </summary>
+ public sealed class AmbientAutoSwitchServiceTests
+ {
+@@ -132,13 +132,9 @@ public sealed class AmbientAutoSwitchServiceTests
+         public EqProfileService EqService { get; }
+         public AmbientClassifierStage Classifier { get; }
+         public AmbientAutoSwitchService Service { get; }
+-        public EqEditorViewModel? Editor { get; }
++        public EqPreviewGate Gate { get; } = new();
+ 
+-        /// <summary><paramref name="editorFactory"/> lets a test build the EQ
+-        /// editor (needing the harness's own service/store) before the auto
+-        /// switch service exists — the preview-guard scenario. Exactly one
+-        /// service is created either way, so only one decider reacts.</summary>
+-        public Harness(Func<EqProfileService, FakeEqProfileStore, EqEditorViewModel?>? editorFactory = null)
++        public Harness()
+         {
+             EqService = new EqProfileService(Audiograms, Profiles);
+             EqService.Initialize();   // seeds Everyday/Party autos, Everyday active
+@@ -147,8 +143,7 @@ public sealed class AmbientAutoSwitchServiceTests
+                 enterLoudDb: AmbientClassifierStage.EnterLoudDb,
+                 exitLoudDb: AmbientClassifierStage.ExitLoudDb);
+ 
+-            Editor = editorFactory?.Invoke(EqService, Profiles);
+-            Service = new AmbientAutoSwitchService(Profiles, Options, EqService, Classifier, Editor);
++            Service = new AmbientAutoSwitchService(Profiles, Options, EqService, Classifier, Gate);
+             Service.Initialize();
+         }
+ 
+@@ -255,23 +250,19 @@ public sealed class AmbientAutoSwitchServiceTests
+         Assert.True(h.Service.IsEnabled);
+     }
+ 
+-    // ---- the editor preview guard ------------------------------------------------
++    // ---- the preview guard -------------------------------------------------------
+ 
+     [Fact]
+     public void A_pending_scene_switch_applies_when_the_preview_releases()
+     {
+-        var h = new Harness((eqService, profiles) =>
+-        {
+-            var settings = new SettingsViewModel(new FakeEditingWindow(), new FakeViewOptions());
+-            return new EqEditorViewModel(profiles, new NavigationService(), eqService, settings);
+-        });
++        var h = new Harness();
+         h.Options.AmbientAutoSwitchEnabled = true;   // IsEnabled reads through at decision time
+ 
+-        h.Editor!.IsPreviewing = true;   // the editor holds the engine
++        h.Gate.IsPreviewing = true;      // the editor holds the engine
+         Feed(h.Classifier, -10, 1.7);    // loud scene arrives mid-preview
+         Assert.Equal(EqProfileService.EverydayAutoName, h.Active?.Name);   // not stomped
+ 
+-        h.Editor.IsPreviewing = false;   // hands the sound back
++        h.Gate.IsPreviewing = false;     // hands the sound back
+         Assert.Equal(EqProfileService.PartyAutoName, h.Active?.Name);      // parked switch applies
+     }
+ 
+diff --git a/tests/Echo.Core.Tests/CompositionRootTests.cs b/tests/Echo.Core.Tests/CompositionRootTests.cs
+index 8732263..f5a972e 100644
+--- a/tests/Echo.Core.Tests/CompositionRootTests.cs
++++ b/tests/Echo.Core.Tests/CompositionRootTests.cs
+@@ -1,6 +1,7 @@
+ using Echo.Core.Audiometry;
+ using Echo.Core.Audio;
+ using Echo.Core.Audio.Pipeline;
++using Echo.Core.Composition;
+ using Echo.Core.Navigation;
+ using Echo.Core.Settings;
+ using Echo.Core.ViewModels;
+@@ -10,15 +11,21 @@ using Xunit;
+ namespace Echo.Core.Tests;
+ 
+ /// <summary>
+-/// Replicates the App.axaml.cs composition root — same registrations, same order,
+-/// same NavigationItem factories — and then resolves ShellViewModel, which is the
+-/// exact call both heads make at startup. This is the guard against circular
+-/// dependencies: every page view model is resolved BY a NavigationItem factory,
+-/// so none of them may ever take IEnumerable&lt;NavigationItem&gt; (or any service
+-/// that resolves it) into its constructor — that re-enters the item still being
+-/// built and recurses until StackOverflow, which aborts the process with no
+-/// managed error (reads as "stuck on the splash screen"). Keep in sync with
+-/// App.axaml.cs when the graph changes.
++/// Builds THE production composition root (<see cref="EchoComposition"/>) with
++/// fakes contributed through the very hook the heads use
++/// (<c>EchoComposition.PlatformConfiguration</c>), then resolves the exact
++/// startup path both heads run — AmbientAutoSwitchService first (App does, to
++/// call Initialize), then ShellViewModel, then every page view model.
++///
++/// This is the guard against dependency-injection cycles: Patch 9's splash
++/// crash shipped because this file used to be a hand-copied replica of
++/// App.axaml.cs and silently drifted (it never registered the ambient
++/// service, so the AmbientAutoSwitchService → EqEditorViewModel →
++/// SettingsViewModel → AmbientAutoSwitchService cycle was invisible and the
++/// app died at "a circular dependency was detected" before the first frame).
++/// The root now lives in one place and these tests build it for real — a
++/// registration that closes a cycle or misses a port fails here, not on the
++/// device.
+ /// </summary>
+ public sealed class CompositionRootTests
+ {
+@@ -83,51 +90,53 @@ public sealed class CompositionRootTests
+         public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
+     }
+ 
++    private sealed class FakeHeadset : IHeadsetMonitor
++    {
++        public bool IsHeadsetConnected => true;
++    }
++
++    /// <summary>Stands in for the heads' platform modules (AndroidAudioModule
++    /// / DesktopPortAudioModule + the storage modules): same ports, fake
++    /// hardware, plus the real classifier the Android head registers.</summary>
+     private static ServiceProvider BuildContainer()
+     {
+-        IServiceCollection services = new ServiceCollection();
+-
+-        services.AddSingleton<INavigationService, NavigationService>();
+-
+-        // Page ViewModels as singletons — order as in App.axaml.cs.
+-        services.AddSingleton<ShellViewModel>();
+-        services.AddSingleton<HomeViewModel>();
+-        services.AddSingleton<AudiogramViewModel>();
+-        services.AddSingleton<EqProfilesViewModel>();
+-        services.AddSingleton<EqEditorViewModel>();
+-        services.AddSingleton<SettingsViewModel>();
+-        services.AddSingleton<AboutViewModel>();
+-
+-        // Phase 4.3: the auto-profile lifecycle + profile→engine bridge.
+-        services.AddSingleton<EqProfileService>();
+-
+-        // Navigation items resolve their page from the container at first use —
+-        // the exact factory shape from App.axaml.cs.
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", "M0 0", sp.GetRequiredService<HomeViewModel>()));
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "EQ", "M0 0", sp.GetRequiredService<EqProfilesViewModel>()));
+-        // Drawer "Home" first — same comment as App.axaml.cs: the bottom bar is
+-        // hidden on deeper pages, so the drawer is the way back to Home.
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Home", "M0 0", sp.GetRequiredService<HomeViewModel>()));
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Audiogram", "M0 0", sp.GetRequiredService<AudiogramViewModel>()));
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Settings", "M0 0", sp.GetRequiredService<SettingsViewModel>()));
+-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "About", "M0 0", sp.GetRequiredService<AboutViewModel>()));
+-
+-        // Where App.axaml.cs calls PlatformConfiguration; the heads contribute
+-        // these. Fakes stand in for AndroidStorageModule / AndroidAudioModule.
+-        services.AddSingleton<IAudioEngine>(new FakeEngine());
+-        services.AddSingleton<IAudiogramStore>(new FakeStore());
+-        services.AddSingleton<IEditingWindow>(new FakeWindow());
+-        services.AddSingleton<IViewOptions>(new FakeViewOptions());
+-        services.AddSingleton<IEqProfileStore>(new FakeEqProfileStore());
+-
+-        return services.BuildServiceProvider();
++        EchoComposition.PlatformConfiguration = services =>
++        {
++            services.AddSingleton<IAudioEngine>(new FakeEngine());
++            services.AddSingleton<IAudiogramStore>(new FakeStore());
++            services.AddSingleton<IEditingWindow>(new FakeWindow());
++            services.AddSingleton<IViewOptions>(new FakeViewOptions());
++            services.AddSingleton<IEqProfileStore>(new FakeEqProfileStore());
++            services.AddSingleton<IHeadsetMonitor>(new FakeHeadset());
++            services.AddSingleton(new AmbientClassifierStage(48_000));   // as AndroidAudioModule does
++        };
++
++        try
++        {
++            return EchoComposition.BuildServiceProvider();
++        }
++        finally
++        {
++            EchoComposition.PlatformConfiguration = null;   // don't leak into other tests
++        }
++    }
++
++    /// <summary>The exact sequence App.OnFrameworkInitializationCompleted runs
++    /// before the first frame appears. Any throw here was a splash-screen
++    /// crash on device.</summary>
++    private static void RunStartupPath(IServiceProvider provider)
++    {
++        provider.GetRequiredService<AmbientAutoSwitchService>().Initialize();
++        provider.GetRequiredService<ShellViewModel>();
+     }
+ 
+     [Fact]
+-    public void ShellViewModel_resolves_through_the_full_graph()
++    public void The_startup_path_resolves_through_the_full_graph()
+     {
+         using var provider = BuildContainer();
+ 
++        RunStartupPath(provider);   // pre-Patch-9 this threw: circular dependency
++
+         var shell = provider.GetRequiredService<ShellViewModel>();
+ 
+         // ShellViewModel's constructor navigates to the first bottom-bar item.
+@@ -146,10 +155,28 @@ public sealed class CompositionRootTests
+         Assert.IsType<EqProfilesViewModel>(provider.GetRequiredService<EqProfilesViewModel>());
+         Assert.IsType<EqEditorViewModel>(provider.GetRequiredService<EqEditorViewModel>());
+         Assert.IsType<EqProfileService>(provider.GetRequiredService<EqProfileService>());
++        Assert.IsType<AmbientAutoSwitchService>(provider.GetRequiredService<AmbientAutoSwitchService>());
++        Assert.IsType<EqPreviewGate>(provider.GetRequiredService<EqPreviewGate>());
+         Assert.IsType<AboutViewModel>(provider.GetRequiredService<AboutViewModel>());
+         Assert.IsType<HomeViewModel>(provider.GetRequiredService<HomeViewModel>());
+     }
+ 
++    [Fact]
++    public void The_settings_card_and_the_chip_share_one_auto_switch_service()
++    {
++        using var provider = BuildContainer();
++
++        // Singletons all the way down: resolving SettingsViewModel (which takes
++        // the ambient service for its toggle card) and HomeViewModel (the chip)
++        // must yield the same instance the startup path initialized.
++        var service = provider.GetRequiredService<AmbientAutoSwitchService>();
++        RunStartupPath(provider);
++
++        Assert.Same(service, provider.GetRequiredService<AmbientAutoSwitchService>());
++        Assert.IsType<SettingsViewModel>(provider.GetRequiredService<SettingsViewModel>());
++        Assert.IsType<HomeViewModel>(provider.GetRequiredService<HomeViewModel>());
++    }
++
+     [Fact]
+     public void Drawer_navigation_reaches_the_audiogram_page_and_back()
+     {
+diff --git a/tests/Echo.Core.Tests/EqEditorViewModelTests.cs b/tests/Echo.Core.Tests/EqEditorViewModelTests.cs
+index b83b919..c861dcb 100644
+--- a/tests/Echo.Core.Tests/EqEditorViewModelTests.cs
++++ b/tests/Echo.Core.Tests/EqEditorViewModelTests.cs
+@@ -68,6 +68,7 @@ public sealed class EqEditorViewModelTests
+         public JsonEqProfileStore Profiles { get; }
+         public EqProfileService Service { get; }
+         public EqEditorViewModel Editor { get; }
++        public EqPreviewGate Gate { get; } = new();
+ 
+         public Fixture(bool showExtended = false)
+         {
+@@ -80,7 +81,7 @@ public sealed class EqEditorViewModelTests
+                 ShowExtendedFrequencies = showExtended,
+             });
+             Editor = new EqEditorViewModel(Profiles, Nav, Service, settings,
+-                Engine, EqStage, Headset);
++                Engine, EqStage, Headset, Gate);
+         }
+ 
+         /// <summary>Seeds a landing page so GoBack has somewhere to return to.</summary>
+@@ -112,6 +113,24 @@ public sealed class EqEditorViewModelTests
+         Assert.Equal(2.0, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);   // left 250 Hz = 2
+     }
+ 
++    [Fact]
++    public void Preview_hold_and_release_are_mirrored_into_the_gate()
++    {
++        var fx = new Fixture();
++        fx.Engine.State = EngineState.Running;    // the preview guard needs live audio
++        fx.Editor.Load(SampleUser(), isNew: false);
++
++        Assert.False(fx.Gate.IsPreviewing);
++
++        fx.Editor.TogglePreviewCommand.Execute(null);   // start previewing
++        Assert.True(fx.Editor.IsPreviewing);
++        Assert.True(fx.Gate.IsPreviewing);        // the ambient service sees the hold
++
++        fx.Editor.TogglePreviewCommand.Execute(null);   // release
++        Assert.False(fx.Editor.IsPreviewing);
++        Assert.False(fx.Gate.IsPreviewing);       // parked scene switches may apply again
++    }
++
+     [Fact]
+     public void Show_extended_preference_reveals_all_nine_bands()
+     {

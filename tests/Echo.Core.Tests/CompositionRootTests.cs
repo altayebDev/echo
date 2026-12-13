@@ -1,6 +1,7 @@
 using Echo.Core.Audiometry;
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
+using Echo.Core.Composition;
 using Echo.Core.Navigation;
 using Echo.Core.Settings;
 using Echo.Core.ViewModels;
@@ -10,15 +11,21 @@ using Xunit;
 namespace Echo.Core.Tests;
 
 /// <summary>
-/// Replicates the App.axaml.cs composition root — same registrations, same order,
-/// same NavigationItem factories — and then resolves ShellViewModel, which is the
-/// exact call both heads make at startup. This is the guard against circular
-/// dependencies: every page view model is resolved BY a NavigationItem factory,
-/// so none of them may ever take IEnumerable&lt;NavigationItem&gt; (or any service
-/// that resolves it) into its constructor — that re-enters the item still being
-/// built and recurses until StackOverflow, which aborts the process with no
-/// managed error (reads as "stuck on the splash screen"). Keep in sync with
-/// App.axaml.cs when the graph changes.
+/// Builds THE production composition root (<see cref="EchoComposition"/>) with
+/// fakes contributed through the very hook the heads use
+/// (<c>EchoComposition.PlatformConfiguration</c>), then resolves the exact
+/// startup path both heads run — AmbientAutoSwitchService first (App does, to
+/// call Initialize), then ShellViewModel, then every page view model.
+///
+/// This is the guard against dependency-injection cycles: Patch 9's splash
+/// crash shipped because this file used to be a hand-copied replica of
+/// App.axaml.cs and silently drifted (it never registered the ambient
+/// service, so the AmbientAutoSwitchService → EqEditorViewModel →
+/// SettingsViewModel → AmbientAutoSwitchService cycle was invisible and the
+/// app died at "a circular dependency was detected" before the first frame).
+/// The root now lives in one place and these tests build it for real — a
+/// registration that closes a cycle or misses a port fails here, not on the
+/// device.
 /// </summary>
 public sealed class CompositionRootTests
 {
@@ -83,50 +90,52 @@ public sealed class CompositionRootTests
         public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
     }
 
+    private sealed class FakeHeadset : IHeadsetMonitor
+    {
+        public bool IsHeadsetConnected => true;
+    }
+
+    /// <summary>Stands in for the heads' platform modules (AndroidAudioModule
+    /// / DesktopPortAudioModule + the storage modules): same ports, fake
+    /// hardware, plus the real classifier the Android head registers.</summary>
     private static ServiceProvider BuildContainer()
     {
-        IServiceCollection services = new ServiceCollection();
+        EchoComposition.PlatformConfiguration = services =>
+        {
+            services.AddSingleton<IAudioEngine>(new FakeEngine());
+            services.AddSingleton<IAudiogramStore>(new FakeStore());
+            services.AddSingleton<IEditingWindow>(new FakeWindow());
+            services.AddSingleton<IViewOptions>(new FakeViewOptions());
+            services.AddSingleton<IEqProfileStore>(new FakeEqProfileStore());
+            services.AddSingleton<IHeadsetMonitor>(new FakeHeadset());
+            services.AddSingleton(new AmbientClassifierStage(48_000));   // as AndroidAudioModule does
+        };
 
-        services.AddSingleton<INavigationService, NavigationService>();
+        try
+        {
+            return EchoComposition.BuildServiceProvider();
+        }
+        finally
+        {
+            EchoComposition.PlatformConfiguration = null;   // don't leak into other tests
+        }
+    }
 
-        // Page ViewModels as singletons — order as in App.axaml.cs.
-        services.AddSingleton<ShellViewModel>();
-        services.AddSingleton<HomeViewModel>();
-        services.AddSingleton<AudiogramViewModel>();
-        services.AddSingleton<EqProfilesViewModel>();
-        services.AddSingleton<EqEditorViewModel>();
-        services.AddSingleton<SettingsViewModel>();
-        services.AddSingleton<AboutViewModel>();
-
-        // Phase 4.3: the auto-profile lifecycle + profile→engine bridge.
-        services.AddSingleton<EqProfileService>();
-
-        // Navigation items resolve their page from the container at first use —
-        // the exact factory shape from App.axaml.cs.
-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", "M0 0", sp.GetRequiredService<HomeViewModel>()));
-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "EQ", "M0 0", sp.GetRequiredService<EqProfilesViewModel>()));
-        // Drawer "Home" first — same comment as App.axaml.cs: the bottom bar is
-        // hidden on deeper pages, so the drawer is the way back to Home.
-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Home", "M0 0", sp.GetRequiredService<HomeViewModel>()));
-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Audiogram", "M0 0", sp.GetRequiredService<AudiogramViewModel>()));
-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Settings", "M0 0", sp.GetRequiredService<SettingsViewModel>()));
-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "About", "M0 0", sp.GetRequiredService<AboutViewModel>()));
-
-        // Where App.axaml.cs calls PlatformConfiguration; the heads contribute
-        // these. Fakes stand in for AndroidStorageModule / AndroidAudioModule.
-        services.AddSingleton<IAudioEngine>(new FakeEngine());
-        services.AddSingleton<IAudiogramStore>(new FakeStore());
-        services.AddSingleton<IEditingWindow>(new FakeWindow());
-        services.AddSingleton<IViewOptions>(new FakeViewOptions());
-        services.AddSingleton<IEqProfileStore>(new FakeEqProfileStore());
-
-        return services.BuildServiceProvider();
+    /// <summary>The exact sequence App.OnFrameworkInitializationCompleted runs
+    /// before the first frame appears. Any throw here was a splash-screen
+    /// crash on device.</summary>
+    private static void RunStartupPath(IServiceProvider provider)
+    {
+        provider.GetRequiredService<AmbientAutoSwitchService>().Initialize();
+        provider.GetRequiredService<ShellViewModel>();
     }
 
     [Fact]
-    public void ShellViewModel_resolves_through_the_full_graph()
+    public void The_startup_path_resolves_through_the_full_graph()
     {
         using var provider = BuildContainer();
+
+        RunStartupPath(provider);   // pre-Patch-9 this threw: circular dependency
 
         var shell = provider.GetRequiredService<ShellViewModel>();
 
@@ -146,7 +155,25 @@ public sealed class CompositionRootTests
         Assert.IsType<EqProfilesViewModel>(provider.GetRequiredService<EqProfilesViewModel>());
         Assert.IsType<EqEditorViewModel>(provider.GetRequiredService<EqEditorViewModel>());
         Assert.IsType<EqProfileService>(provider.GetRequiredService<EqProfileService>());
+        Assert.IsType<AmbientAutoSwitchService>(provider.GetRequiredService<AmbientAutoSwitchService>());
+        Assert.IsType<EqPreviewGate>(provider.GetRequiredService<EqPreviewGate>());
         Assert.IsType<AboutViewModel>(provider.GetRequiredService<AboutViewModel>());
+        Assert.IsType<HomeViewModel>(provider.GetRequiredService<HomeViewModel>());
+    }
+
+    [Fact]
+    public void The_settings_card_and_the_chip_share_one_auto_switch_service()
+    {
+        using var provider = BuildContainer();
+
+        // Singletons all the way down: resolving SettingsViewModel (which takes
+        // the ambient service for its toggle card) and HomeViewModel (the chip)
+        // must yield the same instance the startup path initialized.
+        var service = provider.GetRequiredService<AmbientAutoSwitchService>();
+        RunStartupPath(provider);
+
+        Assert.Same(service, provider.GetRequiredService<AmbientAutoSwitchService>());
+        Assert.IsType<SettingsViewModel>(provider.GetRequiredService<SettingsViewModel>());
         Assert.IsType<HomeViewModel>(provider.GetRequiredService<HomeViewModel>());
     }
 

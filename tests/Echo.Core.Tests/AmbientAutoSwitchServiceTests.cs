@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Echo.Core.Audiometry;
 using Echo.Core.Audio.Pipeline;
-using Echo.Core.Navigation;
 using Echo.Core.Settings;
 using Echo.Core.ViewModels;
 using Xunit;
@@ -14,8 +13,9 @@ namespace Echo.Core.Tests;
 /// <summary>
 /// Phase 5.1 decision half, end-to-end over fakes: classifier audio in →
 /// profile activation out. Covers the two scene mappings, the opt-in flag,
-/// self-healing of deleted autos, the manual-override rule, the editor
-/// preview guard, and the Home/Settings surfaces that mirror the state.
+/// self-healing of deleted autos, the manual-override rule, the preview
+/// guard (via the dependency-free gate the editor writes), and the
+/// Home/Settings surfaces that mirror the state.
 /// </summary>
 public sealed class AmbientAutoSwitchServiceTests
 {
@@ -132,13 +132,9 @@ public sealed class AmbientAutoSwitchServiceTests
         public EqProfileService EqService { get; }
         public AmbientClassifierStage Classifier { get; }
         public AmbientAutoSwitchService Service { get; }
-        public EqEditorViewModel? Editor { get; }
+        public EqPreviewGate Gate { get; } = new();
 
-        /// <summary><paramref name="editorFactory"/> lets a test build the EQ
-        /// editor (needing the harness's own service/store) before the auto
-        /// switch service exists — the preview-guard scenario. Exactly one
-        /// service is created either way, so only one decider reacts.</summary>
-        public Harness(Func<EqProfileService, FakeEqProfileStore, EqEditorViewModel?>? editorFactory = null)
+        public Harness()
         {
             EqService = new EqProfileService(Audiograms, Profiles);
             EqService.Initialize();   // seeds Everyday/Party autos, Everyday active
@@ -147,8 +143,7 @@ public sealed class AmbientAutoSwitchServiceTests
                 enterLoudDb: AmbientClassifierStage.EnterLoudDb,
                 exitLoudDb: AmbientClassifierStage.ExitLoudDb);
 
-            Editor = editorFactory?.Invoke(EqService, Profiles);
-            Service = new AmbientAutoSwitchService(Profiles, Options, EqService, Classifier, Editor);
+            Service = new AmbientAutoSwitchService(Profiles, Options, EqService, Classifier, Gate);
             Service.Initialize();
         }
 
@@ -255,23 +250,19 @@ public sealed class AmbientAutoSwitchServiceTests
         Assert.True(h.Service.IsEnabled);
     }
 
-    // ---- the editor preview guard ------------------------------------------------
+    // ---- the preview guard -------------------------------------------------------
 
     [Fact]
     public void A_pending_scene_switch_applies_when_the_preview_releases()
     {
-        var h = new Harness((eqService, profiles) =>
-        {
-            var settings = new SettingsViewModel(new FakeEditingWindow(), new FakeViewOptions());
-            return new EqEditorViewModel(profiles, new NavigationService(), eqService, settings);
-        });
+        var h = new Harness();
         h.Options.AmbientAutoSwitchEnabled = true;   // IsEnabled reads through at decision time
 
-        h.Editor!.IsPreviewing = true;   // the editor holds the engine
+        h.Gate.IsPreviewing = true;      // the editor holds the engine
         Feed(h.Classifier, -10, 1.7);    // loud scene arrives mid-preview
         Assert.Equal(EqProfileService.EverydayAutoName, h.Active?.Name);   // not stomped
 
-        h.Editor.IsPreviewing = false;   // hands the sound back
+        h.Gate.IsPreviewing = false;     // hands the sound back
         Assert.Equal(EqProfileService.PartyAutoName, h.Active?.Name);      // parked switch applies
     }
 

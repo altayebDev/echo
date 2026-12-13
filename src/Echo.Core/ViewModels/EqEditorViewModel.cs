@@ -81,6 +81,11 @@ public sealed partial class EqEditorViewModel : ViewModelBase
     private readonly EqualizerStage? _eqStage;
     private readonly IHeadsetMonitor? _headset;
 
+    // Every preview flip is mirrored here so the ambient auto-switch service
+    // can see "the editor holds the sound" without referencing this ViewModel
+    // (which would close a DI cycle — see EqPreviewGate's doc).
+    private readonly EqPreviewGate? _previewGate;
+
     // Editing state: a working copy plus the pristine snapshot for dirty checks.
     private EqProfile _working = new();
     private EqProfile _original = new();
@@ -93,7 +98,8 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         SettingsViewModel settings,
         IAudioEngine? engine = null,
         EqualizerStage? eqStage = null,
-        IHeadsetMonitor? headset = null)
+        IHeadsetMonitor? headset = null,
+        EqPreviewGate? previewGate = null)
     {
         _store = store;
         _navigation = navigation;
@@ -102,6 +108,7 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         _engine = engine;
         _eqStage = eqStage;
         _headset = headset;
+        _previewGate = previewGate;
 
         // The extended-frequency preference lives on the settings page; mirror
         // it so hidden bands hide here too (same pattern as AudiogramViewModel).
@@ -394,6 +401,12 @@ public sealed partial class EqEditorViewModel : ViewModelBase
             _eqStage.Equalizer.SetQ(value);
         }
     }
+
+    /// <summary>Mirrors the preview state into the shared gate so the ambient
+    /// auto-switch service parks scene switches while the preview runs and
+    /// applies them the moment it releases (the gate raises its Changed event
+    /// on every flip, exactly like the old editor.PropertyChanged watch).</summary>
+    partial void OnIsPreviewingChanged(bool value) => _previewGate?.IsPreviewing = value;
 
     partial void OnQChanged(double value) => OnQChangedFromView(value);
 

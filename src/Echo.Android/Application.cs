@@ -2,6 +2,7 @@
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Echo.Core.Composition;
 using Echo.Android.Audio;
 
 namespace Echo.Android;
@@ -22,8 +23,8 @@ public class Application : AvaloniaAndroidApplication<App>
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         // Composition-root hook: the android host contributes its audio adapters.
-        // Runs before App.OnFrameworkInitializationCompleted → ConfigureServices reads it.
-        App.PlatformConfiguration = services =>
+        // Runs before App.OnFrameworkInitializationCompleted → EchoComposition.BuildServiceProvider reads it.
+        EchoComposition.PlatformConfiguration = services =>
         {
             Audio.AndroidAudioModule.Register(services);       // audio adapters
             Storage.AndroidStorageModule.Register(services);   // audiogram JSON stores

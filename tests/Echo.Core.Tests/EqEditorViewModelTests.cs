@@ -68,6 +68,7 @@ public sealed class EqEditorViewModelTests
         public JsonEqProfileStore Profiles { get; }
         public EqProfileService Service { get; }
         public EqEditorViewModel Editor { get; }
+        public EqPreviewGate Gate { get; } = new();
 
         public Fixture(bool showExtended = false)
         {
@@ -80,7 +81,7 @@ public sealed class EqEditorViewModelTests
                 ShowExtendedFrequencies = showExtended,
             });
             Editor = new EqEditorViewModel(Profiles, Nav, Service, settings,
-                Engine, EqStage, Headset);
+                Engine, EqStage, Headset, Gate);
         }
 
         /// <summary>Seeds a landing page so GoBack has somewhere to return to.</summary>
@@ -110,6 +111,24 @@ public sealed class EqEditorViewModelTests
         Assert.Equal(7, fx.Editor.Bands.Count);        // 125 Hz / 3 kHz hidden
         Assert.Equal(StandardBandHz, fx.Editor.Bands.Select(b => b.Hz));
         Assert.Equal(2.0, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);   // left 250 Hz = 2
+    }
+
+    [Fact]
+    public void Preview_hold_and_release_are_mirrored_into_the_gate()
+    {
+        var fx = new Fixture();
+        fx.Engine.State = EngineState.Running;    // the preview guard needs live audio
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        Assert.False(fx.Gate.IsPreviewing);
+
+        fx.Editor.TogglePreviewCommand.Execute(null);   // start previewing
+        Assert.True(fx.Editor.IsPreviewing);
+        Assert.True(fx.Gate.IsPreviewing);        // the ambient service sees the hold
+
+        fx.Editor.TogglePreviewCommand.Execute(null);   // release
+        Assert.False(fx.Editor.IsPreviewing);
+        Assert.False(fx.Gate.IsPreviewing);       // parked scene switches may apply again
     }
 
     [Fact]

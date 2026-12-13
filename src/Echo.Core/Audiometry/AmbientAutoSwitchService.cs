@@ -31,6 +31,12 @@ namespace Echo.Core.Audiometry;
 /// it is regenerated first, then activated — derived data can always come
 /// back. <see cref="StateChanged"/> lets the Home chip and the Settings card
 /// reflect scene/active/enabled changes without polling.
+///
+/// The editor's preview state reaches this service through the dependency-free
+/// <see cref="EqPreviewGate"/> — never through the editor ViewModel, which
+/// transitively needs <see cref="SettingsViewModel"/>, which needs this
+/// service: resolving both at startup used to close a DI cycle and crash the
+/// app on the splash screen (Patch 9).
 /// </summary>
 public sealed class AmbientAutoSwitchService : IDisposable
 {
@@ -38,7 +44,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
     private readonly IViewOptions _viewOptions;
     private readonly EqProfileService _eqService;
     private readonly AmbientClassifierStage? _classifier;
-    private readonly EqEditorViewModel? _editor;
+    private readonly EqPreviewGate? _previewGate;
     private readonly SynchronizationContext? _uiContext;
 
     private AmbientScene _scene = AmbientScene.Quiet;
@@ -51,14 +57,14 @@ public sealed class AmbientAutoSwitchService : IDisposable
         IViewOptions viewOptions,
         EqProfileService eqService,
         AmbientClassifierStage? classifier = null,
-        EqEditorViewModel? editor = null,
+        EqPreviewGate? previewGate = null,
         SynchronizationContext? uiContext = null)
     {
         _store = store;
         _viewOptions = viewOptions;
         _eqService = eqService;
         _classifier = classifier;
-        _editor = editor;
+        _previewGate = previewGate;
         // The heads build this service from the composition root on the UI
         // thread, where the current context IS the UI context — capture it so
         // classifier events (raised on the AUDIO thread) marshal their store
@@ -70,7 +76,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
     public void Dispose()
     {
         if (_classifier is not null) _classifier.SceneChanged -= OnSceneChanged;
-        if (_editor is not null) _editor.PropertyChanged -= OnEditorPropertyChanged;
+        if (_previewGate is not null) _previewGate.Changed -= OnPreviewChanged;
         _store.Changed -= OnStoreChanged;
     }
 
@@ -101,8 +107,8 @@ public sealed class AmbientAutoSwitchService : IDisposable
     /// <summary>Name of the currently active profile (null when none is).</summary>
     public string? ActiveProfileName => _store.LoadAll().FirstOrDefault(p => p.IsActive)?.Name;
 
-    /// <summary>Subscribes the classifier, the editor's preview flag and the
-    /// profile store. Runs once from the composition root, AFTER
+    /// <summary>Subscribes the classifier, the EQ editor's preview gate and
+    /// the profile store. Runs once from the composition root, AFTER
     /// <see cref="EqProfileService.Initialize"/> so the autos already exist.</summary>
     public void Initialize()
     {
@@ -110,7 +116,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
         _initialized = true;
 
         if (_classifier is not null) _classifier.SceneChanged += OnSceneChanged;
-        if (_editor is not null) _editor.PropertyChanged += OnEditorPropertyChanged;
+        if (_previewGate is not null) _previewGate.Changed += OnPreviewChanged;
         _store.Changed += OnStoreChanged;
 
         _scene = _classifier?.CurrentScene ?? AmbientScene.Quiet;
@@ -141,7 +147,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
             return;
         }
 
-        if (_editor is { IsPreviewing: true })
+        if (_previewGate is { IsPreviewing: true })
         {
             _pendingScene = scene;   // never stomp a live preview; applied on release
             return;
@@ -195,12 +201,10 @@ public sealed class AmbientAutoSwitchService : IDisposable
         RaiseStateChanged();   // the suppressed intermediate events settle here
     }
 
-    private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnPreviewChanged(object? sender, EventArgs e)
     {
-        if (e.PropertyName != nameof(EqEditorViewModel.IsPreviewing)) return;
-
         // Preview released: apply whatever scene change was parked behind it.
-        if (_editor is { IsPreviewing: false } && _pendingScene is not null)
+        if (_previewGate is { IsPreviewing: false } && _pendingScene is not null)
         {
             AmbientScene pending = _pendingScene.Value;
             _pendingScene = null;

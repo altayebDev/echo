@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using System;
+using Echo.Core.Composition;
 using Echo.Desktop.Audio;
 using Echo.Desktop.Storage;
 
@@ -16,7 +17,7 @@ internal static class Program
         // Composition-root hook: the desktop head contributes its audio adapters
         // before the UI composes. Method-group form works whether Register
         // returns void or IServiceCollection (fluent).
-        App.PlatformConfiguration = services =>
+        EchoComposition.PlatformConfiguration = services =>
         {
             PortAudioModule.Register(services);
             DesktopStorageModule.Register(services);
