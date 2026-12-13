@@ -30,7 +30,7 @@
           <PathIcon Width="22" Height="22"
                     Data="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
         </Button>
-        <TextBox Grid.Column="1" Text="{Binding Name}" Watermark="Profile name"
+        <TextBox Grid.Column="1" Text="{Binding Name}" PlaceholderText="Profile name"
                  IsEnabled="{Binding IsUserEditable}" FontSize="16"/>
         <Button Grid.Column="2" Classes="iconButton" Command="{Binding SaveCommand}"
                 IsEnabled="{Binding IsUserEditable}"
@@ -57,7 +57,7 @@
               IsVisible="{Binding SavePromptVisible}">
         <StackPanel Spacing="8">
           <TextBlock Text="Save your changes where?" FontWeight="SemiBold"/>
-          <TextBox Text="{Binding SaveCopyName}" Watermark="Copy name"/>
+          <TextBox Text="{Binding SaveCopyName}" PlaceholderText="Copy name"/>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="Overwrite" Command="{Binding OverwriteCommand}"/>
             <Button Content="Save as copy" Command="{Binding SaveAsCopyCommand}"/>

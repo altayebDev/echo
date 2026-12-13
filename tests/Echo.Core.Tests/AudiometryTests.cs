@@ -139,7 +139,7 @@ public sealed class JsonAudiogramStoreTests
             IReadOnlyList<FrequencyThresholds> seed = Audiogram.Seed(AudiogramKind.Normal).Rows;
             Assert.Equal(12, loaded.Rows.Single(r => r.Hz == 250).LeftDb);
             Assert.Equal(seed.Single(r => r.Hz == 1000).LeftDb, loaded.Rows.Single(r => r.Hz == 1000).LeftDb);
-            Assert.False(loaded.Rows.Any(r => r.Hz == 1750));
+            Assert.DoesNotContain(loaded.Rows, r => r.Hz == 1750);
             Assert.Equal(Audiogram.Frequencies, loaded.Rows.Select(r => r.Hz));
         }
         finally

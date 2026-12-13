@@ -22,6 +22,8 @@ namespace Echo.Core.Tests;
 /// </summary>
 public sealed class EqEditorViewModelTests
 {
+    private static readonly int[] StandardBandHz = { 250, 500, 1000, 2000, 4000, 6000, 8000 };
+
     private sealed class FakeEngine : IAudioEngine
     {
         public EngineState State { get; set; } = EngineState.Stopped;
@@ -105,7 +107,7 @@ public sealed class EqEditorViewModelTests
         Assert.False(fx.Editor.IsReadOnly);
         Assert.False(fx.Editor.IsRightEar);            // left sub-page first
         Assert.Equal(7, fx.Editor.Bands.Count);        // 125 Hz / 3 kHz hidden
-        Assert.Equal(new[] { 250, 500, 1000, 2000, 4000, 6000, 8000 }, fx.Editor.Bands.Select(b => b.Hz));
+        Assert.Equal(StandardBandHz, fx.Editor.Bands.Select(b => b.Hz));
         Assert.Equal(2.0, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);   // left 250 Hz = 2
     }
 

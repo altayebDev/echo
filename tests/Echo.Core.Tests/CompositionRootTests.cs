@@ -48,7 +48,9 @@ public sealed class CompositionRootTests
     private sealed class FakeEqProfileStore : IEqProfileStore
     {
         public List<EqProfile> Profiles { get; } = [];
+#pragma warning disable CS0067 // required by IEqProfileStore; the fake never raises it
         public event EventHandler? Changed;
+#pragma warning restore CS0067
         public IReadOnlyList<EqProfile> LoadAll() => Profiles.ToList();
         public void Save(EqProfile profile)
         {

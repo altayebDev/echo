@@ -36,6 +36,9 @@ public sealed class PrescriptionTests
     // Party R: −1, 0.5→1, 3.5→4, 9, 13.5→14, 13.5→14, 15, 15, 15.
     private static readonly float[] ExpectedPartyRight = { -1, 1, 4, 9, 14, 14, 15, 15, 15 };
 
+    // The 60 dB-flat-loss case: party stays inside the band limits.
+    private static readonly float[] ExpectedPartyFlat60 = { 32f, 32f, 32f, 36f, 36f, 36f, 36f, 36f, 36f };
+
     private static Audiogram Make(AudiogramKind kind, int[] leftDb, int[] rightDb) => new(
         kind, DateTimeOffset.UtcNow,
         Audiogram.Frequencies
@@ -116,7 +119,7 @@ public sealed class PrescriptionTests
         // Raw 60 dB everywhere → clamped to the +40 dB band ceiling.
         Assert.All(everyday, g => Assert.Equal(Equalizer.MaxBandGainDb, g));
         // Party raw: 32 dB at ≤500 Hz, 36 dB above — inside the limits.
-        Assert.Equal(new[] { 32f, 32f, 32f, 36f, 36f, 36f, 36f, 36f, 36f }, party);
+        Assert.Equal(ExpectedPartyFlat60, party);
     }
 
     [Fact]

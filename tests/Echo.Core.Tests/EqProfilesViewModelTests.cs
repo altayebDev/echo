@@ -17,6 +17,8 @@ namespace Echo.Core.Tests;
 /// duplication opens the editor on an unsaved copy, deletion asks first.</summary>
 public sealed class EqProfilesViewModelTests
 {
+    private static readonly string[] ExpectedAutoPlusTwoUsers = { "Everyday -auto", "Party -auto", "UserB", "UserA" };
+
     private sealed class FakeEngine : IAudioEngine
     {
         public EngineState State => EngineState.Stopped;
@@ -80,7 +82,7 @@ public sealed class EqProfilesViewModelTests
         var names = fx.Page.Profiles.Select(p => p.Name).ToList();
 
         Assert.Equal(4, names.Count);
-        Assert.Equal(new[] { "Everyday -auto", "Party -auto", "UserB", "UserA" }, names);
+        Assert.Equal(ExpectedAutoPlusTwoUsers, names);
     }
 
     [Fact]

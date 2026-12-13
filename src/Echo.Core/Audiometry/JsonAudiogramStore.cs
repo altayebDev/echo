@@ -64,9 +64,16 @@ public sealed class JsonAudiogramStore : IAudiogramStore
                      && r.Right >= Audiogram.MinDb && r.Right <= Audiogram.MaxDb)
             .ToDictionary(r => r.Hz, r => new FrequencyThresholds(r.Hz, r.Left, r.Right));
 
-        return Audiogram.Frequencies
-            .Select(hz => stored.TryGetValue(hz, out FrequencyThresholds row) ? row : seed[hz])
-            .ToList();
+        var merged = new List<FrequencyThresholds>(Audiogram.Frequencies.Length);
+        foreach (int hz in Audiogram.Frequencies)
+        {
+            // stored only ever carries known Hz with in-range values; everything
+            // else (pre-extended files, corrupt rows, missing bands) falls back
+            // to the kind's seed value.
+            if (!stored.TryGetValue(hz, out FrequencyThresholds? row)) row = seed[hz];
+            merged.Add(row);
+        }
+        return merged;
     }
 
     private static string FileName(AudiogramKind kind) =>

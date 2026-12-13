@@ -36,7 +36,9 @@ public sealed class ShellViewModelTests
 
     private sealed class FakeEqProfileStore : Echo.Core.Audiometry.IEqProfileStore
     {
+#pragma warning disable CS0067 // required by IEqProfileStore; the fake never raises it
         public event EventHandler? Changed;
+#pragma warning restore CS0067
         public IReadOnlyList<Echo.Core.Audiometry.EqProfile> LoadAll() => [];
         public void Save(Echo.Core.Audiometry.EqProfile profile) { }
         public void Delete(Guid id) { }
