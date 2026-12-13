@@ -1,6 +1,7 @@
 using System.IO;
 using Android.App;
 using Echo.Core.Audiometry;
+using Echo.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Echo.Android.Storage;
@@ -14,5 +15,6 @@ public static class AndroidStorageModule
         var dir = Path.Combine(Application.Context.FilesDir!.AbsolutePath, "audiogram");
         services.AddSingleton<IAudiogramStore>(new JsonAudiogramStore(dir));
         services.AddSingleton<IEditingWindow>(new JsonEditingWindowStore(dir));
+        services.AddSingleton<IViewOptions>(new JsonViewOptionsStore(dir));
     }
 }

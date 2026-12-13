@@ -10,6 +10,17 @@
 
       <Border Classes="card">
         <StackPanel Spacing="8">
+          <TextBlock Text="Extended audiogram frequencies" FontWeight="SemiBold"/>
+          <TextBlock Text="Standard home audiometry covers 250 Hz to 8 kHz. Echo also measures 125 Hz and 3 kHz, but keeps them hidden so the chart and table stay familiar. Turn this on to show and edit them — they always participate in the prescription either way."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <ToggleSwitch Content="Show 125 Hz &amp; 3 kHz"
+                        IsChecked="{Binding ShowExtended, Mode=OneWay}"
+                        Command="{Binding ToggleShowExtendedCommand}"/>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
           <TextBlock Text="Normal-hearing audiogram" FontWeight="SemiBold"/>
           <TextBlock Text="The reference (normal) audiogram is normally read-only. Unlock it here to correct the reference values — the window stays open for 24 hours and then closes by itself."
                      Opacity="0.7" TextWrapping="Wrap"/>

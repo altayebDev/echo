@@ -4,8 +4,8 @@ using Echo.Core.Audio.Dsp;
 namespace Echo.Core.Audio.Pipeline;
 
 /// <summary>
-/// Bridges the float-domain 7-band Equalizer (Phase 4.1) into the PCM16 stage
-/// chain: short → float → 7 peaking bands → saturate back to short.
+/// Bridges the float-domain 9-band Equalizer (Phase 4.1) into the PCM16 stage
+/// chain: short → float → 9 peaking bands → saturate back to short.
 /// Insert BEFORE GainStage (see GainStage's Phase 4 ordering note): band
 /// shaping runs at unity-ish levels, the master boost comes last.
 /// Band gains are driven by the audiogram prescription (Phase 4.2) through

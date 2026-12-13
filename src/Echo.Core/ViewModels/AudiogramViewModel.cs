@@ -28,7 +28,8 @@ public sealed partial class AudiogramRowViewModel : ObservableObject
 
     public int Hz { get; }
 
-    /// <summary>Chart/table label per spec: 250, 500, 1000, 2000, 4k, 6k, 8k.</summary>
+    /// <summary>Chart/table label per spec: 125, 250, 500, 1k, 2k, 3k, 4k,
+    /// 6k, 8k — Western digits on every device locale.</summary>
     public string Label => Audiogram.Label(Hz);
 
     [ObservableProperty]
@@ -99,6 +100,10 @@ public sealed partial class AudiogramViewModel : ViewModelBase
         _navigation = navigation;
         _settingsPage = settingsPage;
 
+        // The extended-frequency preference lives on the settings page (it is
+        // also reachable from Settings itself); mirror it into this page.
+        _settingsPage.PropertyChanged += OnSettingsPropertyChanged;
+
         Load(AudiogramKind.Patient);   // the patient audiogram is the landing page
     }
 
@@ -117,6 +122,18 @@ public sealed partial class AudiogramViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial ObservableCollection<AudiogramRowViewModel> Rows { get; set; } = [];
+
+    /// <summary>The rows the chart and table display: all nine when extended
+    /// frequencies are shown, otherwise only the seven standard ones. The row
+    /// view models themselves are reused either way, so edits persist
+    /// identically in both modes; hidden rows still exist (and still feed the
+    /// prescription) — visibility is a pure display concern.</summary>
+    [ObservableProperty]
+    public partial ObservableCollection<AudiogramRowViewModel> VisibleRows { get; set; } = [];
+
+    /// <summary>Whether 125 Hz / 3 kHz are shown, proxied from the settings
+    /// page so the page menu and the Settings toggle always agree.</summary>
+    public bool ShowExtended => _settingsPage.ShowExtended;
 
     /// <summary>Normal-hearing thresholds drawn as a dashed reference curve
     /// behind the patient's; null while the normal audiogram itself is shown.</summary>
@@ -152,6 +169,9 @@ public sealed partial class AudiogramViewModel : ViewModelBase
     [RelayCommand]
     private void OpenSettings() => _navigation.NavigateTo(_settingsPage);
 
+    [RelayCommand]
+    private void ToggleShowExtended() => _settingsPage.ToggleShowExtendedCommand.Execute(null);
+
     private void Load(AudiogramKind kind)
     {
         Kind = kind;
@@ -169,7 +189,19 @@ public sealed partial class AudiogramViewModel : ViewModelBase
         Reference = kind == AudiogramKind.Patient ? _store.Load(AudiogramKind.Normal).Rows : null;
 
         SavedNote = $"Saved {Local(audiogram.SavedAt)} · edits save automatically";
+        RebuildVisibleRows();
     }
+
+    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SettingsViewModel.ShowExtended)) return;
+        OnPropertyChanged(nameof(ShowExtended));
+        RebuildVisibleRows();
+    }
+
+    private void RebuildVisibleRows() =>
+        VisibleRows = new ObservableCollection<AudiogramRowViewModel>(
+            _settingsPage.ShowExtended ? Rows : Rows.Where(r => !Audiogram.IsExtended(r.Hz)));
 
     private bool MayEdit() => IsPatient || _editingWindow.CanEditNormal;
 

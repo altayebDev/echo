@@ -2,6 +2,7 @@ using Echo.Core.Audiometry;
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
 using Echo.Core.Navigation;
+using Echo.Core.Settings;
 using Echo.Core.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -49,6 +50,11 @@ public sealed class CompositionRootTests
         public void Disable() { }
     }
 
+    private sealed class FakeViewOptions : IViewOptions
+    {
+        public bool ShowExtendedFrequencies { get; set; }
+    }
+
     private static ServiceProvider BuildContainer()
     {
         IServiceCollection services = new ServiceCollection();
@@ -79,6 +85,7 @@ public sealed class CompositionRootTests
         services.AddSingleton<IAudioEngine>(new FakeEngine());
         services.AddSingleton<IAudiogramStore>(new FakeStore());
         services.AddSingleton<IEditingWindow>(new FakeWindow());
+        services.AddSingleton<IViewOptions>(new FakeViewOptions());
 
         return services.BuildServiceProvider();
     }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Echo.Core.Audiometry;
 using Echo.Core.Navigation;
+using Echo.Core.Settings;
 using Echo.Core.ViewModels;
 using Xunit;
 
@@ -37,11 +38,16 @@ public sealed class AudiogramViewModelTests
         public void Disable() => Open = false;
     }
 
+    private sealed class FakeViewOptions : IViewOptions
+    {
+        public bool ShowExtendedFrequencies { get; set; }
+    }
+
     private static (AudiogramViewModel Vm, FakeStore Store, FakeEditingWindow Window, NavigationService Nav) Build()
     {
         var store = new FakeStore();
         var window = new FakeEditingWindow();
-        var settings = new SettingsViewModel(window);
+        var settings = new SettingsViewModel(window, new FakeViewOptions());
         var nav = new NavigationService();
         var vm = new AudiogramViewModel(store, window, nav, settings);
         return (vm, store, window, nav);
@@ -137,5 +143,49 @@ public sealed class AudiogramViewModelTests
         vm.OpenSettingsCommand.Execute(null);
 
         Assert.IsType<SettingsViewModel>(nav.Current);
+    }
+
+    [Fact]
+    public void Extended_frequencies_are_hidden_by_default_but_present_in_the_model()
+    {
+        var (vm, _, _, _) = Build();
+
+        Assert.False(vm.ShowExtended);
+        Assert.Equal(Audiogram.Frequencies.Length, vm.Rows.Count);          // all 9 rows exist
+        Assert.Equal(Audiogram.VisibleFrequencies(false).Count, vm.VisibleRows.Count);
+        Assert.DoesNotContain(vm.VisibleRows, r => Audiogram.IsExtended(r.Hz));
+    }
+
+    [Fact]
+    public void Toggling_extended_frequencies_shows_all_nine_rows()
+    {
+        var (vm, _, _, _) = Build();
+
+        vm.ToggleShowExtendedCommand.Execute(null);
+
+        Assert.True(vm.ShowExtended);
+        Assert.Equal(Audiogram.Frequencies.Length, vm.VisibleRows.Count);
+        Assert.Equal(125, vm.VisibleRows[0].Hz);
+        Assert.Equal(3000, vm.VisibleRows[5].Hz);
+
+        vm.ToggleShowExtendedCommand.Execute(null);
+
+        Assert.False(vm.ShowExtended);
+        Assert.Equal(Audiogram.VisibleFrequencies(false).Count, vm.VisibleRows.Count);
+    }
+
+    [Fact]
+    public void Visible_rows_reuse_the_same_row_models_so_hidden_edits_still_persist()
+    {
+        var (vm, store, _, _) = Build();
+
+        vm.ToggleShowExtendedCommand.Execute(null);
+        vm.VisibleRows[0].IncrementLeftCommand.Execute(null);   // 125 Hz row, now visible
+        vm.ToggleShowExtendedCommand.Execute(null);             // hide again
+        vm.VisibleRows[0].IncrementLeftCommand.Execute(null);   // now the 250 Hz row
+
+        Assert.Equal(2, store.SaveCount);
+        Assert.Equal(Audiogram.Seed(AudiogramKind.Patient).Rows[0].LeftDb + Audiogram.StepDb,
+            store.Patient.Rows[0].LeftDb);
     }
 }

@@ -2,24 +2,45 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
+using Echo.Core.Settings;
 
 namespace Echo.Core.ViewModels;
 
 /// <summary>Settings. Phase 5 brings full persistence and presets; for now the
-/// page hosts the 24-hour editing window for the normal-hearing audiogram.</summary>
+/// page hosts the 24-hour editing window for the normal-hearing audiogram and
+/// the extended-frequency visibility preference (125 Hz / 3 kHz).
+/// SettingsViewModel owns the IViewOptions-backed preference so both the
+/// Settings toggle and the audiogram page's three-dots menu share one source
+/// of truth.</summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly IEditingWindow _editingWindow;
+    private readonly IViewOptions _viewOptions;
 
-    public SettingsViewModel(IEditingWindow editingWindow)
+    public SettingsViewModel(IEditingWindow editingWindow, IViewOptions viewOptions)
     {
         _editingWindow = editingWindow;
+        _viewOptions = viewOptions;
         RefreshWindow();
+        ShowExtended = _viewOptions.ShowExtendedFrequencies;
     }
 
     public override string Title => "Settings";
 
     public string Hint => "Persistence, amplification presets and safety limits arrive in Phase 5.";
+
+    /// <summary>Whether the audiogram chart/table also show the extended
+    /// frequencies (125 Hz and 3 kHz). Persisted via IViewOptions; the
+    /// audiogram page's menu and the toggle below both flip it.</summary>
+    [ObservableProperty]
+    public partial bool ShowExtended { get; set; }
+
+    [RelayCommand]
+    private void ToggleShowExtended()
+    {
+        ShowExtended = !ShowExtended;
+        _viewOptions.ShowExtendedFrequencies = ShowExtended;   // survives a restart
+    }
 
     /// <summary>True while the 24-hour normal-hearing editing window is open.
     /// Re-read on every access, so it self-corrects after the window expires.</summary>

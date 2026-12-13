@@ -4,10 +4,12 @@ using Echo.Core.Audiometry;
 namespace Echo.Core.Audio.Dsp;
 
 /// <summary>
-/// The Phase 4 EQ engine: 7 peaking bands, one per audiogram frequency
-/// (250 Hz … 8 kHz — BandFrequencies is cloned from Audiogram.Frequencies so
+/// The Phase 4 EQ engine: 9 peaking bands, one per audiogram frequency
+/// (125 Hz … 8 kHz — BandFrequencies is cloned from Audiogram.Frequencies so
 /// the chart, the table and the EQ stay 1:1; never grow or reorder), running
 /// in the float domain as a cascade of transposed direct-form-II biquads.
+/// The 125 Hz / 3 kHz bands exist in the model even while hidden in the UI, so
+/// the prescription covers the full audiogram either way.
 ///
 /// Threading model mirrors GainStage: gains are written from the UI thread
 /// while the echo-process thread is inside Process. A gain change rebuilds an
@@ -33,10 +35,10 @@ public sealed class Equalizer
     /// Audiogram.Frequencies at type-initialisation time.</summary>
     public static readonly int[] BandFrequencies = (int[])Audiogram.Frequencies.Clone();
 
-    /// <summary>Number of bands (= Audiogram.Frequencies.Length = 7).</summary>
+    /// <summary>Number of bands (= Audiogram.Frequencies.Length = 9).</summary>
     public static int BandCount => BandFrequencies.Length;
 
-    /// <summary>Immutable snapshot of the 7 bands' normalised coefficients.
+    /// <summary>Immutable snapshot of the 9 bands' normalised coefficients.
     /// One flat float[] (band × 5: B0, B1, B2, A1, A2) so publishing a change
     /// is a single reference write and processing needs no bounds checks.</summary>
     private sealed class CoeffSet
@@ -83,7 +85,7 @@ public sealed class Equalizer
         _coeffSet = Build(_bandGainDb);
     }
 
-    /// <summary>Processes one sample through the 7-band cascade.</summary>
+    /// <summary>Processes one sample through the 9-band cascade.</summary>
     public float ProcessSample(float x)
     {
         CoeffSet c = _coeffSet;

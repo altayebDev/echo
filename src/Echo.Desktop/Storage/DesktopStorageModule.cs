@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Echo.Core.Audiometry;
+using Echo.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Echo.Desktop.Storage;
@@ -16,5 +17,6 @@ public static class DesktopStorageModule
             "Echo", "audiogram");
         services.AddSingleton<IAudiogramStore>(new JsonAudiogramStore(dir));
         services.AddSingleton<IEditingWindow>(new JsonEditingWindowStore(dir));
+        services.AddSingleton<IViewOptions>(new JsonViewOptionsStore(dir));
     }
 }

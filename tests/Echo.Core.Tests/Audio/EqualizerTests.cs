@@ -219,8 +219,29 @@ public class EqualizerTests
         eq.SetBandGain(0, -99f);
         Assert.Equal(Equalizer.MinBandGainDb, eq.GetBandGain(0));
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => eq.GetBandGain(7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => eq.GetBandGain(9));
         Assert.Throws<ArgumentOutOfRangeException>(() => eq.SetBandGain(-1, 5f));
+    }
+
+    [Fact]
+    public void The_two_extended_bands_are_125_hz_and_3k_hz()
+    {
+        // 125 Hz / 3 kHz live in the EQ even while hidden in the UI: the
+        // prescription must cover the full audiogram either way.
+        Assert.Equal(125, Equalizer.BandFrequencies[0]);
+        Assert.Equal(3000, Equalizer.BandFrequencies[5]);
+        Assert.Equal(Audiogram.ExtendedFrequencies,
+            Equalizer.BandFrequencies.Where(Audiogram.IsExtended).ToArray());
+    }
+
+    [Fact]
+    public void Extended_band_boost_reaches_the_requested_db()
+    {
+        var eq = new Equalizer(48000);
+        eq.SetBandGain(0, 15f);   // 125 Hz band
+
+        double measured = MeasuredGainDb(eq, 125, 48000);
+        Assert.InRange(measured, 14.6, 15.4);
     }
 
     [Fact]
@@ -234,7 +255,7 @@ public class EqualizerTests
 
     // ---- helpers ---------------------------------------------------------
 
-    private const int band1000Hz = 2;   // Audiogram.Frequencies: 250, 500, [1000], 2000, 4k, 6k, 8k
+    private const int band1000Hz = 3;   // Audiogram.Frequencies: 125, 250, 500, [1000], 2000, 3k, 4k, 6k, 8k
 
     private static float[] Sine(double hz, int sampleRate, int frames, float amplitude)
     {
@@ -287,7 +308,7 @@ public class EqualizerStageTests
     public void Stage_boosts_a_sine_in_the_short_domain()
     {
         var stage = new EqualizerStage(48000);
-        stage.Equalizer.SetBandGain(2, 12f);   // 1 kHz band
+        stage.Equalizer.SetBandGain(3, 12f);   // 1 kHz band
 
         const int frames = 9600;
         var input = new short[frames];
@@ -306,7 +327,7 @@ public class EqualizerStageTests
     public void Stage_saturates_instead_of_wrapping()
     {
         var stage = new EqualizerStage(48000);
-        stage.Equalizer.SetBandGain(0, 40f);   // 250 Hz band, ×100 in linear terms
+        stage.Equalizer.SetBandGain(1, 40f);   // 250 Hz band, ×100 in linear terms
 
         const int frames = 9600;
         var buffer = new short[frames];

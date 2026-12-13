@@ -27,14 +27,7 @@ public sealed class JsonAudiogramStore : IAudiogramStore
             var dto = JsonSerializer.Deserialize<FileDto>(File.ReadAllText(path));
             if (dto?.Rows is null) return Audiogram.Seed(kind);
 
-            var rows = dto.Rows
-                .OrderBy(r => r.Hz)
-                .Select(r => new FrequencyThresholds(r.Hz, r.Left, r.Right))
-                .ToList();
-
-            return IsValid(rows)
-                ? new Audiogram(kind, dto.SavedAt, rows)
-                : Audiogram.Seed(kind);
+            return new Audiogram(kind, dto.SavedAt, Normalize(kind, dto.Rows));
         }
         catch { return Audiogram.Seed(kind); }   // a corrupt file must never block the app
     }
@@ -47,11 +40,30 @@ public sealed class JsonAudiogramStore : IAudiogramStore
             JsonSerializer.Serialize(dto, Options));
     }
 
-    private static bool IsValid(List<FrequencyThresholds> rows) =>
-        rows.Count == Audiogram.Frequencies.Length &&
-        rows.Zip(Audiogram.Frequencies).All(p => p.First.Hz == p.Second) &&
-        rows.All(r => r.LeftDb >= Audiogram.MinDb && r.LeftDb <= Audiogram.MaxDb
-                   && r.RightDb >= Audiogram.MinDb && r.RightDb <= Audiogram.MaxDb);
+    /// <summary>
+    /// Merges the stored rows into a full canonical row set, one row per
+    /// Audiogram.Frequencies entry. Rows the file carries for a known frequency
+    /// (with in-range values) are kept; anything else — pre-extended-frequency
+    /// files that only had 7 rows, unknown Hz entries, out-of-range values — is
+    /// filled from the kind's seed. Upgrading an old install therefore keeps
+    /// every measured threshold (125 Hz / 3 kHz just appear at their seed
+    /// values), and a partially corrupt file loses only its bad rows instead of
+    /// the whole audiogram.
+    /// </summary>
+    private static List<FrequencyThresholds> Normalize(AudiogramKind kind, List<RowDto> rows)
+    {
+        Dictionary<int, FrequencyThresholds> seed =
+            Audiogram.Seed(kind).Rows.ToDictionary(r => r.Hz);
+        Dictionary<int, FrequencyThresholds> stored = rows
+            .Where(r => seed.ContainsKey(r.Hz))
+            .Where(r => r.Left >= Audiogram.MinDb && r.Left <= Audiogram.MaxDb
+                     && r.Right >= Audiogram.MinDb && r.Right <= Audiogram.MaxDb)
+            .ToDictionary(r => r.Hz, r => new FrequencyThresholds(r.Hz, r.Left, r.Right));
+
+        return Audiogram.Frequencies
+            .Select(hz => stored.TryGetValue(hz, out FrequencyThresholds row) ? row : seed[hz])
+            .ToList();
+    }
 
     private static string FileName(AudiogramKind kind) =>
         kind == AudiogramKind.Patient ? "patient.json" : "normal.json";

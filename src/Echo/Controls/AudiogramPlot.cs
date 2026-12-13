@@ -16,11 +16,14 @@ namespace Echo.Controls;
 
 /// <summary>
 /// Draws an audiogram: the left ear (blue, X markers) and right ear (red, O
-/// markers) threshold curves over the seven fixed frequencies, log-spaced on
-/// the x axis, dB HL from −10 (top) to 120 (bottom) on the y axis. An optional
-/// reference series (the normal-hearing audiogram) is drawn as a dashed grey
-/// line behind the curves. Redraws live: it observes the bound collection and
-/// every row's LeftDb/RightDb property.
+/// markers) threshold curves over the fixed audiogram frequencies, log-spaced
+/// on the x axis, dB HL from −10 (top) to 120 (bottom) on the y axis. An
+/// optional reference series (the normal-hearing audiogram) is drawn as a
+/// dashed grey line behind the curves. The extended frequencies (125 Hz,
+/// 3 kHz) are drawn only when ShowExtended is set — hidden ones are excluded
+/// from the axis entirely so the visible bands keep a familiar spread.
+/// Redraws live: it observes the bound collection and every row's
+/// LeftDb/RightDb property.
 /// </summary>
 public sealed class AudiogramPlot : Control
 {
@@ -30,9 +33,12 @@ public sealed class AudiogramPlot : Control
     public static readonly StyledProperty<IEnumerable?> ReferenceProperty =
         AvaloniaProperty.Register<AudiogramPlot, IEnumerable?>(nameof(Reference));
 
+    public static readonly StyledProperty<bool> ShowExtendedProperty =
+        AvaloniaProperty.Register<AudiogramPlot, bool>(nameof(ShowExtended));
+
     static AudiogramPlot()
     {
-        AffectsRender<AudiogramPlot>(RowsProperty, ReferenceProperty);
+        AffectsRender<AudiogramPlot>(RowsProperty, ReferenceProperty, ShowExtendedProperty);
     }
 
     /// <summary>ItemsSource of AudiogramRowViewModel (or anything with Hz, LeftDb, RightDb).</summary>
@@ -47,6 +53,14 @@ public sealed class AudiogramPlot : Control
     {
         get => GetValue(ReferenceProperty);
         set => SetValue(ReferenceProperty, value);
+    }
+
+    /// <summary>Whether the extended frequencies (125 Hz / 3 kHz) get their own
+    /// axis slot, grid lines, labels and curve points.</summary>
+    public bool ShowExtended
+    {
+        get => GetValue(ShowExtendedProperty);
+        set => SetValue(ShowExtendedProperty, value);
     }
 
     private INotifyCollectionChanged? _observedCollection;
@@ -114,8 +128,9 @@ public sealed class AudiogramPlot : Control
             return;
         }
 
-        double logMin = Math.Log10(Audiogram.Frequencies[0]);
-        double logMax = Math.Log10(Audiogram.Frequencies[^1]);
+        IReadOnlyList<int> frequencies = Audiogram.VisibleFrequencies(ShowExtended);
+        double logMin = Math.Log10(frequencies[0]);
+        double logMax = Math.Log10(frequencies[^1]);
         double dbSpan = Audiogram.MaxDb - Audiogram.MinDb;
 
         double X(int hz) => padLeft + (Math.Log10(hz) - logMin) / (logMax - logMin) * plotW;
@@ -144,8 +159,8 @@ public sealed class AudiogramPlot : Control
             }
         }
 
-        // Vertical grid + frequency labels.
-        foreach (int hz in Audiogram.Frequencies)
+        // Vertical grid + frequency labels (extended ones only when shown).
+        foreach (int hz in frequencies)
         {
             double x = X(hz);
             context.DrawLine(new Pen(gridBrush), new Point(x, padTop), new Point(x, padTop + plotH));
@@ -162,13 +177,16 @@ public sealed class AudiogramPlot : Control
         if (Reference is not null)
         {
             Point[] pts = Reference.OfType<FrequencyThresholds>()
+                .Where(r => frequencies.Contains(r.Hz))
                 .OrderBy(r => r.Hz)
                 .Select(r => new Point(X(r.Hz), Y((r.LeftDb + r.RightDb) / 2.0)))
                 .ToArray();
             DrawCurve(context, pts, new Pen(referenceBrush, 1.5, new DashStyle([4, 3], 0)), null, referenceBrush);
         }
 
-        List<AudiogramRowViewModel> rows = Rows?.OfType<AudiogramRowViewModel>().OrderBy(r => r.Hz).ToList() ?? [];
+        List<AudiogramRowViewModel> rows = Rows?.OfType<AudiogramRowViewModel>()
+            .Where(r => frequencies.Contains(r.Hz))
+            .OrderBy(r => r.Hz).ToList() ?? [];
         DrawCurve(context,
             rows.Select(r => new Point(X(r.Hz), Y(r.LeftDb))).ToArray(),
             new Pen(leftBrush, 2, null, PenLineCap.Round, PenLineJoin.Round), 'X', leftBrush);

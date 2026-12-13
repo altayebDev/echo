@@ -51,6 +51,10 @@
               <MenuItem Header="Normal hearing" Command="{Binding ShowNormalCommand}"/>
               <Separator/>
               <MenuItem Header="Save now" Command="{Binding SaveCommand}"/>
+              <Separator/>
+              <MenuItem Header="Show 125 Hz &amp; 3 kHz"
+                        IsChecked="{Binding ShowExtended, Mode=OneWay}"
+                        Command="{Binding ToggleShowExtendedCommand}"/>
             </MenuFlyout>
           </Button.Flyout>
         </Button>
@@ -72,17 +76,19 @@
         </StackPanel>
       </Border>
 
-      <!-- Threshold curves (Phase 3.4) -->
+      <!-- Threshold curves (Phase 3.4); extended frequencies only when shown -->
       <Border Classes="card" Padding="12,10">
         <StackPanel Spacing="8">
-          <controls:AudiogramPlot Rows="{Binding Rows}" Reference="{Binding Reference}" Height="260"/>
+          <controls:AudiogramPlot Rows="{Binding VisibleRows}" ShowExtended="{Binding ShowExtended}"
+                                  Reference="{Binding Reference}" Height="260"/>
           <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
                      Text="X = left ear · O = right ear · grey dashes = normal hearing · dB HL, worse hearing lower"/>
         </StackPanel>
       </Border>
 
-      <!-- Threshold table: 7 frequencies x (left, right) steppers, 5 dB steps -->
-      <ItemsControl ItemsSource="{Binding Rows}">
+      <!-- Threshold table: 9 frequencies x (left, right) steppers, 5 dB steps;
+           125 Hz / 3 kHz stay hidden until shown via the page menu or Settings -->
+      <ItemsControl ItemsSource="{Binding VisibleRows}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:AudiogramRowViewModel">
             <!-- Each stepper is a 34,*,34 grid: the − / + buttons stay pinned to
