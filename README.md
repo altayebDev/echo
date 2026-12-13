@@ -1,73 +1,221 @@
-Patch 7 — Phase 4.4: soft limiter + latency measurement
+Echo — Phase 5 plan
 
-Base: applies after Patch 6 (touches AndroidAudioModule.cs, which Patch 6
-does not). Completes the approved Phase 4 design — the piece GainStage's own
-doc has been promising: "The soft limiter delivered in Phase 4.4 makes this
-ceiling safe to ride."
-A. Soft limiter (SoftLimiter + SoftLimiterStage)
+Phase 4 is closed: 4.1 nine-band EQ, 4.2 half-gain prescription, 4.3 auto
+profiles + editor, 4.4 soft limiter + latency measurement — all pushed,
+on-device verified (Settings latency card, loud passage at high volume through
+the limiter). Phase 5 takes the three candidates you named, in this order:
 
-    Position: LAST in the chain — EQ → Gain → Limiter. It sees the boosted
-    signal the headset is about to receive, so it protects against loud passages
-    and feedback howl. (A single-sample overshoot that GainStage's existing
-    ±full-scale clamp already caught can't be undone; the limiter stops the
-    clipping from continuing.)
-    Curve: Zölzer soft knee, 6 dB wide, centered on a −0.9 dBFS threshold,
-    brickwall above the knee top — quiet passages pass bit-identically (the
-    fast path skips even the PCM16 rounding), full-scale material lands ≈ 0.86,
-    anything louder is held at exactly ≈ 0.9 full scale. No user-facing knob in
-    4.4; constants are public on SoftLimiter if you ever want to expose them.
-    Dynamics: peak-envelope detector with instant attack and a 150 ms
-    exponential release, plus a 50 ms one-pole release on the gain itself so
-    recovering passages swell instead of zipper. Allocation-free, single pass,
-    per-sample cost is a handful of float ops.
-    GainStage.MaxGain (15×) stays as-is — with the limiter behind it the
-    ceiling is now genuinely safe to ride.
+    5.1 Ambient auto-switching — the app listens to the room and switches
+    EQ profiles by itself (Everyday ↔ Party).
+    5.2 Per-band compression — the recruitment story: loud frequency regions
+    get compressed, quiet regions keep their boost.
+    5.3 Desktop loopback EQ — amplify system audio on the desktop head
+    instead of (or besides) the microphone.
+    5.4 Settings persistence & safety limits — the promise the Settings page
+    hint has been making since Phase 3, plus pipeline housekeeping.
 
-B. Latency measurement (LatencyProbe + Settings card)
+Same working rules as Phase 4: one sub-phase = one patch = one commit; engine
+logic lives in Echo.Core so Desktop and Android get it identically; every
+patch lands with the test suite green (152 tests as of 4.4) and is followed
+by an on-device trial before the next one starts.
+5.1 Ambient auto-switching (Patch 8)
 
-    What it measures: the mic → speaker round trip — the delay you feel
-    between the room and the amplified sound. Tens of ms on speaker/wired,
-    150–300 ms on Bluetooth. The number includes the device's own buffering
-    (the same buffers the real amplification path uses), so it reflects what
-    you actually perceive.
-    Method: five Hann-windowed 1 kHz pings (8 ms) spaced 400 ms play through
-    the sink while the mic records; a sliding-RMS envelope finds each ping's
-    first arrival after its known sample position. Everything is driven by
-    sample positions, not wall-clock time — the sink's blocking Write is the
-    clock on real hardware, and the whole probe is deterministic under fakes.
-    Result: per-ping lags → median/min/max; Reliable = ≥ 3 clean pings and
-    ≤ 20 ms spread. Device failures come back as LatencyResult.Error, never as
-    exceptions — a missing device can't crash the Settings page.
-    UI: Settings → "Latency (mic → speaker)" card. The button refuses to run
-    while amplification is active (the probe owns the shared source/sink
-    singletons) and disables itself while measuring.
-    Wiring: both heads now register IMicrophoneSource / IHeadsetSink as
-    shared singletons consumed by the pipeline and the probe, plus
-    ILatencyProbe. No head-side probe code — the ping/correlate logic is all
-    in Echo.Core, so Desktop and Android get it identically.
+Idea. The phone already has the best scene sensor there is — the
+microphone that feeds the pipeline. A tiny analysis tap on the raw mic signal
+classifies the room, and when the scene changes the app activates the matching
+auto profile. Loud street / party / kitchen noise → Party -auto (less
+boost, low dip). Quiet room / conversation → Everyday -auto. No buttons:
+the EQ you tuned in 4.3 starts following your day.
 
-Tests (+20 → 152 total, all green)
+Design.
 
-    SoftLimiterTests — bit-exact pass-through below the knee, ≈0.86 landing for
-    full-scale, ceiling held for ±1.3 extremes with no NaN, immediate second
-    burst still ducked, gain recovery after 300 ms, diagnostics GainReductionDb.
-    SoftLimiterStageTests — quiet shorts bit-identical, loud burst reduced and
-    never wrapped, zero stays zero.
-    LatencyProbeTests — closed-loop fakes: a known 50 ms delay measures ≈ 50 ms
-    (± 2 ms envelope-crossing bias); silence → 0 valid pings; 100 ms scatter →
-    unreliable; clean teardown (Start/Stop balanced); device failure → Error text.
-    SettingsLatencyTests — reliable/unreliable/error text, the
-    amplification-running guard (probe not called), missing-probe message.
+    AmbientScene — Quiet / Loud. Two classes, two auto profiles; richer
+    scene taxonomies (speech-in-noise, music) come later if 5.1 proves useful.
+    AmbientClassifierStage : IAudioStage — first in the chain
+    (Classifier → EQ → Gain → Limiter), analysis-only, bit-exact passthrough:
+    it reads samples, never writes them.
+        Per 100 ms chunk: RMS in dBFS of the raw mic signal (input-referred —
+        independent of the master volume slider, so it measures the room, not
+        the app's output).
+        1 s rolling window of chunk levels; window mean is the scene level.
+        Hysteresis: enter "loud" at ≥ −24 dBFS, go back to "quiet" only below
+        −32 dBFS. The 8 dB no-man's-land in between means a room hovering around
+        the threshold can never make the EQ flap.
+        Dwell: the window must sit on the other side for 3 s before a
+        switch — a passing truck or a shouted sentence doesn't yank your EQ;
+        moving into a genuinely loud place does, ~3 s after arrival.
+        Zero allocation in the steady state (pre-allocated window ring, sums only);
+        raises one SceneChanged event per actual scene change, on the audio
+        thread. Constants are public for on-device tuning.
+    AmbientAutoSwitchService (Echo.Core, next to EqProfileService):
+        On scene change: Loud → activate Party -auto, Quiet → activate
+        Everyday -auto — through the normal IEqProfileStore.Save, so the
+        single-active invariant, ApplyActiveToEngine, the EQ page list and the
+        editor all see exactly what a manual activation would have done.
+        Self-healing: if the target auto profile was deleted, it is
+        regenerated first (EqProfileService.RegenerateAutos), then activated.
+        Manual override wins: activating a user profile from the EQ page
+        turns auto-switching off (and the preference persists). The app never
+        overrides a sound you chose on purpose. Activating an auto profile by
+        hand is always allowed and doesn't disable anything.
+        Preview guard: while the EQ editor's live preview holds the engine,
+        switching is suspended (the pending scene is applied the moment the
+        editor hands the sound back) — the preview never gets stomped mid-slide.
+        Off by default; the flag persists (IViewOptions gains
+        AmbientAutoSwitchEnabled, same JSON file as the extended-frequencies
+        preference).
+    UI. Settings: "Ambient auto-switch" card with a toggle and a one-line
+    explanation. Home: a small status chip while amplification runs —
+    Ambient: quiet · Everyday -auto / Ambient: loud · Party -auto — so the
+    mechanism is visible, not magic. No chip when off or stopped.
+    Wiring. Both heads register AmbientClassifierStage (singleton, first
+    stage) and AmbientAutoSwitchService; App.OnFrameworkInitializationCompleted
+    calls its Initialize() right after EqProfileService.Initialize().
+    No head-side logic — all in Echo.Core.
 
-Verification
+Tests (+ ~20 → ~172). Bit-exact passthrough; level math (−20 dBFS sine
+measures ≈ −20); silence stays quiet; loud noise → Loud after the dwell;
+hysteresis (level wandering inside the 8 dB gap never switches); flips back
+after a quiet dwell; disabled service never switches; scene → correct auto
+profile activated; deleted auto is recreated then activated; manual user
+profile disables auto-switch and persists; preview suspension queues the
+switch until release.
 
-    git apply --check for both patches, in order, on a pristine clone of 02e0d6b.
-    Fresh clone + both patches: dotnet build src/Echo.Desktop = 0 warnings,
-    0 errors; dotnet test = 152 / 152 passed.
-    Android head: the whole audio/control surface (AndroidAudioModule,
-    AndroidAudioSource, AndroidAudioSink, AndroidHeadsetMonitor,
-    AndroidMediaButtonController) type-checked warning-free against the
-    Mono.Android API-36 reference assemblies + NetAnalyzers (the sandbox has no
-    Android SDK — your machine's build is the final gate; expect 0 warnings
-    there now).
+On-device trial (after Patch 8). Enable in Settings, start amplification:
+silence → chip says quiet/Everyday; play loud music across the room → chip
+flips to loud/Party within a few seconds; leave the room → flips back. Toggle
+off → chip disappears, EQ stops moving.
+5.2 Per-band compression (Patch 9)
 
+Idea. The half-gain prescription is a static compromise, and the reason
+it's half is recruitment (documented in Prescription.cs): a damaged ear
+compresses loudness on its own, so full gain would hurt on loud passages.
+4.4's limiter only protects against clipping — it reacts at full scale, far
+above the comfortable range. Per-band compression closes that gap: quiet
+sounds keep their boost, loud sounds in a given frequency region get less.
+This is the WDRC (wide-dynamic-range compression) every hearing aid does.
+
+Design.
+
+    3 frequency channels, not 9: low (≈ 125–750 Hz), mid (≈ 750 Hz–3 kHz),
+    high (≥ 3 kHz). Split with two 4th-order Linkwitz-Riley crossovers —
+    power-complementary by construction, so the recombined signal is
+    mathematically flat (verified by a test to ±0.5 dB), unlike summing nine
+    peaking filters which comb and phase-shift. 3 channels is where budget
+    hearing aids live (2–4 channels); the architecture allows more later by
+    adding crossovers, not by redesign.
+    Each channel: envelope follower (fast attack ≈ 5 ms, release ≈ 100 ms),
+    soft-knee compressor reusing the Zölzer curve machinery from
+    SoftLimiter (threshold ≈ −30 dBFS per channel, ratio 2:1), then the
+    compressed channels are summed back.
+    Chain position: EQ → Compressor → Gain → Limiter. The compressor
+    must see the EQ-shaped signal (that's the frequency balance the ear needs
+    help with) but act input-referred, before the master boost; the limiter
+    stays last as the never-exceed safety net.
+    No user-facing knob in 5.2 — same as the limiter in 4.4. Constants public;
+    a "compression strength" preference is a 5.4 candidate.
+    The classifier from 5.1 is untouched — compression and auto-switching are
+    orthogonal (one shapes dynamics, one picks the static curve).
+
+Tests (+ ~18). Flat-sum through the crossover bank (pink noise,
+±0.5 dB); per-channel independence (low-band burst compresses, high band
+untouched); attack/release timing bounds; loud passage → less output gain
+than quiet passage in the same channel; limiter downstream sees reduced
+peaks; bit-exact silence; allocation-free steady state.
+
+On-device trial. Speech in quiet (should feel unchanged), then the same
+speech against a loud fan / in traffic (louder consonants duck less harshly,
+no more ducking-by-volume-slider), and the 4.4 loud-passage test again —
+the limiter should barely engage now.
+5.3 Desktop loopback EQ (Patch 10)
+
+Idea. On the desktop head the microphone pipeline is for the room; the
+other big use case is amplifying what the computer plays — video calls,
+music, videos — through your own EQ curve. Loopback captures the system
+output stream directly, so no mic, no room noise, no feedback risk from the
+capture side (the usual headphone requirement still applies on the output
+side when boosting).
+
+Design.
+
+    Desktop-only, Windows-first: WASAPI loopback (AUDCLNT_STREAMFLAGS_LOOPBACK)
+    via a native shim — the desktop head already links PortAudio through
+    PortAudioRuntime, so the loopback source follows the same pattern (native
+    shim + IAudioSource-shaped adapter; PortAudio itself has no loopback
+    support). Linux/macOS: explicitly out of scope for 5.3 (no portable loopback
+    API; PipeWire's monitor devices would be a separate follow-up).
+    Stereo → mono: loopback is stereo; the pipeline is mono 48 kHz. A
+    downmix stage (L+R)/2 sits at the head boundary — Echo.Core's stages never
+    see stereo. Output goes to the existing PortAudioSink.
+    Second AudioPipeline instance (loopback source → same EQ/Gain/Limiter
+    stages → sink), sharing the stage singletons with the mic pipeline. The
+    two pipelines are mutually exclusive: switching mode stops one before the
+    other starts (same guard pattern the latency probe uses).
+    Home UI: an input selector — Microphone / System audio — enabled only
+    on desktop heads; hidden on Android. selecting system audio requires a
+    connected headset (feedback on open speakers is worse with loopback since
+    the signal is already at listening level).
+    Risk call-out: this is the biggest platform lift of Phase 5 (native shim,
+    device format negotiation, exclusive-mode quirks). If the first working
+    build is stereo-in/stereo-out instead of mono downmix, that's an acceptable
+    intermediate step — the plan degrades gracefully.
+
+Tests (Echo.Core, + ~10). Downmix math; mode-switch guard (mutual
+exclusion, clean stop/start); shared-stage state survives a mode switch (EQ
+gains persist, filter states reset). The WASAPI shim itself is build-gated:
+verify on your Windows machine (sandbox has no Windows).
+
+On-device trial. Play a video with known quiet dialogue → loopback +
+Everyday curve raises dialogue audibility; ride the volume slider; confirm
+no echo against the original system output (loopback latency ≈ one device
+period, well under the ~50 ms annoyance threshold — the 4.4 latency card
+measures mic→speaker, not this path; a loopback-specific figure can be added
+if it feels off).
+5.4 Settings persistence & safety limits (Patch 11)
+
+Idea. The Settings hint says "Persistence, amplification presets and
+safety limits arrive in Phase 5" — this closes the promise, and collects the
+knobs 5.1/5.2/5.3 introduced into one place.
+
+Design.
+
+    Grow IViewOptions into the full settings surface (IAppSettings, same
+    JSON file, versioned DTO): ambient auto-switch on/off + sensitivity
+    (threshold offset), last-used volume percent (restored on start — the
+    current 100 % default resets everyone's volume on every launch),
+    last-used desktop input mode, compression on/off (default on).
+    Safety limits card: master volume ceiling (100–1500 %, default 1500 %)
+    wired to GainStage.MaxGain at runtime; EQ boost ceiling (+0…+40 dB,
+    default +40) clamped in ApplyActiveToEngine. Both persisted; both
+    re-clamped defensively on load.
+    Pipeline housekeeping: replace the ProcessLoop polling
+    (Thread.Sleep(2) + the TODO(Phase 4) comment) with a semaphore
+    wake-up — fewer spurious wakeups, slightly lower idle CPU on Android.
+    Presets: "amplification presets" are already the EQ profiles of 4.3; the
+    5.4 addition is a one-tap "Recalibrate from audiogram" (regenerate autos)
+    surfaced next to them, retiring the Settings-page burying of that action.
+
+Tests (+ ~12). Settings DTO round-trip including legacy files (the
+current two-field viewoptions.json must load unchanged); volume ceiling
+clamping end-to-end (slider can't exceed it, engine obeys it); EQ ceiling
+clamping in ApplyActiveToEngine; semaphore wake correctness (no lost
+frames under burst, metrics unchanged).
+
+On-device trial. Restart persistence (volume, toggles, mode), limits
+act as expected, no regression in latency card, battery idle drain visibly
+unchanged or better.
+Ordering & rationale
+
+    5.1 first — highest value per line of code, builds directly on 4.3's
+    profile machinery, and its classifier is pure Echo.Core (zero risk to the
+    Android head). Also the only candidate whose on-device tuning (thresholds)
+    can inform 5.2's compression thresholds.
+    5.2 second — the DSP-heavy one; lands after 5.1 so both on-device
+    trials can run together (limiter engagement before/after compression).
+    5.3 third — platform-heavy, Windows-gated, needs your machine.
+    5.4 last — pure consolidation; its volume-restore interacts with every
+    earlier UI change, so it goes last to avoid re-work.
+
+Every sub-phase ships as a numbered patch (git apply + commit message
+included in its README, same as Patches 6–8), and none of them changes the
+on-device-verified Phase 4 behavior without saying so in its README.

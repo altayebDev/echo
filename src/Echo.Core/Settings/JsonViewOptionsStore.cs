@@ -6,11 +6,13 @@ namespace Echo.Core.Settings;
 
 /// <summary>JSON-file backed IViewOptions: one small file next to the
 /// audiogram stores (same directory convention as JsonAudiogramStore).
-/// Read failures fall back to the default (extended frequencies hidden) —
-/// a corrupt preferences file must never block the app.</summary>
+/// Read failures fall back to the defaults (extended frequencies hidden,
+/// ambient auto-switch off) — a corrupt preferences file must never block
+/// the app. The DTO carries only the keys it knows; each missing key falls
+/// back to its default independently, so older files keep loading.</summary>
 public sealed class JsonViewOptionsStore : IViewOptions
 {
-    private sealed record FileDto(bool? ShowExtendedFrequencies);
+    private sealed record FileDto(bool? ShowExtendedFrequencies, bool? AmbientAutoSwitchEnabled);
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private readonly string _path;
@@ -21,21 +23,32 @@ public sealed class JsonViewOptionsStore : IViewOptions
         _path = Path.Combine(directory, "viewoptions.json");
     }
 
+    private FileDto Read()
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<FileDto>(File.ReadAllText(_path)) ?? new FileDto(null, null);
+        }
+        catch
+        {
+            return new FileDto(null, null);
+        }
+    }
+
     public bool ShowExtendedFrequencies
     {
-        get
-        {
-            try
-            {
-                return JsonSerializer.Deserialize<FileDto>(File.ReadAllText(_path))
-                       ?.ShowExtendedFrequencies ?? false;
-            }
-            catch { return false; }
-        }
-        set
-        {
-            File.WriteAllText(_path,
-                JsonSerializer.Serialize(new FileDto(value), Options));
-        }
+        get => Read().ShowExtendedFrequencies ?? false;
+        set => Write(dto => dto with { ShowExtendedFrequencies = value });
+    }
+
+    public bool AmbientAutoSwitchEnabled
+    {
+        get => Read().AmbientAutoSwitchEnabled ?? false;
+        set => Write(dto => dto with { AmbientAutoSwitchEnabled = value });
+    }
+
+    private void Write(Func<FileDto, FileDto> update)
+    {
+        File.WriteAllText(_path, JsonSerializer.Serialize(update(Read()), Options));
     }
 }

@@ -29,6 +29,10 @@ public sealed class App : Application
         // profile's gains on the pipeline EQ before the first page appears.
         services.GetRequiredService<EqProfileService>().Initialize();
 
+        // Phase 5.1: ambient auto-switching — after the autos exist, so the
+        // service can always find its Everyday/Party targets.
+        services.GetRequiredService<AmbientAutoSwitchService>().Initialize();
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = new MainWindow
@@ -64,6 +68,10 @@ public sealed class App : Application
 
         // Phase 4.3: the auto-profile lifecycle + profile→engine bridge.
         services.AddSingleton<EqProfileService>();
+
+        // Phase 5.1: ambient auto-switching (classifier stage comes from the
+        // platform module; the service needs only Core's stores and the editor).
+        services.AddSingleton<AmbientAutoSwitchService>();
         
         // Navigation items resolve their page from the container at first use,
         // so the page instance IS the singleton registered above.

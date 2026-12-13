@@ -46,6 +46,7 @@ public sealed class AudiogramViewModelTests
     private sealed class FakeViewOptions : IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
+        public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
     }
 
     private static (AudiogramViewModel Vm, FakeStore Store, FakeEditingWindow Window, NavigationService Nav) Build()

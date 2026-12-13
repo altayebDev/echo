@@ -24,6 +24,12 @@ public static class PortAudioModule
         // master boost) so it sees the signal the headset is about to receive.
         services.AddSingleton<SoftLimiterStage>(sp => new SoftLimiterStage(AudioFormat.Mono16Bit48k.SampleRate));
 
+        // Shared instance: Phase 5.1 ambient scene classifier, FIRST in the chain —
+        // analysis-only (bit-exact passthrough), it measures the RAW mic signal so
+        // the scene decision hears the room, not the EQ/master-volume output.
+        services.AddSingleton<AmbientClassifierStage>(sp =>
+            new AmbientClassifierStage(AudioFormat.Mono16Bit48k.SampleRate));
+
         // Shared ports: the pipeline and the Settings latency probe both drive the
         // same PortAudio in/out pair (never simultaneously — the probe refuses to
         // run while the engine is not stopped).
@@ -37,6 +43,7 @@ public static class PortAudioModule
                 AudioFormat.Mono16Bit48k,
                 stages:
                 [
+                    sp.GetRequiredService<AmbientClassifierStage>(),
                     sp.GetRequiredService<EqualizerStage>(),
                     sp.GetRequiredService<GainStage>(),
                     sp.GetRequiredService<SoftLimiterStage>(),

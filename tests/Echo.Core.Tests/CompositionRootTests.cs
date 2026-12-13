@@ -80,6 +80,7 @@ public sealed class CompositionRootTests
     private sealed class FakeViewOptions : IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
+        public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
     }
 
     private static ServiceProvider BuildContainer()

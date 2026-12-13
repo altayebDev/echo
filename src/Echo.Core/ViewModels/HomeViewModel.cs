@@ -1,6 +1,7 @@
 using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Echo.Core.Audiometry;
 using Echo.Core.Audio.Pipeline;
 
 namespace Echo.Core.ViewModels;
@@ -15,14 +16,18 @@ public partial class HomeViewModel : ViewModelBase
 
     private readonly IAudioEngine _engine;
     private readonly GainStage? _gainStage;
+    private readonly AmbientAutoSwitchService? _ambient;
     private readonly SynchronizationContext? _uiContext;
 
-    public HomeViewModel(IAudioEngine engine, GainStage? gainStage = null)
+    public HomeViewModel(IAudioEngine engine, GainStage? gainStage = null,
+        AmbientAutoSwitchService? ambient = null)
     {
         _engine = engine;
         _gainStage = gainStage;
+        _ambient = ambient;
         _uiContext = SynchronizationContext.Current;   // captured on the UI thread
         _engine.StateChanged += OnEngineStateChanged;
+        if (ambient is not null) ambient.StateChanged += OnAmbientStateChanged;
         Refresh();
         SyncProxies();
         ListeningControls.ToggleListening = () => ToggleEngineCommand.Execute(null);
@@ -39,6 +44,10 @@ public partial class HomeViewModel : ViewModelBase
 
     [ObservableProperty]
     private string? _lastError;
+
+    /// <summary>Phase 5.1 ambient chip text — empty when the chip is hidden.</summary>
+    [ObservableProperty]
+    private string _ambientStatus = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowStage2))]
@@ -130,5 +139,27 @@ public partial class HomeViewModel : ViewModelBase
         EngineStatus = _engine.State.ToString();
         LastError = _engine.LastError?.Message;
         OnPropertyChanged(nameof(IsRunning));
+        RefreshAmbientStatus();
+    }
+
+    private void OnAmbientStateChanged(object? sender, EventArgs e)
+    {
+        if (SynchronizationContext.Current == _uiContext) RefreshAmbientStatus();
+        else _uiContext?.Post(_ => RefreshAmbientStatus(), null);
+    }
+
+    /// <summary>The Phase 5.1 ambient chip: visible only while the engine runs
+    /// AND auto-switching is on — otherwise the string is empty and the view
+    /// hides the caption (IsVisible on a non-empty string).</summary>
+    private void RefreshAmbientStatus()
+    {
+        if (_ambient is null || !_ambient.IsEnabled || !IsRunning)
+        {
+            AmbientStatus = "";
+            return;
+        }
+
+        string active = _ambient.ActiveProfileName ?? "no profile";
+        AmbientStatus = $"Ambient: {_ambient.SceneLabel} · {active}";
     }
 }

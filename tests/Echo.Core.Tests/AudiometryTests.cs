@@ -241,6 +241,7 @@ public sealed class SettingsViewModelTests
     private sealed class FakeViewOptions : IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
+        public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
     }
 
     [Fact]

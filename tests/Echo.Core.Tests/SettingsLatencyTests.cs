@@ -26,6 +26,7 @@ public sealed class SettingsLatencyTests
     private sealed class FakeViewOptions : IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
+        public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
     }
 
     private sealed class FakeProbe : ILatencyProbe

@@ -47,6 +47,7 @@ public sealed class ShellViewModelTests
     private sealed class FakeViewOptions : Echo.Core.Settings.IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
+        public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
     }
 
     private static (ShellViewModel Shell, NavigationService Nav, HomeViewModel Home) Build()

@@ -30,6 +30,14 @@
 
       <TextBlock Text="{Binding EngineStatus}" FontSize="16" />
 
+      <!-- Phase 5.1 ambient chip: hidden (empty text) while auto-switch is
+           off or the engine is stopped; shows the live scene + profile. -->
+      <TextBlock Text="{Binding AmbientStatus}"
+                 FontSize="13"
+                 Opacity="0.7"
+                 IsVisible="{Binding AmbientStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 TextWrapping="Wrap" />
+
       <!-- Master volume: 100 = unity, above 100 = amplification beyond passthrough.
            Three stages share one value; the next stage appears when the previous one
            reaches its end (500 %, then 1000 %). -->

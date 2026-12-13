@@ -48,6 +48,18 @@
 
       <Border Classes="card">
         <StackPanel Spacing="8">
+          <TextBlock Text="Ambient auto-switch" FontWeight="SemiBold"/>
+          <TextBlock Text="While amplification runs, Echo listens to the room through the microphone and switches EQ profiles by itself: a quiet environment uses &quot;Everyday -auto&quot;, a loud one uses &quot;Party -auto&quot;. A scene must persist for a few seconds before anything changes, so passing noise never yanks your EQ. Activating a profile you tuned yourself turns this off."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <ToggleSwitch Content="Follow the listening environment"
+                        IsChecked="{Binding AmbientAutoSwitch, Mode=OneWay}"
+                        Command="{Binding ToggleAmbientAutoCommand}"/>
+          <TextBlock Text="{Binding AmbientNote}" Opacity="0.6" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
           <TextBlock Text="Latency (mic → speaker)" FontWeight="SemiBold"/>
           <TextBlock Text="Measures the device round trip: five short test pings play through the speaker and the microphone reports when each arrives. This is the delay you feel between the room and the amplified sound — expect tens of ms on the speaker or a wired headset, 150–300 ms on Bluetooth. Stop amplification first; keep the device still while it runs (~2 s)."
                      Opacity="0.7" TextWrapping="Wrap"/>
