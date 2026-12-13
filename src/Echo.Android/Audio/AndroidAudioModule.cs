@@ -18,16 +18,36 @@ public static class AndroidAudioModule
         // and Q through Equalizer.SetBandGain / SetQ (thread-safe snapshots).
         services.AddSingleton<EqualizerStage>(sp => new EqualizerStage(AudioFormat.Mono16Bit48k.SampleRate));
 
+        // Shared instance: Phase 4.4 safety limiter, LAST in the chain (after the
+        // master boost) so it sees the signal the headset is about to receive.
+        services.AddSingleton<SoftLimiterStage>(sp => new SoftLimiterStage(AudioFormat.Mono16Bit48k.SampleRate));
+
+        // Shared ports: the pipeline and the Settings latency probe both drive the
+        // same AudioRecord/AudioTrack pair (never simultaneously — the probe
+        // refuses to run while the engine is not stopped).
+        services.AddSingleton<IMicrophoneSource>(sp => new AndroidAudioSource(AudioFormat.Mono16Bit48k));
+        services.AddSingleton<IHeadsetSink>(sp => new AndroidAudioSink(AudioFormat.Mono16Bit48k));
+
         services.AddSingleton<AudioPipeline>(sp =>
-        {
-            var source = new AndroidAudioSource(AudioFormat.Mono16Bit48k);
-            var sink = new AndroidAudioSink(AudioFormat.Mono16Bit48k);
-            return new AudioPipeline(source, sink, AudioFormat.Mono16Bit48k,
-                stages: [sp.GetRequiredService<EqualizerStage>(), sp.GetRequiredService<GainStage>()]);
-        });
+            new AudioPipeline(
+                sp.GetRequiredService<IMicrophoneSource>(),
+                sp.GetRequiredService<IHeadsetSink>(),
+                AudioFormat.Mono16Bit48k,
+                stages:
+                [
+                    sp.GetRequiredService<EqualizerStage>(),
+                    sp.GetRequiredService<GainStage>(),
+                    sp.GetRequiredService<SoftLimiterStage>(),
+                ]));
 
         // Same instance, exposed under the port the ViewModel consumes.
         services.AddSingleton<IAudioEngine>(sp => sp.GetRequiredService<AudioPipeline>());
+
+        // Phase 4.4: mic → speaker round-trip measurement (Settings page).
+        services.AddSingleton<ILatencyProbe>(sp => new LatencyProbe(
+            sp.GetRequiredService<IMicrophoneSource>(),
+            sp.GetRequiredService<IHeadsetSink>(),
+            AudioFormat.Mono16Bit48k));
 
         // Headset detection for the EQ editor's feedback guard.
         services.AddSingleton<IHeadsetMonitor, AndroidHeadsetMonitor>();

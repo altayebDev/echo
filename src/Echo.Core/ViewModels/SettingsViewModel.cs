@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
+using Echo.Core.Audio.Pipeline;
 using Echo.Core.Settings;
 
 namespace Echo.Core.ViewModels;
@@ -17,13 +18,19 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IEditingWindow _editingWindow;
     private readonly IViewOptions _viewOptions;
     private readonly EqProfileService? _eqService;
+    private readonly ILatencyProbe? _latencyProbe;
+    private readonly IAudioEngine? _engine;
 
     public SettingsViewModel(IEditingWindow editingWindow, IViewOptions viewOptions,
-        EqProfileService? eqService = null)
+        EqProfileService? eqService = null,
+        ILatencyProbe? latencyProbe = null,
+        IAudioEngine? engine = null)
     {
         _editingWindow = editingWindow;
         _viewOptions = viewOptions;
         _eqService = eqService;
+        _latencyProbe = latencyProbe;
+        _engine = engine;
         RefreshWindow();
         ShowExtended = _viewOptions.ShowExtendedFrequencies;
     }
@@ -97,5 +104,50 @@ public sealed partial class SettingsViewModel : ViewModelBase
             // Explicit CurrentCulture: display text, so localized day/month names are intended.
             ? "Editing is open until " + _editingWindow.UntilUtc?.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture) + "."
             : "Editing is locked.";
+    }
+
+    // ---- Latency diagnostics (Phase 4.4) -------------------------------------
+
+    [ObservableProperty]
+    public partial string? LatencyStatus { get; set; }
+
+    /// <summary>True while the ~2 s probe runs — the measure button disables itself.</summary>
+    [ObservableProperty]
+    public partial bool MeasuringLatency { get; set; }
+
+    [RelayCommand]
+    private async Task MeasureLatencyAsync()
+    {
+        if (_latencyProbe is null)
+        {
+            LatencyStatus = "Latency measurement is not available on this device.";
+            return;
+        }
+
+        if (_engine is { State: not EngineState.Stopped })
+        {
+            LatencyStatus = "Stop amplification first (Home) — the measurement plays its own test pings.";
+            return;
+        }
+
+        MeasuringLatency = true;
+        LatencyStatus = "Measuring — you will hear a few short pings. Keep the device still.";
+        try
+        {
+            LatencyResult r = await Task.Run(_latencyProbe.Measure);
+            LatencyStatus = r.Error is not null
+                ? $"Measurement failed: {r.Error}"
+                : r.Reliable
+                    ? $"Round trip ≈ {r.MedianMs} ms (min {r.MinMs}, max {r.MaxMs}) across {r.ValidPings} pings."
+                    : $"Not reliable — only {r.ValidPings} clean pings (min {r.MinMs}, max {r.MaxMs}). Raise the speaker volume, keep the device still, and try again.";
+        }
+        catch (Exception ex)
+        {
+            LatencyStatus = $"Measurement failed: {ex.Message}";
+        }
+        finally
+        {
+            MeasuringLatency = false;
+        }
     }
 }

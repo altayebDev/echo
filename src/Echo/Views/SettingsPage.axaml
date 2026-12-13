@@ -45,6 +45,18 @@
                      FontSize="11" Opacity="0.5" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Latency (mic → speaker)" FontWeight="SemiBold"/>
+          <TextBlock Text="Measures the device round trip: five short test pings play through the speaker and the microphone reports when each arrives. This is the delay you feel between the room and the amplified sound — expect tens of ms on the speaker or a wired headset, 150–300 ms on Bluetooth. Stop amplification first; keep the device still while it runs (~2 s)."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <Button Content="Measure latency"
+                  Command="{Binding MeasureLatencyCommand}"
+                  IsEnabled="{Binding !MeasuringLatency}"/>
+          <TextBlock Text="{Binding LatencyStatus}" Opacity="0.6" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>
