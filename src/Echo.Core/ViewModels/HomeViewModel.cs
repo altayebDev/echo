@@ -2,6 +2,7 @@ using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
+using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
 
 namespace Echo.Core.ViewModels;
@@ -17,20 +18,31 @@ public partial class HomeViewModel : ViewModelBase
     private readonly IAudioEngine _engine;
     private readonly GainStage? _gainStage;
     private readonly AmbientAutoSwitchService? _ambient;
+    private readonly IHeadsetMonitor? _headset;
     private readonly SynchronizationContext? _uiContext;
+    private readonly Timer? _headsetPoll;
 
     public HomeViewModel(IAudioEngine engine, GainStage? gainStage = null,
-        AmbientAutoSwitchService? ambient = null)
+        AmbientAutoSwitchService? ambient = null, IHeadsetMonitor? headset = null)
     {
         _engine = engine;
         _gainStage = gainStage;
         _ambient = ambient;
+        _headset = headset;
         _uiContext = SynchronizationContext.Current;   // captured on the UI thread
         _engine.StateChanged += OnEngineStateChanged;
         if (ambient is not null) ambient.StateChanged += OnAmbientStateChanged;
         Refresh();
         SyncProxies();
         ListeningControls.ToggleListening = () => ToggleEngineCommand.Execute(null);
+
+        // Feedback guard (Patch 10): the pipeline feeds the microphone straight
+        // to the output, and with no headphones attached the open speaker loops
+        // it back into a howl. The warning refreshes on every engine state
+        // change AND on this 2 s poll, so plugging headphones in clears it
+        // without any other event. Cheap: one AudioManager query per tick, and
+        // only while the engine runs (the callback no-ops when stopped).
+        _headsetPoll = headset is null ? null : new Timer(_ => PollHeadset(), null, 2000, 2000);
     }
 
     public override string Title => "Home";
@@ -48,6 +60,12 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Phase 5.1 ambient chip text — empty when the chip is hidden.</summary>
     [ObservableProperty]
     private string _ambientStatus = "";
+
+    /// <summary>Amber feedback warning (Patch 10) — empty when hidden. The view
+    /// shows it while amplification runs with no headphones attached: the open
+    /// speaker + open microphone loop howls above roughly unity gain.</summary>
+    [ObservableProperty]
+    private string _feedbackWarning = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowStage2))]
@@ -140,6 +158,7 @@ public partial class HomeViewModel : ViewModelBase
         LastError = _engine.LastError?.Message;
         OnPropertyChanged(nameof(IsRunning));
         RefreshAmbientStatus();
+        RefreshFeedbackWarning();
     }
 
     private void OnAmbientStateChanged(object? sender, EventArgs e)
@@ -161,5 +180,31 @@ public partial class HomeViewModel : ViewModelBase
 
         string active = _ambient.ActiveProfileName ?? "no profile";
         AmbientStatus = $"Ambient: {_ambient.SceneLabel} · {active}";
+    }
+
+    /// <summary>One headset poll tick. Runs on a thread-pool thread; the
+    /// decision is marshalled to the UI context the VM was built on. Public so
+    /// tests can drive the poll without waiting on the real 2 s timer.</summary>
+    public void PollHeadset()
+    {
+        if (SynchronizationContext.Current == _uiContext || _uiContext is null)
+        {
+            RefreshFeedbackWarning();
+        }
+        else
+        {
+            _uiContext.Post(_ => RefreshFeedbackWarning(), null);
+        }
+    }
+
+    /// <summary>The feedback warning: shown while amplification runs with no
+    /// headphones attached. Stop listening (or plug in) and it clears — both
+    /// paths land here, via the engine's StateChanged and the 2 s poll.</summary>
+    public void RefreshFeedbackWarning()
+    {
+        bool risky = IsRunning && _headset is { IsHeadsetConnected: false };
+        FeedbackWarning = risky
+            ? "No headphones connected — open speakers feed the microphone back into a howl. Connect headphones, or keep the volume low."
+            : "";
     }
 }

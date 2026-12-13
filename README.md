@@ -13,11 +13,24 @@ the limiter). Phase 5 takes the three candidates you named, in this order:
     instead of (or besides) the microphone.
     5.4 Settings persistence & safety limits — the promise the Settings page
     hint has been making since Phase 3, plus pipeline housekeeping.
+    5.5 Feedback management — added after the first 5.1 device trial
+    (the "noisy whistle"): Home warning shipped in Patch 10; a howl auto-duck
+    safety net and an optional AEC capture-source experiment come here.
 
 Same working rules as Phase 4: one sub-phase = one patch = one commit; engine
 logic lives in Echo.Core so Desktop and Android get it identically; every
 patch lands with the test suite green (152 tests as of 4.4) and is followed
 by an on-device trial before the next one starts.
+
+    Status update (after the first 5.1 device trial). 5.1 shipped as
+    Patch 8 but Patch 9 turned into a mandatory hotfix — the new startup line
+    closed a DI cycle (service → editor → settings → service) and the app died
+    on the splash screen. Patch 9 fixed it and made the composition-root tests
+    build the real graph. Patch 10 (unplanned, small) adds the Home feedback
+    warning after the "noisy whistle" report below; the remaining sub-phases
+    shift one patch number: 5.2 → Patch 11, 5.3 → Patch 12, 5.4 → Patch 13,
+    5.5 → Patch 14.
+
 5.1 Ambient auto-switching (Patch 8)
 
 Idea. The phone already has the best scene sensor there is — the
@@ -204,6 +217,42 @@ frames under burst, metrics unchanged).
 On-device trial. Restart persistence (volume, toggles, mode), limits
 act as expected, no regression in latency card, battery idle drain visibly
 unchanged or better.
+5.5 Feedback management (new — born from the Patch 10 device report)
+
+The report. First Phase 5.1 device run: pressing Start listening with
+no headphones attached produces a loud whistle. Diagnosis: not a regression —
+patches 8/9 provably did not touch the signal path (the ambient classifier is
+bit-exact passthrough; patch 9 never touched audio). It is the classic
+acoustic feedback loop: the pipeline feeds raw AudioSource.Mic through up
+to 15× gain into the phone speaker, the speaker's output re-enters the mic,
+and any loop with gain ≥ 1 at some frequency howls at that frequency. Every
+hearing-assist device solves this with ear molds (occluded ear) or an adaptive
+cancellation filter — a phone speaker in open air cannot be stable above
+roughly unity gain.
+
+What Patch 10 already ships. An amber warning on Home while amplification
+runs with no headphones attached (headset monitor + a 2 s poll, so plugging
+in clears it live), plus README guidance: run the 5.1 ambient trials with
+headphones on — with the open speaker the howl itself also drives the ambient
+classifier to "loud", which is correct behavior but confounds the test.
+
+What 5.5 adds (Patch 14, after 5.4).
+
+    Howl auto-duck (safety net). A small Echo.Core detector: sustained
+    near-ceiling limiter reduction (~seconds) while no headset is attached is
+    the howl signature → ramp the master gain down smoothly (e.g. −10 dB),
+    surface a chip message, let the user raise it again. Needs a
+    limiter-reduction API on SoftLimiterStage + ramped GainStage writes +
+    tests with synthetic oscillation.
+    Optional AEC source experiment. A Settings toggle: capture from
+    VoiceCommunication (platform AEC/NS/AGC) instead of raw Mic — platform
+    echo suppression can tame speaker use at conversation volume. Trade-offs:
+    added latency, per-device variance, AGC fighting our gain staging — hence
+    an experiment toggle, never a default.
+    Explicitly out of scope: adaptive feedback cancellation (frequency-
+    shifting / adaptive filters) — hearing-aid-grade DSP, far beyond the
+    project's scope.
+
 Ordering & rationale
 
     5.1 first — highest value per line of code, builds directly on 4.3's

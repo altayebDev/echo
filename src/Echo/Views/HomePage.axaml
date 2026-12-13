@@ -30,6 +30,14 @@
 
       <TextBlock Text="{Binding EngineStatus}" FontSize="16" />
 
+      <!-- Feedback guard (Patch 10): while amplification runs with no
+           headphones attached, the open speaker + open mic loop howls. -->
+      <TextBlock Text="{Binding FeedbackWarning}"
+                 FontSize="13"
+                 Foreground="#B45309"
+                 IsVisible="{Binding FeedbackWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 TextWrapping="Wrap" />
+
       <!-- Phase 5.1 ambient chip: hidden (empty text) while auto-switch is
            off or the engine is stopped; shows the live scene + profile. -->
       <TextBlock Text="{Binding AmbientStatus}"

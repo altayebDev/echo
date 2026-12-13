@@ -1,3 +1,4 @@
+using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
 using Echo.Core.ViewModels;
 using Xunit;
@@ -43,12 +44,26 @@ public sealed class HomeViewModelTests
         }
     }
 
+    private sealed class FakeHeadset : IHeadsetMonitor
+    {
+        public bool Connected { get; set; } = false;
+        public bool IsHeadsetConnected => Connected;
+    }
+
     private static (HomeViewModel Vm, FakeEngine Engine, GainStage Gain) Build()
     {
         var engine = new FakeEngine();
         var gain = new GainStage();
         var vm = new HomeViewModel(engine, gain);
         return (vm, engine, gain);
+    }
+
+    private static (HomeViewModel Vm, FakeEngine Engine, FakeHeadset Headset) BuildWithHeadset(bool connected)
+    {
+        var engine = new FakeEngine();
+        var headset = new FakeHeadset { Connected = connected };
+        var vm = new HomeViewModel(engine, gainStage: null, ambient: null, headset: headset);
+        return (vm, engine, headset);
     }
 
     // ---- staged slider reveal ---------------------------------------------
@@ -191,5 +206,55 @@ public sealed class HomeViewModelTests
 
         vm.ToggleEngineCommand.Execute(null);
         Assert.Equal(1, engine.StopCount);
+    }
+
+    // ---- the feedback guard (Patch 10) --------------------------------------
+
+    [Fact]
+    public void Starting_without_headphones_raises_the_feedback_warning()
+    {
+        var (vm, engine, _) = BuildWithHeadset(connected: false);
+
+        vm.ToggleEngineCommand.Execute(null);       // → Running, StateChanged → Refresh
+
+        Assert.True(vm.IsRunning);
+        Assert.Contains("No headphones", vm.FeedbackWarning);
+        Assert.Contains("howl", vm.FeedbackWarning);
+    }
+
+    [Fact]
+    public void Plugging_headphones_in_clears_the_warning_on_the_next_poll()
+    {
+        var (vm, engine, headset) = BuildWithHeadset(connected: false);
+        vm.ToggleEngineCommand.Execute(null);
+        Assert.NotEmpty(vm.FeedbackWarning);
+
+        headset.Connected = true;                   // the user plugs in mid-run
+        vm.PollHeadset();                           // the 2 s poll fires
+
+        Assert.Equal("", vm.FeedbackWarning);
+    }
+
+    [Fact]
+    public void Stopping_the_engine_clears_the_warning()
+    {
+        var (vm, engine, _) = BuildWithHeadset(connected: false);
+        vm.ToggleEngineCommand.Execute(null);
+        Assert.NotEmpty(vm.FeedbackWarning);
+
+        vm.ToggleEngineCommand.Execute(null);       // → Stopped, StateChanged → Refresh
+
+        Assert.Equal("", vm.FeedbackWarning);
+    }
+
+    [Fact]
+    public void Headphones_connected_from_the_start_means_no_warning()
+    {
+        var (vm, engine, _) = BuildWithHeadset(connected: true);
+
+        vm.ToggleEngineCommand.Execute(null);
+
+        Assert.True(vm.IsRunning);
+        Assert.Equal("", vm.FeedbackWarning);
     }
 }
