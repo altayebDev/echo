@@ -7,20 +7,23 @@ using Echo.Core.Settings;
 namespace Echo.Core.ViewModels;
 
 /// <summary>Settings. Phase 5 brings full persistence and presets; for now the
-/// page hosts the 24-hour editing window for the normal-hearing audiogram and
-/// the extended-frequency visibility preference (125 Hz / 3 kHz).
-/// SettingsViewModel owns the IViewOptions-backed preference so both the
-/// Settings toggle and the audiogram page's three-dots menu share one source
-/// of truth.</summary>
+/// page hosts the 24-hour editing window for the normal-hearing audiogram,
+/// the extended-frequency visibility preference (125 Hz / 3 kHz) and the auto
+/// EQ profile controls. SettingsViewModel owns the IViewOptions-backed
+/// preference so both the Settings toggle and the audiogram page's three-dots
+/// menu share one source of truth.</summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly IEditingWindow _editingWindow;
     private readonly IViewOptions _viewOptions;
+    private readonly EqProfileService? _eqService;
 
-    public SettingsViewModel(IEditingWindow editingWindow, IViewOptions viewOptions)
+    public SettingsViewModel(IEditingWindow editingWindow, IViewOptions viewOptions,
+        EqProfileService? eqService = null)
     {
         _editingWindow = editingWindow;
         _viewOptions = viewOptions;
+        _eqService = eqService;
         RefreshWindow();
         ShowExtended = _viewOptions.ShowExtendedFrequencies;
     }
@@ -40,6 +43,29 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         ShowExtended = !ShowExtended;
         _viewOptions.ShowExtendedFrequencies = ShowExtended;   // survives a restart
+    }
+
+    // ---- Auto EQ profiles (Phase 4.3) ---------------------------------------
+
+    [ObservableProperty]
+    public partial string? EqNote { get; set; }
+
+    /// <summary>Recreates/refreshes both "-auto" profiles from the current
+    /// audiograms — also the way back after deleting them.</summary>
+    [RelayCommand]
+    private void RegenerateAutoEq()
+    {
+        _eqService?.RegenerateAutos();
+        EqNote = "Auto profiles regenerated from the current audiograms (Everyday -auto is active unless another profile is).";
+    }
+
+    /// <summary>Deletes both "-auto" profiles. They are derived data: they come
+    /// back automatically the next time an audiogram changes.</summary>
+    [RelayCommand]
+    private void DeleteAutoEq()
+    {
+        _eqService?.DeleteAutos();
+        EqNote = "Auto profiles removed. They will come back when an audiogram changes, or via Regenerate.";
     }
 
     /// <summary>True while the 24-hour normal-hearing editing window is open.

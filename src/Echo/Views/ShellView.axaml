@@ -47,7 +47,8 @@
       <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
         <ContentControl.DataTemplates>
           <DataTemplate x:DataType="vm:HomeViewModel"><views:HomePage/></DataTemplate>
-          <DataTemplate x:DataType="vm:ProfileViewModel"><views:ProfilePage/></DataTemplate>
+          <DataTemplate x:DataType="vm:EqProfilesViewModel"><views:EqPage/></DataTemplate>
+          <DataTemplate x:DataType="vm:EqEditorViewModel"><views:EqEditorPage/></DataTemplate>
           <DataTemplate x:DataType="vm:AudiogramViewModel"><views:AudiogramPage/></DataTemplate>
           <DataTemplate x:DataType="vm:SettingsViewModel"><views:SettingsPage/></DataTemplate>
           <DataTemplate x:DataType="vm:AboutViewModel"><views:AboutPage/></DataTemplate>
@@ -55,7 +56,7 @@
       </ContentControl>
     </SplitView>
 
-    <!-- Bottom navigation bar: only on the root pages (Home, Profile) -->
+    <!-- Bottom navigation bar: only on the root pages (Home, EQ) -->
     <Border Grid.Row="2" Classes="bottomBar" Padding="8,4"
             IsVisible="{Binding ShowBottomBar}">
       <ItemsControl ItemsSource="{Binding BottomItems}">

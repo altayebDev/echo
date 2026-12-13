@@ -26,7 +26,12 @@ public sealed class AudiogramViewModelTests
             SaveCount++;
             if (audiogram.Kind == AudiogramKind.Patient) Patient = audiogram;
             else Normal = audiogram;
+            Changed?.Invoke(this, EventArgs.Empty);
         }
+
+#pragma warning disable CS0067 // required by IAudiogramStore; raised explicitly above
+        public event EventHandler? Changed;
+#pragma warning restore CS0067
     }
 
     private sealed class FakeEditingWindow : IEditingWindow

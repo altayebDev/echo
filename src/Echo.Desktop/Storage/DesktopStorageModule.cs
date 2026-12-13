@@ -18,5 +18,6 @@ public static class DesktopStorageModule
         services.AddSingleton<IAudiogramStore>(new JsonAudiogramStore(dir));
         services.AddSingleton<IEditingWindow>(new JsonEditingWindowStore(dir));
         services.AddSingleton<IViewOptions>(new JsonViewOptionsStore(dir));
+        services.AddSingleton<IEqProfileStore>(new JsonEqProfileStore(dir));
     }
 }

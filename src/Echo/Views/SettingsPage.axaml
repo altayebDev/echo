@@ -21,6 +21,19 @@
 
       <Border Classes="card">
         <StackPanel Spacing="8">
+          <TextBlock Text="Auto EQ profiles" FontWeight="SemiBold"/>
+          <TextBlock Text="The two generated profiles (&quot;Everyday -auto&quot;, &quot;Party -auto&quot;) follow your audiograms automatically: every accepted audiogram edit regenerates them. Regenerate applies the current audiograms right now; Delete removes them until the next change."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Regenerate" Command="{Binding RegenerateAutoEqCommand}"/>
+            <Button Content="Delete auto profiles" Command="{Binding DeleteAutoEqCommand}"/>
+          </StackPanel>
+          <TextBlock Text="{Binding EqNote}" Opacity="0.6" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
           <TextBlock Text="Normal-hearing audiogram" FontWeight="SemiBold"/>
           <TextBlock Text="The reference (normal) audiogram is normally read-only. Unlock it here to correct the reference values — the window stays open for 24 hours and then closes by itself."
                      Opacity="0.7" TextWrapping="Wrap"/>

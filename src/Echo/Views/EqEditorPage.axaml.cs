@@ -2,9 +2,9 @@ using Avalonia.Controls;
 
 namespace Echo.Views;
 
-public partial class ProfilePage : UserControl
+public partial class EqEditorPage : UserControl
 {
-    public ProfilePage()
+    public EqEditorPage()
     {
         InitializeComponent();
     }

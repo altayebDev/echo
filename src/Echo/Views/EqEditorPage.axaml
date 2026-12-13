@@ -1,0 +1,148 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Echo.Core.ViewModels;assembly=Echo.Core"
+             x:Class="Echo.Views.EqEditorPage"
+             x:DataType="vm:EqEditorViewModel">
+
+  <UserControl.Styles>
+    <!-- Ear sub-page switch: radio buttons that look like a segmented control -->
+    <Style Selector="RadioButton.earSwitch">
+      <Setter Property="MinWidth" Value="120"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <!-- Band gain slider: integer dB ticks -->
+    <Style Selector="Slider.bandSlider">
+      <Setter Property="IsSnapToTickEnabled" Value="True"/>
+      <Setter Property="TickFrequency" Value="1"/>
+      <Setter Property="SmallChange" Value="1"/>
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Padding="20,16">
+    <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
+
+      <!-- Top row: back arrow · name · checkmark save (approved editor shell) -->
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <Button Grid.Column="0" Classes="iconButton" Command="{Binding GoBackCommand}"
+                ToolTip.Tip="Back (unsaved changes are discarded after confirmation)">
+          <PathIcon Width="22" Height="22"
+                    Data="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
+        </Button>
+        <TextBox Grid.Column="1" Text="{Binding Name}" Watermark="Profile name"
+                 IsEnabled="{Binding IsUserEditable}" FontSize="16"/>
+        <Button Grid.Column="2" Classes="iconButton" Command="{Binding SaveCommand}"
+                IsEnabled="{Binding IsUserEditable}"
+                ToolTip.Tip="Save profile">
+          <PathIcon Width="22" Height="22"
+                    Data="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+        </Button>
+      </Grid>
+
+      <!-- Read-only note (auto profiles) -->
+      <Border Classes="card" BorderThickness="1" BorderBrush="#66FF8800"
+              IsVisible="{Binding ReadOnlyNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Text="{Binding ReadOnlyNote}" TextWrapping="Wrap"/>
+      </Border>
+
+      <!-- Inline "name missing" message -->
+      <Border Classes="card" BorderThickness="1" BorderBrush="#66D32F2F"
+              IsVisible="{Binding SaveMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding SaveMessage}" TextWrapping="Wrap"/>
+      </Border>
+
+      <!-- Save prompt for existing user profiles: overwrite or save as copy -->
+      <Border Classes="card"
+              IsVisible="{Binding SavePromptVisible}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Save your changes where?" FontWeight="SemiBold"/>
+          <TextBox Text="{Binding SaveCopyName}" Watermark="Copy name"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Overwrite" Command="{Binding OverwriteCommand}"/>
+            <Button Content="Save as copy" Command="{Binding SaveAsCopyCommand}"/>
+            <Button Content="Cancel" Command="{Binding CancelSavePromptCommand}"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Discard prompt when leaving with unsaved edits -->
+      <Border Classes="card" BorderThickness="1" BorderBrush="#66D32F2F"
+              IsVisible="{Binding DiscardPromptVisible}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Discard unsaved changes?" FontWeight="SemiBold"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Discard" Command="{Binding ConfirmDiscardCommand}"/>
+            <Button Content="Keep editing" Command="{Binding KeepEditingCommand}"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Ear sub-pages -->
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <RadioButton Classes="earSwitch" GroupName="Ear" Content="Left ear"
+                     IsChecked="{Binding !IsRightEar, Mode=OneWay}"
+                     Command="{Binding SwitchLeftCommand}"/>
+        <RadioButton Classes="earSwitch" GroupName="Ear" Content="Right ear"
+                     IsChecked="{Binding IsRightEar, Mode=OneWay}"
+                     Command="{Binding SwitchRightCommand}"/>
+      </StackPanel>
+
+      <!-- Bandwidth (Q), shared by every band of the profile -->
+      <Border Classes="card" Padding="12,10">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Bandwidth" FontWeight="SemiBold"/>
+            <TextBlock Grid.Column="1" Text="{Binding BandwidthText}" Opacity="0.7"/>
+          </Grid>
+          <Slider Minimum="1" Maximum="4" Value="{Binding Q}"
+                  IsSnapToTickEnabled="True" TickFrequency="0.25" SmallChange="0.25"/>
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <TextBlock Grid.Column="0" Text="Wide" FontSize="11" Opacity="0.5"/>
+            <TextBlock Grid.Column="2" Text="Narrow" FontSize="11" Opacity="0.5"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Live preview -->
+      <Border Classes="card" Padding="12,10">
+        <StackPanel Spacing="6">
+          <ToggleSwitch Content="Live preview"
+                        IsChecked="{Binding IsPreviewing, Mode=OneWay}"
+                        Command="{Binding TogglePreviewCommand}"/>
+          <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                     Text="Hear the curve you are editing while you drag. Requires amplification to be running (Home) and headphones attached — the microphone feeds the output, and open speakers would howl. Previewing the Left page plays the left curve, the Right page the right curve. Live processing uses noticeably more battery."/>
+          <TextBlock Text="{Binding PreviewBlockedMessage}" FontSize="12" TextWrapping="Wrap"
+                     Foreground="#C62828"
+                     IsVisible="{Binding PreviewBlockedMessage, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Band sliders: 9 bands, 125 Hz / 3 kHz only when shown -->
+      <ItemsControl ItemsSource="{Binding Bands}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:EqBandViewModel">
+            <Border Classes="card" Padding="12,8" Margin="0,0,0,8">
+              <Grid ColumnDefinitions="52,*,Auto" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Label}" FontSize="16" FontWeight="SemiBold"/>
+                  <TextBlock Text="Hz" FontSize="10" Opacity="0.5"/>
+                </StackPanel>
+                <Slider Grid.Column="1" Classes="bandSlider" VerticalAlignment="Center"
+                        Minimum="-30" Maximum="40"
+                        Value="{Binding GainDb}"/>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="64">
+                  <TextBlock Text="{Binding ValueText}" FontSize="16" TextAlignment="Right"/>
+                  <TextBlock Text="dB" FontSize="10" Opacity="0.5" TextAlignment="Right"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                 Text="Gain range −30 … +40 dB per band. Hidden bands (125 Hz / 3 kHz) keep their values and keep feeding the pipeline; show them via the audiogram page menu or Settings."/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

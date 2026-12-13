@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Echo.Core.Audiometry;
 using Echo.Core.Navigation;
 using Echo.Core.ViewModels;
 using Echo.Views;
@@ -23,6 +24,10 @@ public sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         IServiceProvider services = ConfigureServices();
+
+        // Phase 4.3: seed the auto EQ profiles on first run and put the active
+        // profile's gains on the pipeline EQ before the first page appears.
+        services.GetRequiredService<EqProfileService>().Initialize();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -52,16 +57,20 @@ public sealed class App : Application
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<HomeViewModel>();
         services.AddSingleton<AudiogramViewModel>();
-        services.AddSingleton<ProfileViewModel>();
+        services.AddSingleton<EqProfilesViewModel>();
+        services.AddSingleton<EqEditorViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AboutViewModel>();
+
+        // Phase 4.3: the auto-profile lifecycle + profile→engine bridge.
+        services.AddSingleton<EqProfileService>();
         
         // Navigation items resolve their page from the container at first use,
         // so the page instance IS the singleton registered above.
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Profile", Icons.Profile, sp.GetRequiredService<ProfileViewModel>()));
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "EQ", Icons.Equalizer, sp.GetRequiredService<EqProfilesViewModel>()));
         // Drawer "Home" comes first: the bottom bar is hidden on deeper pages,
-        // so the drawer is the way back to Home (and from there to Profile).
+        // so the drawer is the way back to Home (and from there to EQ).
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Home", Icons.Home, sp.GetRequiredService<HomeViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Audiogram", Icons.Audiogram, sp.GetRequiredService<AudiogramViewModel>()));
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Settings", Icons.Settings, sp.GetRequiredService<SettingsViewModel>()));

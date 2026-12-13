@@ -39,7 +39,32 @@ public sealed class CompositionRootTests
         public Audiogram Patient { get; set; } = Audiogram.Seed(AudiogramKind.Patient);
         public Audiogram Normal { get; set; } = Audiogram.Seed(AudiogramKind.Normal);
         public Audiogram Load(AudiogramKind kind) => kind == AudiogramKind.Patient ? Patient : Normal;
+#pragma warning disable CS0067 // required by IAudiogramStore; the fake never raises it
+        public event EventHandler? Changed;
+#pragma warning restore CS0067
         public void Save(Audiogram audiogram) { }
+    }
+
+    private sealed class FakeEqProfileStore : IEqProfileStore
+    {
+        public List<EqProfile> Profiles { get; } = [];
+        public event EventHandler? Changed;
+        public IReadOnlyList<EqProfile> LoadAll() => Profiles.ToList();
+        public void Save(EqProfile profile)
+        {
+            Profiles.RemoveAll(p => p.Id == profile.Id);
+            if (profile.IsActive)
+            {
+                foreach (EqProfile other in Profiles.Where(p => p.IsActive))
+                {
+                    other.IsActive = false;
+                }
+            }
+
+            Profiles.Add(profile);
+        }
+
+        public void Delete(Guid id) => Profiles.RemoveAll(p => p.Id == id);
     }
 
     private sealed class FakeWindow : IEditingWindow
@@ -65,14 +90,18 @@ public sealed class CompositionRootTests
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<HomeViewModel>();
         services.AddSingleton<AudiogramViewModel>();
-        services.AddSingleton<ProfileViewModel>();
+        services.AddSingleton<EqProfilesViewModel>();
+        services.AddSingleton<EqEditorViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AboutViewModel>();
+
+        // Phase 4.3: the auto-profile lifecycle + profile→engine bridge.
+        services.AddSingleton<EqProfileService>();
 
         // Navigation items resolve their page from the container at first use —
         // the exact factory shape from App.axaml.cs.
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Home", "M0 0", sp.GetRequiredService<HomeViewModel>()));
-        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "Profile", "M0 0", sp.GetRequiredService<ProfileViewModel>()));
+        services.AddSingleton(sp => new NavigationItem(NavigationRegion.BottomBar, "EQ", "M0 0", sp.GetRequiredService<EqProfilesViewModel>()));
         // Drawer "Home" first — same comment as App.axaml.cs: the bottom bar is
         // hidden on deeper pages, so the drawer is the way back to Home.
         services.AddSingleton(sp => new NavigationItem(NavigationRegion.Drawer, "Home", "M0 0", sp.GetRequiredService<HomeViewModel>()));
@@ -86,6 +115,7 @@ public sealed class CompositionRootTests
         services.AddSingleton<IAudiogramStore>(new FakeStore());
         services.AddSingleton<IEditingWindow>(new FakeWindow());
         services.AddSingleton<IViewOptions>(new FakeViewOptions());
+        services.AddSingleton<IEqProfileStore>(new FakeEqProfileStore());
 
         return services.BuildServiceProvider();
     }
@@ -110,7 +140,9 @@ public sealed class CompositionRootTests
 
         Assert.IsType<AudiogramViewModel>(provider.GetRequiredService<AudiogramViewModel>());
         Assert.IsType<SettingsViewModel>(provider.GetRequiredService<SettingsViewModel>());
-        Assert.IsType<ProfileViewModel>(provider.GetRequiredService<ProfileViewModel>());
+        Assert.IsType<EqProfilesViewModel>(provider.GetRequiredService<EqProfilesViewModel>());
+        Assert.IsType<EqEditorViewModel>(provider.GetRequiredService<EqEditorViewModel>());
+        Assert.IsType<EqProfileService>(provider.GetRequiredService<EqProfileService>());
         Assert.IsType<AboutViewModel>(provider.GetRequiredService<AboutViewModel>());
         Assert.IsType<HomeViewModel>(provider.GetRequiredService<HomeViewModel>());
     }

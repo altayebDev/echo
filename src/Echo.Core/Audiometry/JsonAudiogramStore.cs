@@ -32,12 +32,16 @@ public sealed class JsonAudiogramStore : IAudiogramStore
         catch { return Audiogram.Seed(kind); }   // a corrupt file must never block the app
     }
 
+    /// <summary>Raised after every successful Save.</summary>
+    public event EventHandler? Changed;
+
     public void Save(Audiogram audiogram)
     {
         var dto = new FileDto(DateTimeOffset.UtcNow,
             audiogram.Rows.Select(r => new RowDto(r.Hz, r.LeftDb, r.RightDb)).ToList());
         File.WriteAllText(Path.Combine(_dir, FileName(audiogram.Kind)),
             JsonSerializer.Serialize(dto, Options));
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

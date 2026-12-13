@@ -1,0 +1,179 @@
+// src/Echo.Core/Audiometry/EqProfileService.cs
+using Echo.Core.Audio;
+using Echo.Core.Audio.Dsp;
+using Echo.Core.Audio.Pipeline;
+
+namespace Echo.Core.Audiometry;
+
+/// <summary>
+/// The single place that owns the auto EQ profiles and the bridge between
+/// profiles and the live engine. Phase 4.3 responsibilities:
+///
+/// 1. Seed — a fresh install gets two generated profiles:
+///      "Everyday -auto" (active) = the plain half-gain prescription.
+///      "Party -auto"             = Everyday ×0.6 with the −4 dB low dip.
+///    Auto profiles regenerate whenever the audiograms change and can be
+///    recreated from Settings; they are derived data, never hand-edited.
+///
+/// 2. Regenerate — recompute both auto curves from the current patient and
+///    normal audiograms (worst ear, per the mono pipeline). Existing autos are
+///    updated in place so their identity and active state survive; missing
+///    ones are recreated (that is also how Settings "Regenerate" undoes a
+///    delete).
+///
+/// 3. Apply — push the active profile's Q and worst-ear band gains into the
+///    pipeline's EqualizerStage. Runs at startup, after every profile-store
+///    change, and whenever the editor hands the sound back (preview off /
+///    discard / save). No active profile = flat 0 dB: silence of correction,
+///    never a stale curve.
+/// </summary>
+public sealed class EqProfileService : IDisposable
+{
+    public const string EverydayAutoName = "Everyday -auto";
+    public const string PartyAutoName = "Party -auto";
+
+    private readonly IAudiogramStore _audiograms;
+    private readonly IEqProfileStore _profiles;
+    private readonly EqualizerStage? _eqStage;
+    private readonly SynchronizationContext? _uiContext;
+
+    public EqProfileService(
+        IAudiogramStore audiograms,
+        IEqProfileStore profiles,
+        EqualizerStage? eqStage = null,
+        SynchronizationContext? uiContext = null)
+    {
+        _audiograms = audiograms;
+        _profiles = profiles;
+        _eqStage = eqStage;
+        _uiContext = uiContext;
+
+        // Any accepted audiogram edit regenerates the auto profiles (the
+        // audiogram page persists on every stepper tap).
+        _audiograms.Changed += OnAudiogramsChanged;
+
+        // Every profile mutation (activate, edit, duplicate, delete, regen)
+        // must be audible: re-apply the active profile to the engine. The
+        // method only writes coefficients, never the store — no re-entrancy.
+        _profiles.Changed += OnProfilesChanged;
+    }
+
+    public void Dispose()
+    {
+        _audiograms.Changed -= OnAudiogramsChanged;
+        _profiles.Changed -= OnProfilesChanged;
+    }
+
+    private void OnProfilesChanged(object? sender, EventArgs e) => ApplyActiveToEngine();
+
+    private void OnAudiogramsChanged(object? sender, EventArgs e)
+    {
+        // The stores are written from the UI thread; marshal anyway so a
+        // future non-UI writer cannot corrupt view-model state.
+        if (SynchronizationContext.Current == _uiContext || _uiContext is null)
+        {
+            RegenerateAutos();
+        }
+        else
+        {
+            _uiContext.Post(_ => RegenerateAutos(), null);
+        }
+    }
+
+    /// <summary>Runs once at composition-root start: seeds the autos on first
+    /// run and puts the active profile on the engine.</summary>
+    public void Initialize()
+    {
+        if (_profiles.LoadAll().Count == 0)
+        {
+            RegenerateAutos();
+        }
+
+        ApplyActiveToEngine();
+    }
+
+    /// <summary>Recomputes the auto profiles from the current audiograms.
+    /// Preserves each auto's identity and active flag; recreates deleted ones.</summary>
+    public void RegenerateAutos()
+    {
+        Audiogram patient = _audiograms.Load(AudiogramKind.Patient);
+        Audiogram normal = _audiograms.Load(AudiogramKind.Normal);
+
+        // Prescription.Everyday/Party default to PrescriptionEar.Worst — the
+        // mono pipeline's never-under-amplify curve.
+        int[] everyday = WholeDb(Prescription.Everyday(patient, normal));
+        int[] party = WholeDb(Prescription.Party(patient, normal));
+
+        IReadOnlyList<EqProfile> all = _profiles.LoadAll();
+        List<EqProfile> autos = all.Where(p => p.IsAuto).ToList();
+        bool anyActive = all.Any(p => p.IsActive);
+
+        UpsertAuto(autos, EverydayAutoName, everyday, makeActive: !anyActive);
+        UpsertAuto(autos, PartyAutoName, party, makeActive: false);
+    }
+
+    /// <summary>Deletes both auto profiles (Settings). They come back the next
+    /// time the audiogram changes or Regenerate runs — derived data always can.</summary>
+    public void DeleteAutos()
+    {
+        foreach (EqProfile auto in _profiles.LoadAll().Where(p => p.IsAuto))
+        {
+            _profiles.Delete(auto.Id);
+        }
+    }
+
+    /// <summary>Pushes the active profile into the pipeline EQ (Q + worst-ear
+    /// gains). A no-op on heads without an EqualizerStage (unit tests). Called
+    /// after every profile-store change and whenever the editor releases the
+    /// sound back.</summary>
+    public void ApplyActiveToEngine()
+    {
+        if (_eqStage is null) return;
+
+        EqProfile? active = _profiles.LoadAll().FirstOrDefault(p => p.IsActive);
+        float[] gains = active?.WorstBandGainDb() ?? new float[Equalizer.BandCount];
+
+        Equalizer eq = _eqStage.Equalizer;
+        eq.SetQ(active?.Q ?? Equalizer.DefaultQ);
+        for (int band = 0; band < gains.Length; band++)
+        {
+            eq.SetBandGain(band, gains[band]);
+        }
+    }
+
+    private void UpsertAuto(List<EqProfile> autos, string name, int[] gains, bool makeActive)
+    {
+        EqProfile? existing = autos.FirstOrDefault(p => p.Name == name);
+        if (existing is not null)
+        {
+            var updated = new EqProfile
+            {
+                Id = existing.Id,
+                Name = existing.Name,
+                IsActive = existing.IsActive || makeActive,
+                Q = Equalizer.DefaultQ,
+                LeftBandGainDb = gains,
+                RightBandGainDb = gains,
+                Source = EqProfileSource.Auto,
+                CreatedAtUtc = existing.CreatedAtUtc,
+                UpdatedAtUtc = DateTimeOffset.UtcNow,
+            };
+            _profiles.Save(updated);
+            return;
+        }
+
+        _profiles.Save(new EqProfile
+        {
+            Name = name,
+            IsActive = makeActive,
+            Q = Equalizer.DefaultQ,
+            LeftBandGainDb = gains,
+            RightBandGainDb = gains,
+            Source = EqProfileSource.Auto,
+        });
+    }
+
+    /// <summary>Prescription curves are already whole-dB floats (rounded and
+    /// clamped inside Prescription), so int storage is lossless.</summary>
+    private static int[] WholeDb(float[] curve) => curve.Select(g => (int)g).ToArray();
+}

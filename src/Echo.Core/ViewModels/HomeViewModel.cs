@@ -35,7 +35,7 @@ public partial class HomeViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _pipelineDescription =
-        "Microphone → lock-free ring → master volume → headphones · no EQ yet (Phase 4)";
+        "Microphone → lock-free ring → 9-band EQ → master volume → headphones";
 
     [ObservableProperty]
     private string? _lastError;

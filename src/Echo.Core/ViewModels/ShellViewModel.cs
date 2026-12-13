@@ -43,10 +43,10 @@ public sealed partial class ShellViewModel : ViewModelBase
 
     /// <summary>
     /// The bottom navigation bar belongs only to the two root pages (Home,
-    /// Profile). Deeper pages hide it to reclaim the space; the drawer's Home
+    /// EQ). Deeper pages hide it to reclaim the space; the drawer's Home
     /// entry is the way back.
     /// </summary>
-    public bool ShowBottomBar => CurrentPage is HomeViewModel or ProfileViewModel;
+    public bool ShowBottomBar => CurrentPage is HomeViewModel or EqProfilesViewModel;
 
     [ObservableProperty]
     public partial bool IsDrawerOpen { get; set; }

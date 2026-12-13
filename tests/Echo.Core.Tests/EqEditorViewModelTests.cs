@@ -1,0 +1,343 @@
+// tests/Echo.Core.Tests/EqEditorViewModelTests.cs
+using System;
+using System.IO;
+using System.Linq;
+using Echo.Core.Audiometry;
+using Echo.Core.Audio;
+using Echo.Core.Audio.Pipeline;
+using Echo.Core.Navigation;
+using Echo.Core.Settings;
+using Echo.Core.ViewModels;
+using Xunit;
+
+namespace Echo.Core.Tests;
+
+/// <summary>
+/// The EQ editor rules: load mirrors the profile, the ear sub-pages edit
+/// separate arrays, autos are read-only, saving a new profile commits
+/// directly, saving an existing user profile asks overwrite-or-copy, the
+/// preview obeys the running-engine/headset guard, and leaving the editor —
+/// by save, discard or navigation — hands the sound back to the active
+/// profile.
+/// </summary>
+public sealed class EqEditorViewModelTests
+{
+    private sealed class FakeEngine : IAudioEngine
+    {
+        public EngineState State { get; set; } = EngineState.Stopped;
+        public PipelineMetrics Metrics => new(0, 0, 0);
+        public Exception? LastError => null;
+#pragma warning disable CS0067 // required by IAudioEngine; the fake never raises it
+        public event EventHandler? StateChanged;
+#pragma warning restore CS0067
+        public void Start() { }
+        public void Stop() { }
+    }
+
+    private sealed class FakeHeadset : IHeadsetMonitor
+    {
+        public bool Connected { get; set; } = true;
+        public bool IsHeadsetConnected => Connected;
+    }
+
+    private sealed class FakeEditingWindow : IEditingWindow
+    {
+        public bool CanEditNormal => false;
+        public DateTimeOffset? UntilUtc => null;
+        public void EnableFor(TimeSpan duration) { }
+        public void Disable() { }
+    }
+
+    private sealed class FakeViewOptions : IViewOptions
+    {
+        public bool ShowExtendedFrequencies { get; set; }
+    }
+
+    /// <summary>One temp directory shared by the audiogram store, the profile
+    /// store and the service — the real wiring shape, only the files are fake.</summary>
+    private sealed class Fixture
+    {
+        public NavigationService Nav { get; } = new();
+        public FakeEngine Engine { get; } = new();
+        public FakeHeadset Headset { get; } = new();
+        public EqualizerStage EqStage { get; } = new(48_000);
+        public JsonAudiogramStore Audiograms { get; }
+        public JsonEqProfileStore Profiles { get; }
+        public EqProfileService Service { get; }
+        public EqEditorViewModel Editor { get; }
+
+        public Fixture(bool showExtended = false)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), $"echo-eq-editor-{Guid.NewGuid():N}");
+            Audiograms = new JsonAudiogramStore(dir);
+            Profiles = new JsonEqProfileStore(dir);
+            Service = new EqProfileService(Audiograms, Profiles, EqStage);
+            var settings = new SettingsViewModel(new FakeEditingWindow(), new FakeViewOptions
+            {
+                ShowExtendedFrequencies = showExtended,
+            });
+            Editor = new EqEditorViewModel(Profiles, Nav, Service, settings,
+                Engine, EqStage, Headset);
+        }
+
+        /// <summary>Seeds a landing page so GoBack has somewhere to return to.</summary>
+        public void SeedLandingPage() => Nav.NavigateTo(new HomeViewModel(Engine));
+    }
+
+    private static EqProfile SampleUser() => new()
+    {
+        Name = "Daily",
+        IsActive = true,                    // it is the profile the engine plays
+        Source = EqProfileSource.User,
+        Q = 2.0,
+        LeftBandGainDb = [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        RightBandGainDb = [9, 8, 7, 6, 5, 4, 3, 2, 1],
+    };
+
+    [Fact]
+    public void Load_mirrors_the_profile_and_shows_the_standard_bands()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        Assert.Equal("Daily", fx.Editor.Name);
+        Assert.Equal(2.0, fx.Editor.Q);
+        Assert.False(fx.Editor.IsReadOnly);
+        Assert.False(fx.Editor.IsRightEar);            // left sub-page first
+        Assert.Equal(7, fx.Editor.Bands.Count);        // 125 Hz / 3 kHz hidden
+        Assert.Equal(new[] { 250, 500, 1000, 2000, 4000, 6000, 8000 }, fx.Editor.Bands.Select(b => b.Hz));
+        Assert.Equal(2.0, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);   // left 250 Hz = 2
+    }
+
+    [Fact]
+    public void Show_extended_preference_reveals_all_nine_bands()
+    {
+        var fx = new Fixture(showExtended: true);
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        Assert.Equal(9, fx.Editor.Bands.Count);
+        Assert.Equal(125, fx.Editor.Bands[0].Hz);
+        Assert.Contains(fx.Editor.Bands, b => b.Hz == 3000);
+    }
+
+    [Fact]
+    public void Ear_switch_reads_the_other_ear_and_writes_only_that_ear()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        EqBandViewModel band = fx.Editor.Bands.Single(b => b.Band == 1);   // 250 Hz
+        Assert.Equal(2.0, band.GainDb);        // left value
+
+        fx.Editor.SwitchRightCommand.Execute(null);
+        Assert.Equal(8.0, band.GainDb);        // now mirrors the right array
+
+        band.GainDb = 15;                      // edit writes ONLY the right ear
+        Assert.Equal(15, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);  // right 250 Hz edited
+        Assert.Equal(7, fx.Editor.Bands.Single(b => b.Band == 2).GainDb);   // right 500 Hz untouched
+        fx.Editor.SwitchLeftCommand.Execute(null);
+        Assert.Equal(2.0, fx.Editor.Bands.Single(b => b.Band == 1).GainDb); // left 250 Hz untouched
+        Assert.Equal(3, fx.Editor.Bands.Single(b => b.Band == 2).GainDb);   // left 500 Hz untouched
+    }
+
+    [Fact]
+    public void Autos_open_read_only_and_cannot_save()
+    {
+        var fx = new Fixture();
+        var auto = new EqProfile
+        {
+            Name = EqProfileService.EverydayAutoName,
+            Source = EqProfileSource.Auto,
+            LeftBandGainDb = [1, 2, 3, 4, 5, 6, 7, 8, 9],
+            RightBandGainDb = [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        };
+
+        fx.Editor.Load(auto, isNew: false);
+
+        Assert.True(fx.Editor.IsReadOnly);
+        Assert.False(fx.Editor.IsUserEditable);
+        Assert.NotEmpty(fx.Editor.ReadOnlyNote);
+
+        // Save executes but is a no-op on autos: no prompt, no store write.
+        fx.Editor.SaveCommand.Execute(null);
+        Assert.False(fx.Editor.SavePromptVisible);
+        Assert.Empty(fx.Profiles.LoadAll());
+        Assert.False(fx.Editor.IsDirty);       // nothing editable → never "dirty"
+    }
+
+    [Fact]
+    public void A_new_profile_saves_directly_and_lands_in_the_store()
+    {
+        var fx = new Fixture();
+        fx.SeedLandingPage();
+        fx.Editor.Load(new EqProfile { Name = "" }, isNew: true);
+        fx.Editor.Name = "Stage";
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 7;
+
+        fx.Editor.SaveCommand.Execute(null);
+
+        EqProfile stored = Assert.Single(fx.Profiles.LoadAll());
+        Assert.Equal("Stage", stored.Name);
+        Assert.Equal(EqProfileSource.User, stored.Source);
+        Assert.Equal(7, stored.LeftBandGainDb[1]);
+        Assert.False(stored.IsActive);         // a new profile never steals the active spot
+        Assert.True(fx.Nav.Current is HomeViewModel);   // save navigates back
+    }
+
+    [Fact]
+    public void Existing_user_profile_save_asks_overwrite_or_copy()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 12;   // dirty the left 250 Hz
+
+        fx.Editor.SaveCommand.Execute(null);
+
+        Assert.True(fx.Editor.SavePromptVisible);               // the inline question
+        Assert.Equal("Daily copy", fx.Editor.SaveCopyName);
+    }
+
+    [Fact]
+    public void Save_as_copy_stores_a_new_user_profile_and_keeps_the_original()
+    {
+        var fx = new Fixture();
+        fx.SeedLandingPage();
+        EqProfile original = SampleUser();
+        fx.Profiles.Save(original);
+
+        fx.Editor.Load(original, isNew: false);
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 12;
+        fx.Editor.SaveCommand.Execute(null);
+        fx.Editor.SaveAsCopyCommand.Execute(null);
+
+        Assert.Equal(2, fx.Profiles.LoadAll().Count);
+        EqProfile copy = fx.Profiles.LoadAll().Single(p => p.Id != original.Id);
+        Assert.Equal("Daily copy", copy.Name);
+        Assert.False(copy.IsActive);
+        Assert.Equal(12, copy.LeftBandGainDb[1]);
+        Assert.Equal(2, fx.Profiles.LoadAll().Single(p => p.Id == original.Id).LeftBandGainDb[1]);
+        Assert.True(fx.Nav.Current is HomeViewModel);           // save navigates back
+    }
+
+    [Fact]
+    public void Overwrite_updates_the_existing_profile_in_place()
+    {
+        var fx = new Fixture();
+        fx.SeedLandingPage();
+        EqProfile original = SampleUser();
+        fx.Profiles.Save(original);
+
+        fx.Editor.Load(original, isNew: false);
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 12;
+        fx.Editor.SaveCommand.Execute(null);
+        fx.Editor.OverwriteCommand.Execute(null);
+
+        EqProfile stored = Assert.Single(fx.Profiles.LoadAll());
+        Assert.Equal(original.Id, stored.Id);
+        Assert.Equal(12, stored.LeftBandGainDb[1]);
+        Assert.True(fx.Nav.Current is HomeViewModel);
+    }
+
+    [Fact]
+    public void A_nameless_new_profile_is_rejected_with_a_message()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(new EqProfile { Name = "" }, isNew: true);
+
+        fx.Editor.SaveCommand.Execute(null);
+
+        Assert.Equal("Give the profile a name first.", fx.Editor.SaveMessage);
+        Assert.False(fx.Editor.SavePromptVisible);
+    }
+
+    [Fact]
+    public void Preview_requires_a_running_engine_then_follows_the_edited_ear()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        fx.Editor.TogglePreviewCommand.Execute(null);
+        Assert.False(fx.Editor.IsPreviewing);
+        Assert.NotEmpty(fx.Editor.PreviewBlockedMessage!);      // engine stopped → blocked
+
+        fx.Engine.State = EngineState.Running;
+        fx.Editor.TogglePreviewCommand.Execute(null);
+        Assert.True(fx.Editor.IsPreviewing);
+        Assert.Null(fx.Editor.PreviewBlockedMessage);
+
+        // Editing the left ear drives the engine live.
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 12;
+        Assert.Equal(12f, fx.EqStage.Equalizer.GetBandGain(1));
+
+        // Switching ears re-applies the whole right curve.
+        fx.Editor.SwitchRightCommand.Execute(null);
+        Assert.Equal(8f, fx.EqStage.Equalizer.GetBandGain(1));  // right 250 Hz
+    }
+
+    [Fact]
+    public void Preview_is_blocked_without_headphones()
+    {
+        var fx = new Fixture();
+        fx.Engine.State = EngineState.Running;
+        fx.Headset.Connected = false;
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        fx.Editor.TogglePreviewCommand.Execute(null);
+
+        Assert.False(fx.Editor.IsPreviewing);
+        Assert.Contains("headphones", fx.Editor.PreviewBlockedMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0f, fx.EqStage.Equalizer.GetBandGain(1));  // engine untouched
+    }
+
+    [Fact]
+    public void Navigating_away_releases_the_preview_back_to_the_active_profile()
+    {
+        var fx = new Fixture();
+        fx.SeedLandingPage();
+        fx.Profiles.Save(SampleUser());     // the active profile the engine must return to
+        fx.Engine.State = EngineState.Running;
+
+        fx.Editor.Load(fx.Profiles.LoadAll().Single(), isNew: false);
+        fx.Editor.TogglePreviewCommand.Execute(null);
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 20;   // previewing a hot edit…
+        Assert.Equal(20f, fx.EqStage.Equalizer.GetBandGain(1));
+
+        fx.Nav.NavigateTo(new HomeViewModel(fx.Engine));        // …user escapes via the drawer
+
+        Assert.False(fx.Editor.IsPreviewing);
+        Assert.Equal(8f, fx.EqStage.Equalizer.GetBandGain(1));  // active profile's WORST-ear curve restored (right 250 Hz = 8)
+    }
+
+    [Fact]
+    public void Discard_via_back_keeps_the_store_and_leaves_the_page()
+    {
+        var fx = new Fixture();
+        fx.SeedLandingPage();
+        fx.Profiles.Save(SampleUser());
+
+        fx.Editor.Load(fx.Profiles.LoadAll().Single(), isNew: false);
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 20;
+        Assert.True(fx.Editor.IsDirty);
+
+        fx.Editor.GoBackCommand.Execute(null);
+        Assert.True(fx.Editor.DiscardPromptVisible);            // the inline question first
+
+        fx.Editor.ConfirmDiscardCommand.Execute(null);
+        EqProfile stored = Assert.Single(fx.Profiles.LoadAll());
+        Assert.Equal(2, stored.LeftBandGainDb[1]);              // nothing saved
+        Assert.True(fx.Nav.Current is HomeViewModel);           // navigation completed
+    }
+
+    [Fact]
+    public void Q_preview_applies_to_the_engine_live()
+    {
+        var fx = new Fixture();
+        fx.Engine.State = EngineState.Running;
+        fx.Editor.Load(SampleUser(), isNew: false);
+        fx.Editor.TogglePreviewCommand.Execute(null);
+
+        fx.Editor.Q = 3.5;
+
+        Assert.Equal(3.5, fx.EqStage.Equalizer.Q);
+    }
+}

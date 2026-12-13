@@ -7,7 +7,7 @@ namespace Echo.Core.Tests;
 
 /// <summary>
 /// The bottom navigation bar is a root-page privilege: visible on Home and
-/// Profile, hidden on every deeper page. The drawer leads with "Home", which
+/// EQ, hidden on every deeper page. The drawer leads with "Home", which
 /// is the way back once the bar is hidden.
 /// </summary>
 public sealed class ShellViewModelTests
@@ -24,17 +24,50 @@ public sealed class ShellViewModelTests
         public void Stop() { }
     }
 
+    private sealed class FakeAudiogramStore : Echo.Core.Audiometry.IAudiogramStore
+    {
+        public Echo.Core.Audiometry.Audiogram Load(Echo.Core.Audiometry.AudiogramKind kind)
+            => Echo.Core.Audiometry.Audiogram.Seed(kind);
+#pragma warning disable CS0067 // required by IAudiogramStore; the fake never raises it
+        public event EventHandler? Changed;
+#pragma warning restore CS0067
+        public void Save(Echo.Core.Audiometry.Audiogram audiogram) { }
+    }
+
+    private sealed class FakeEqProfileStore : Echo.Core.Audiometry.IEqProfileStore
+    {
+        public event EventHandler? Changed;
+        public IReadOnlyList<Echo.Core.Audiometry.EqProfile> LoadAll() => [];
+        public void Save(Echo.Core.Audiometry.EqProfile profile) { }
+        public void Delete(Guid id) { }
+    }
+
+    private sealed class FakeViewOptions : Echo.Core.Settings.IViewOptions
+    {
+        public bool ShowExtendedFrequencies { get; set; }
+    }
+
     private static (ShellViewModel Shell, NavigationService Nav, HomeViewModel Home) Build()
     {
         var nav = new NavigationService();
         var home = new HomeViewModel(new FakeEngine());
-        var profile = new ProfileViewModel();
+
+        // Real EQ page VM over fakes — the graph stays honest (no navigation
+        // items may take IEnumerable<NavigationItem>, the StackOverflow guard).
+        var audiograms = new FakeAudiogramStore();
+        var profiles = new FakeEqProfileStore();
+        var service = new Echo.Core.Audiometry.EqProfileService(audiograms, profiles);
+        var settings = new SettingsViewModel(new Echo.Core.Audiometry.JsonEditingWindowStore(
+            System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"echo-shell-tests-{Guid.NewGuid():N}")),
+            new FakeViewOptions());
+        var editor = new EqEditorViewModel(profiles, nav, service, settings);
+        var eq = new EqProfilesViewModel(profiles, editor, nav);
         var about = new AboutViewModel();            // any deeper (drawer-only) page works
 
         NavigationItem[] items =
         {
             new(NavigationRegion.BottomBar, "Home", "M0 0", home),
-            new(NavigationRegion.BottomBar, "Profile", "M0 0", profile),
+            new(NavigationRegion.BottomBar, "EQ", "M0 0", eq),
             new(NavigationRegion.Drawer, "Home", "M0 0", home),
             new(NavigationRegion.Drawer, "About", "M0 0", about),
         };
@@ -61,7 +94,7 @@ public sealed class ShellViewModelTests
         Assert.IsType<HomeViewModel>(shell.CurrentPage);    // ctor navigates to first bottom item
         Assert.True(shell.ShowBottomBar);
 
-        shell.NavigateToCommand.Execute(shell.BottomItems[1]);   // Profile
+        shell.NavigateToCommand.Execute(shell.BottomItems[1]);   // EQ
         Assert.True(shell.ShowBottomBar);
     }
 
@@ -76,7 +109,7 @@ public sealed class ShellViewModelTests
 
         shell.NavigateToCommand.Execute(shell.DrawerItems[0]);   // drawer "Home"
         Assert.IsType<HomeViewModel>(shell.CurrentPage);
-        Assert.True(shell.ShowBottomBar);                        // bar (and Profile) reachable again
+        Assert.True(shell.ShowBottomBar);                        // bar (and EQ) reachable again
     }
 
     [Fact]

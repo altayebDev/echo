@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Echo.Core.ViewModels;assembly=Echo.Core"
+             x:Class="Echo.Views.EqPage"
+             x:DataType="vm:EqProfilesViewModel">
+
+  <UserControl.Styles>
+    <!-- Whole-card "open" button: transparent, left-aligned, spans the row -->
+    <Style Selector="Button.openProfile">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <!-- Chips: active / auto badges -->
+    <Style Selector="Border.chip">
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="8,2"/>
+      <Setter Property="Margin" Value="8,0,0,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.chip.active">
+      <Setter Property="Background" Value="#240078D4"/>
+    </Style>
+    <Style Selector="Border.chip.autoChip">
+      <Setter Property="Background" Value="#24FF8800"/>
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Padding="20,16">
+    <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
+
+      <!-- Heading + (+) add button -->
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Spacing="2">
+          <TextBlock Text="EQ profiles" FontSize="24" FontWeight="Bold"/>
+          <TextBlock Text="Each profile is a full 9-band correction curve. Tap one to view or tune it; the active profile is what the pipeline plays."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Button Grid.Column="1" Classes="iconButton" VerticalAlignment="Top"
+                Command="{Binding CreateNewCommand}"
+                ToolTip.Tip="New EQ profile">
+          <PathIcon Width="22" Height="22"
+                    Data="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+        </Button>
+      </Grid>
+
+      <!-- Delete confirmation (inline, same pattern as the audiogram gate) -->
+      <Border Classes="card" BorderThickness="1" BorderBrush="#66D32F2F"
+              IsVisible="{Binding DeleteCandidate, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel Spacing="8">
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="Delete &quot;"/><Run Text="{Binding DeleteCandidate.Name}"/><Run Text="&quot;? This cannot be undone."/>
+          </TextBlock>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Delete" Command="{Binding ConfirmDeleteCommand}"/>
+            <Button Content="Cancel" Command="{Binding CancelDeleteCommand}"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Empty state -->
+      <TextBlock Text="{Binding EmptyStateText}" Opacity="0.6" TextWrapping="Wrap"/>
+
+      <!-- Profile list -->
+      <ItemsControl ItemsSource="{Binding Profiles}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:EqProfileItemViewModel">
+            <Border Classes="card" Padding="12,8" Margin="0,0,0,8">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <!-- Body: opens the editor (autos open read-only) -->
+                <Button Grid.Column="0" Classes="openProfile"
+                        Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).OpenEditorCommand}"
+                        CommandParameter="{Binding}">
+                  <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold"
+                                 VerticalAlignment="Center"/>
+                      <Border Classes="chip active" IsVisible="{Binding IsActive}">
+                        <TextBlock Text="Active" FontSize="11" FontWeight="SemiBold"/>
+                      </Border>
+                      <Border Classes="chip autoChip" IsVisible="{Binding IsAuto}">
+                        <TextBlock Text="Auto" FontSize="11" FontWeight="SemiBold"/>
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Subtitle}" Opacity="0.6" FontSize="12"/>
+                  </StackPanel>
+                </Button>
+                <!-- Per-row overflow menu -->
+                <Button Grid.Column="1" Classes="iconButton" VerticalAlignment="Center">
+                  <PathIcon Width="20" Height="20"
+                            Data="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+                  <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                      <MenuItem Header="Set active" IsVisible="{Binding !IsActive}"
+                                Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).ActivateCommand}"
+                                CommandParameter="{Binding}"/>
+                      <MenuItem Header="Edit / view"
+                                Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).OpenEditorCommand}"
+                                CommandParameter="{Binding}"/>
+                      <MenuItem Header="Duplicate"
+                                Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).DuplicateCommand}"
+                                CommandParameter="{Binding}"/>
+                      <MenuItem Header="Delete" IsVisible="{Binding !IsAuto}"
+                                Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).RequestDeleteCommand}"
+                                CommandParameter="{Binding}"/>
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                 Text="Auto profiles (Everyday -auto / Party -auto) regenerate from the audiograms — edit them by duplicating first. Delete or regenerate them from Settings."/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

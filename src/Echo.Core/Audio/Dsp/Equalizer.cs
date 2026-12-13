@@ -31,6 +31,12 @@ public sealed class Equalizer
     /// keep the neighbouring 6 k / 8 k bands distinct.</summary>
     public const double DefaultQ = 2.0;
 
+    /// <summary>Q bounds the engine accepts — wider/narrower than the editor's
+    /// 1…4 range is still physically valid, so the engine allows a little more
+    /// than the UI exposes.</summary>
+    public const double MinQ = 1.0;
+    public const double MaxQ = 6.0;
+
     /// <summary>Frequencies the bands are centred on, copied from
     /// Audiogram.Frequencies at type-initialisation time.</summary>
     public static readonly int[] BandFrequencies = (int[])Audiogram.Frequencies.Clone();
@@ -47,7 +53,7 @@ public sealed class Equalizer
     }
 
     private readonly double _sampleRate;
-    private readonly double _q;
+    private double _q;
     private readonly float[] _bandGainDb;
     private readonly float[] _z1 = new float[BandCount];   // TDF2 state, audio thread only
     private readonly float[] _z2 = new float[BandCount];
@@ -70,6 +76,20 @@ public sealed class Equalizer
         if ((uint)band >= BandCount)
             throw new ArgumentOutOfRangeException(nameof(band), band, $"Band must be 0…{BandCount - 1}.");
         return _bandGainDb[band];
+    }
+
+    /// <summary>The resonance currently applied to every band.</summary>
+    public double Q => _q;
+
+    /// <summary>
+    /// Sets the peaking-band resonance (clamped to MinQ…MaxQ) and republishes
+    /// the coefficient snapshot. Same threading contract as SetBandGain: safe
+    /// from the UI thread while the pipeline processes.
+    /// </summary>
+    public void SetQ(double q)
+    {
+        _q = Math.Clamp(q, MinQ, MaxQ);
+        _coeffSet = Build(_bandGainDb);
     }
 
     /// <summary>
