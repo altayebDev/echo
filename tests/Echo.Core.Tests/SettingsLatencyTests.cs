@@ -19,6 +19,8 @@ public sealed class SettingsLatencyTests
     {
         public bool ShowExtendedFrequencies { get; set; }
         public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
+        public Guid? EverydaySceneProfileId { get; set; }   // interface member; tests default to null
+        public Guid? PartySceneProfileId { get; set; }
     }
 
     private sealed class FakeProbe : ILatencyProbe

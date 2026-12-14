@@ -35,11 +35,42 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Text="Ambient auto-switch" FontWeight="SemiBold"/>
-          <TextBlock Text="While amplification runs, Echo listens to the room through the microphone and switches EQ profiles by itself: a quiet environment uses &quot;Everyday -auto&quot;, a loud one uses &quot;Party -auto&quot;. A scene must persist for a few seconds before anything changes, so passing noise never yanks your EQ. Activating a profile you tuned yourself turns this off."
+          <TextBlock Text="While amplification runs, Echo listens to the room through the microphone and switches EQ profiles by itself: a quiet environment uses the quiet-scene profile, a loud one the loud-scene profile. A scene must persist for a few seconds before anything changes, so passing noise never yanks your EQ. Activating a profile that is not one of the two scene profiles turns this off."
                      Opacity="0.7" TextWrapping="Wrap"/>
           <ToggleSwitch Content="Follow the listening environment"
                         IsChecked="{Binding AmbientAutoSwitch, Mode=OneWay}"
                         Command="{Binding ToggleAmbientAutoCommand}"/>
+          <!-- Scene assignments (Patch 16): any two profiles can be the
+               everyday/party pair; the generated "-auto" pair is the default -->
+          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasScenePickers}">
+            <StackPanel Spacing="4" Width="280">
+              <TextBlock Text="Quiet scene (everyday)" FontSize="12" Opacity="0.7"/>
+              <ComboBox ItemsSource="{Binding SceneProfiles}"
+                        SelectedItem="{Binding SelectedQuietProfile}"
+                        HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EqProfileItemViewModel">
+                    <TextBlock Text="{Binding Name}"/>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Spacing="4" Width="280">
+              <TextBlock Text="Loud scene (party)" FontSize="12" Opacity="0.7"/>
+              <ComboBox ItemsSource="{Binding SceneProfiles}"
+                        SelectedItem="{Binding SelectedLoudProfile}"
+                        HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EqProfileItemViewModel">
+                    <TextBlock Text="{Binding Name}"/>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+          </StackPanel>
+          <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                     IsVisible="{Binding HasScenePickers}"
+                     Text="Pick any two profiles as the everyday/party pair — for example two you tuned yourself. Leaving them on the generated &quot;-auto&quot; profiles keeps following your audiogram."/>
           <TextBlock Text="{Binding AmbientNote}" Opacity="0.6" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>

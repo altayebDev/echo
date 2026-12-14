@@ -15,7 +15,8 @@ namespace Echo.Core.ViewModels;
 /// <summary>One slider row of the EQ editor: a band frequency and its gain for
 /// the ear sub-page currently being edited. The row never owns the value — it
 /// mirrors the editor's per-ear arrays and reports edits back through the
-/// callbacks (which drive the live preview).</summary>
+/// callbacks (which drive the live preview). The − / + stepper buttons
+/// (Patch 16) go through the same read/write path, one whole dB per tap.</summary>
 public sealed partial class EqBandViewModel : ObservableObject
 {
     private readonly Func<double> _read;
@@ -48,6 +49,19 @@ public sealed partial class EqBandViewModel : ObservableObject
         OnPropertyChanged(nameof(ValueText));
     }
 
+    /// <summary>One dB up — the (+) stepper. Clamped to the engine's band
+    /// limits so the stored curve never drifts out of range.</summary>
+    [RelayCommand]
+    private void StepUp() => Step(+1);
+
+    /// <summary>One dB down — the (−) stepper.</summary>
+    [RelayCommand]
+    private void StepDown() => Step(-1);
+
+    private void Step(int delta) =>
+        GainDb = Math.Clamp((int)Math.Round(GainDb) + delta,
+            Equalizer.MinBandGainDb, Equalizer.MaxBandGainDb);
+
     /// <summary>Re-reads the array after an ear switch or profile load.</summary>
     public void Refresh() => GainDb = _read();
 
@@ -70,6 +84,10 @@ public sealed partial class EqBandViewModel : ObservableObject
 ///    attached) applies the currently edited ear's gains straight to the
 ///    pipeline EQ; leaving the editor hands the sound back to the active
 ///    profile — via navigation anywhere, save, or discard.
+///  • "Set as the active profile" (Patch 16): saving with the toggle on makes
+///    this profile the one the pipeline plays — the missing piece that kept
+///    a freshly tuned profile usable only through live preview. Off for new
+///    profiles, so a duplicate never steals the active spot unless asked.
 /// </summary>
 public sealed partial class EqEditorViewModel : ViewModelBase
 {
@@ -139,6 +157,7 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         IsNew = isNew;
         IsReadOnly = !isNew && source.IsAuto;
         IsRightEar = false;
+        ActivateOnSave = !isNew && source.IsActive;   // mirrors the stored state; new profiles start off
         ReleasePreview();
 
         Name = _working.Name;
@@ -212,6 +231,13 @@ public sealed partial class EqEditorViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string? SaveMessage { get; set; }
+
+    /// <summary>"Set as the active profile": saving with this on hands the
+    /// active spot (and the engine's sound) to the profile being saved.
+    /// Mirrors the profile's stored state when loaded; off for new profiles,
+    /// so a duplicate never steals the active spot unless asked.</summary>
+    [ObservableProperty]
+    public partial bool ActivateOnSave { get; set; }
 
     [RelayCommand]
     private void SwitchLeft() => SwitchEar(left: true);
@@ -305,7 +331,9 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         string copyName = string.IsNullOrWhiteSpace(SaveCopyName)
             ? $"{_original.Name} copy"
             : SaveCopyName.Trim();
-        Commit(_working.DeepCopy(copyName));
+        // A copy never steals the active spot — the same rule as Duplicate,
+        // even when the edited original was (and stays) the active profile.
+        Commit(_working.DeepCopy(copyName), allowActivation: false);
     }
 
     [RelayCommand]
@@ -336,8 +364,13 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         || !_working.LeftBandGainDb.SequenceEqual(_original.LeftBandGainDb)
         || !_working.RightBandGainDb.SequenceEqual(_original.RightBandGainDb);
 
-    private void Commit(EqProfile profile)
+    private void Commit(EqProfile profile, bool allowActivation = true)
     {
+        if (allowActivation && ActivateOnSave)
+        {
+            profile.IsActive = true;   // Save enforces the single-active invariant
+        }
+
         profile.UpdatedAtUtc = DateTimeOffset.UtcNow;
         _store.Save(profile);
         ReleasePreview();          // hands the sound back (the service re-applies on Changed too)

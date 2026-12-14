@@ -66,7 +66,7 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:EqProfileItemViewModel">
             <Border Classes="card" Padding="12,8" Margin="0,0,0,8">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <!-- Body: opens the editor (autos open read-only) -->
                 <Button Grid.Column="0" Classes="openProfile"
                         Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).OpenEditorCommand}"
@@ -85,8 +85,14 @@
                     <TextBlock Text="{Binding Subtitle}" Opacity="0.6" FontSize="12"/>
                   </StackPanel>
                 </Button>
+                <!-- Set active: a visible one-tap button (Patch 16) — the
+                     same action stays in the overflow menu below -->
+                <Button Grid.Column="1" Content="Set active" VerticalAlignment="Center"
+                        IsVisible="{Binding !IsActive}"
+                        Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).ActivateCommand}"
+                        CommandParameter="{Binding}"/>
                 <!-- Per-row overflow menu -->
-                <Button Grid.Column="1" Classes="iconButton" VerticalAlignment="Center">
+                <Button Grid.Column="2" Classes="iconButton" VerticalAlignment="Center">
                   <PathIcon Width="20" Height="20"
                             Data="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
                   <Button.Flyout>

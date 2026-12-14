@@ -88,6 +88,20 @@
                      Command="{Binding SwitchRightCommand}"/>
       </StackPanel>
 
+      <!-- Mono-pipeline note: why both speakers move when either ear is edited -->
+      <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                 Text="The pipeline is mono: per band, the louder ear's value is what both headphones play, so editing either ear drives both speakers. The per-ear curves are kept for the stereo pipeline planned later."/>
+
+      <!-- Set active on save (Patch 16) -->
+      <Border Classes="card" Padding="12,10" IsVisible="{Binding IsUserEditable}">
+        <StackPanel Spacing="4">
+          <ToggleSwitch Content="Set as the active profile"
+                        IsChecked="{Binding ActivateOnSave}"/>
+          <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                     Text="Saving with this on makes this profile the sound the pipeline plays — the previous active profile steps down. Leave it off to save without taking the active spot."/>
+        </StackPanel>
+      </Border>
+
       <!-- Bandwidth (Q), shared by every band of the profile -->
       <Border Classes="card" Padding="12,10">
         <StackPanel Spacing="6">
@@ -118,20 +132,31 @@
         </StackPanel>
       </Border>
 
-      <!-- Band sliders: 9 bands, 125 Hz / 3 kHz only when shown -->
+      <!-- Band sliders: 9 bands, 125 Hz / 3 kHz only when shown; − / + steppers for 1 dB precision -->
       <ItemsControl ItemsSource="{Binding Bands}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:EqBandViewModel">
             <Border Classes="card" Padding="12,8" Margin="0,0,0,8">
-              <Grid ColumnDefinitions="52,*,Auto" ColumnSpacing="12">
+              <Grid ColumnDefinitions="52,Auto,*,Auto,64" ColumnSpacing="10">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Label}" FontSize="16" FontWeight="SemiBold"/>
                   <TextBlock Text="Hz" FontSize="10" Opacity="0.5"/>
                 </StackPanel>
-                <Slider Grid.Column="1" Classes="bandSlider" VerticalAlignment="Center"
+                <Button Grid.Column="1" Classes="iconButton" Width="36" Height="36" Padding="0"
+                        VerticalAlignment="Center" Command="{Binding StepDownCommand}"
+                        ToolTip.Tip="One dB down">
+                  <PathIcon Width="16" Height="16" Data="M19 13H5v-2h14v2z"/>
+                </Button>
+                <Slider Grid.Column="2" Classes="bandSlider" VerticalAlignment="Center"
                         Minimum="-30" Maximum="40"
                         Value="{Binding GainDb}"/>
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="64">
+                <Button Grid.Column="3" Classes="iconButton" Width="36" Height="36" Padding="0"
+                        VerticalAlignment="Center" Command="{Binding StepUpCommand}"
+                        ToolTip.Tip="One dB up">
+                  <PathIcon Width="16" Height="16"
+                            Data="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                </Button>
+                <StackPanel Grid.Column="4" VerticalAlignment="Center">
                   <TextBlock Text="{Binding ValueText}" FontSize="16" TextAlignment="Right"/>
                   <TextBlock Text="dB" FontSize="10" Opacity="0.5" TextAlignment="Right"/>
                 </StackPanel>

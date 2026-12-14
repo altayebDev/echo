@@ -68,6 +68,8 @@ public sealed class AmbientAutoSwitchServiceTests
     {
         public bool ShowExtendedFrequencies { get; set; }
         public bool AmbientAutoSwitchEnabled { get; set; }
+        public Guid? EverydaySceneProfileId { get; set; }   // interface member; tests default to null
+        public Guid? PartySceneProfileId { get; set; }
     }
 
     private sealed class FakeEngine : IAudioEngine
@@ -254,6 +256,86 @@ public sealed class AmbientAutoSwitchServiceTests
 
         h.Gate.IsPreviewing = false;     // hands the sound back
         Assert.Equal(EqProfileService.PartyAutoName, h.Active?.Name);      // parked switch applies
+    }
+
+    // ---- scene assignments (Patch 16) ----------------------------------------
+
+    [Fact]
+    public void An_assigned_user_profile_is_the_quiet_target_and_stays_enabled()
+    {
+        var h = new Harness { Options = { AmbientAutoSwitchEnabled = true } };
+        var calm = new EqProfile { Name = "Calm", Source = EqProfileSource.User };
+        h.Profiles.Save(calm);
+        h.Service.QuietProfileId = calm.Id;      // Settings: "Quiet scene → Calm"
+
+        calm.IsActive = true;
+        h.Profiles.Save(calm);                   // manual activation of the assigned target
+
+        Assert.True(h.Service.IsEnabled);        // it IS the quiet scene's sound — no override
+
+        Feed(h.Classifier, -10, 1.7);            // loud → the Party auto still applies
+        Assert.Equal(EqProfileService.PartyAutoName, h.Active?.Name);
+
+        Feed(h.Classifier, -50, 1.7);            // quiet → back to the user's Calm
+        Assert.Equal("Calm", h.Active?.Name);
+    }
+
+    [Fact]
+    public void An_assigned_loud_user_profile_is_the_loud_target()
+    {
+        var h = new Harness { Options = { AmbientAutoSwitchEnabled = true } };
+        var stage = new EqProfile { Name = "Stage", Source = EqProfileSource.User };
+        h.Profiles.Save(stage);
+        h.Service.LoudProfileId = stage.Id;
+
+        Feed(h.Classifier, -10, 1.7);            // loud scene → the user's Stage profile
+
+        Assert.Equal("Stage", h.Active?.Name);
+        Assert.True(h.Service.IsEnabled);
+    }
+
+    [Fact]
+    public void A_dangling_assignment_falls_back_to_the_named_auto()
+    {
+        var h = new Harness { Options = { AmbientAutoSwitchEnabled = true } };
+        var temp = new EqProfile { Name = "Temp", Source = EqProfileSource.User };
+        h.Profiles.Save(temp);
+        h.Service.QuietProfileId = temp.Id;
+        h.Profiles.Delete(temp.Id);              // the assigned profile is gone
+
+        Feed(h.Classifier, -10, 1.7);            // loud → Party
+        Feed(h.Classifier, -50, 1.7);            // quiet → Everyday -auto (the fallback)
+
+        Assert.Equal(EqProfileService.EverydayAutoName, h.Active?.Name);
+    }
+
+    [Fact]
+    public void The_scene_assignments_persist_through_the_view_options()
+    {
+        var h = new Harness();
+        Guid id = Guid.NewGuid();
+
+        h.Service.QuietProfileId = id;
+        Assert.Equal(id, h.Options.EverydaySceneProfileId);   // survives a restart
+
+        h.Service.QuietProfileId = null;
+        Assert.Null(h.Options.EverydaySceneProfileId);
+
+        h.Service.LoudProfileId = id;
+        Assert.Equal(id, h.Options.PartySceneProfileId);
+    }
+
+    [Fact]
+    public void Activating_an_unassigned_user_profile_still_disables_auto_switching()
+    {
+        var h = new Harness { Options = { AmbientAutoSwitchEnabled = true } };
+
+        // "Mine" is not the quiet or the loud target — a deliberate hand
+        // choice the app must never override.
+        h.Profiles.Save(new EqProfile { Name = "Mine", IsActive = true, Source = EqProfileSource.User });
+
+        Assert.False(h.Service.IsEnabled);
+        Assert.False(h.Options.AmbientAutoSwitchEnabled);     // persisted
     }
 
     // ---- the UI mirrors ------------------------------------------------------------

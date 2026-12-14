@@ -14,8 +14,12 @@
          flag additionally kept Release off profiled AOT, i.e. interpreted).
          Release builds now AOT the profiled assemblies to native code, which
          the ~10 ms per-burst budget needs. Keep it true and listen-test
-         Release builds (see README). -->
-    <AndroidEnableProfiledAot>true</AndroidEnableProfiledAot>
+         Release builds (see README). Patch 16: conditioned to Release — a
+         solution-level `dotnet test` builds this project in Debug too, and
+         the Debug evaluation pulled the MonoAOTCompiler workload SDK in
+         (MSB4236) on machines where the resolver can't see the pack. AOT is
+         a Release concern; Debug must not need it. -->
+    <AndroidEnableProfiledAot Condition=" '$(Configuration)' == 'Release' ">true</AndroidEnableProfiledAot>
   </PropertyGroup>
 
   <ItemGroup>

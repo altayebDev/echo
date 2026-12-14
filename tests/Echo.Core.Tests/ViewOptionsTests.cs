@@ -66,4 +66,52 @@ public sealed class JsonViewOptionsStoreTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Scene_assignments_persist_across_instances()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Guid quiet = Guid.NewGuid();
+            Guid loud = Guid.NewGuid();
+
+            var first = new JsonViewOptionsStore(dir);
+            first.EverydaySceneProfileId = quiet;
+            first.PartySceneProfileId = loud;
+
+            var second = new JsonViewOptionsStore(dir);   // simulates an app restart
+
+            Assert.Equal(quiet, second.EverydaySceneProfileId);
+            Assert.Equal(loud, second.PartySceneProfileId);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_legacy_file_without_assignment_keys_loads_with_nulls()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            // exactly what the pre-Patch-16 app wrote — two keys only
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"ShowExtendedFrequencies\":true,\"AmbientAutoSwitchEnabled\":true}");
+
+            var store = new JsonViewOptionsStore(dir);
+
+            Assert.True(store.ShowExtendedFrequencies);       // old keys still load
+            Assert.True(store.AmbientAutoSwitchEnabled);
+            Assert.Null(store.EverydaySceneProfileId);        // new keys default to null…
+            Assert.Null(store.PartySceneProfileId);           // …= the generated "-auto" pair
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

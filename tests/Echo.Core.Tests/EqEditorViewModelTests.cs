@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Echo.Core.Audiometry;
 using Echo.Core.Audio;
+using Echo.Core.Audio.Dsp;
 using Echo.Core.Audio.Pipeline;
 using Echo.Core.Navigation;
 using Echo.Core.Settings;
@@ -46,6 +47,8 @@ public sealed class EqEditorViewModelTests
     {
         public bool ShowExtendedFrequencies { get; set; }
         public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
+        public Guid? EverydaySceneProfileId { get; set; }   // interface member; tests default to null
+        public Guid? PartySceneProfileId { get; set; }
     }
 
     /// <summary>One temp directory shared by the audiogram store, the profile
@@ -262,6 +265,69 @@ public sealed class EqEditorViewModelTests
 
         Assert.Equal("Give the profile a name first.", fx.Editor.SaveMessage);
         Assert.False(fx.Editor.SavePromptVisible);
+    }
+
+    [Fact]
+    public void A_new_profile_can_save_directly_as_the_active_profile()
+    {
+        var fx = new Fixture();
+        fx.SeedLandingPage();
+        fx.Profiles.Save(SampleUser());               // "Daily" is currently active
+
+        fx.Editor.Load(new EqProfile { Name = "" }, isNew: true);
+        Assert.False(fx.Editor.ActivateOnSave);       // new profiles start off
+        fx.Editor.Name = "0db changes";
+        fx.Editor.ActivateOnSave = true;              // the Patch 16 toggle
+        fx.Editor.SaveCommand.Execute(null);
+
+        EqProfile stored = fx.Profiles.LoadAll().Single(p => p.Name == "0db changes");
+        Assert.True(stored.IsActive);                 // the pipeline plays it now
+        Assert.False(fx.Profiles.LoadAll().Single(p => p.Name == "Daily").IsActive);   // stepped down
+        Assert.True(fx.Nav.Current is HomeViewModel);
+    }
+
+    [Fact]
+    public void Saving_an_inactive_profile_without_the_toggle_leaves_the_active_spot()
+    {
+        var fx = new Fixture();
+        fx.SeedLandingPage();
+        fx.Profiles.Save(SampleUser());               // active
+        fx.Profiles.Save(new EqProfile { Name = "Other", Source = EqProfileSource.User });
+
+        fx.Editor.Load(fx.Profiles.LoadAll().Single(p => p.Name == "Other"), isNew: false);
+        Assert.False(fx.Editor.ActivateOnSave);       // mirrors the stored state
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 5;
+        fx.Editor.SaveCommand.Execute(null);
+        fx.Editor.OverwriteCommand.Execute(null);
+
+        Assert.False(fx.Profiles.LoadAll().Single(p => p.Name == "Other").IsActive);
+        Assert.True(fx.Profiles.LoadAll().Single(p => p.Name == "Daily").IsActive);    // untouched
+    }
+
+    [Fact]
+    public void Steppers_move_one_whole_db_and_clamp_at_the_engine_limits()
+    {
+        int written = 0;
+        var band = new EqBandViewModel(1, 250, isExtended: false, () => written, v => written = (int)v);
+
+        band.StepUpCommand.Execute(null);
+        Assert.Equal(1, band.GainDb);
+        Assert.Equal(1, written);                     // the edit reached the editor's array
+
+        band.StepDownCommand.Execute(null);
+        band.StepDownCommand.Execute(null);
+        Assert.Equal(-1, band.GainDb);
+        Assert.Equal(-1, written);
+
+        var top = new EqBandViewModel(2, 500, false,
+            () => Equalizer.MaxBandGainDb, _ => { });
+        top.StepUpCommand.Execute(null);
+        Assert.Equal(Equalizer.MaxBandGainDb, top.GainDb);   // clamped at +40
+
+        var bottom = new EqBandViewModel(3, 1000, false,
+            () => Equalizer.MinBandGainDb, _ => { });
+        bottom.StepDownCommand.Execute(null);
+        Assert.Equal(Equalizer.MinBandGainDb, bottom.GainDb);   // clamped at −30
     }
 
     [Fact]

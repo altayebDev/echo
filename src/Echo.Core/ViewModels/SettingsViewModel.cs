@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
@@ -8,7 +9,10 @@ namespace Echo.Core.ViewModels;
 
 /// <summary>Settings. Phase 5 brings full persistence and presets; for now the
 /// page hosts the extended-frequency visibility preference (125 Hz / 3 kHz),
-/// the auto EQ profile controls and the Phase 5.1 ambient auto-switch toggle.
+/// the auto EQ profile controls and the Phase 5.1 ambient auto-switch toggle
+/// with its quiet/loud scene-profile assignments (Patch 16 — any two profiles
+/// can be the everyday/party pair the auto-switch uses; the generated
+/// "-auto" profiles remain the default).
 /// SettingsViewModel owns the IViewOptions-backed preferences so every card
 /// and the pages that mirror them share one source of truth.</summary>
 public sealed partial class SettingsViewModel : ViewModelBase
@@ -18,24 +22,33 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly ILatencyProbe? _latencyProbe;
     private readonly IAudioEngine? _engine;
     private readonly AmbientAutoSwitchService? _ambient;
+    private readonly IEqProfileStore? _profileStore;
 
     public SettingsViewModel(IViewOptions viewOptions,
         EqProfileService? eqService = null,
         ILatencyProbe? latencyProbe = null,
         IAudioEngine? engine = null,
-        AmbientAutoSwitchService? ambient = null)
+        AmbientAutoSwitchService? ambient = null,
+        IEqProfileStore? profileStore = null)
     {
         _viewOptions = viewOptions;
         _eqService = eqService;
         _latencyProbe = latencyProbe;
         _engine = engine;
         _ambient = ambient;
+        _profileStore = profileStore;
         ShowExtended = _viewOptions.ShowExtendedFrequencies;
         if (ambient is not null)
         {
             AmbientAutoSwitch = ambient.IsEnabled;
             ambient.StateChanged += OnAmbientStateChanged;
             RefreshAmbientNote();
+        }
+
+        if (_profileStore is not null)
+        {
+            _profileStore.Changed += OnProfileStoreChanged;
+            RefreshScenePickers();
         }
     }
 
@@ -114,7 +127,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         if (!_ambient.IsEnabled)
         {
             AmbientNote = "Off — Echo never changes profiles on its own. "
-                          + "Activating a profile you tuned yourself also switches this off.";
+                          + "Activating a profile that is not one of the two scene profiles also switches this off.";
             return;
         }
 
@@ -126,6 +139,74 @@ public sealed partial class SettingsViewModel : ViewModelBase
             : $"{_ambient.ActiveProfileName} is active";
         AmbientNote = $"{scene} · {active}.";
     }
+
+    // ---- Scene profile assignments (Patch 16) -------------------------------
+
+    /// <summary>Whether the quiet/loud pickers are functional on this head —
+    /// needs both the ambient service and the profile store.</summary>
+    public bool HasScenePickers => _ambient is not null && _profileStore is not null;
+
+    /// <summary>Every profile as a picker row (autos first, mirrors the EQ
+    /// page). Rebuilt wholesale whenever the store changes.</summary>
+    [ObservableProperty]
+    public partial ObservableCollection<EqProfileItemViewModel>? SceneProfiles { get; set; }
+
+    [ObservableProperty]
+    public partial EqProfileItemViewModel? SelectedQuietProfile { get; set; }
+
+    [ObservableProperty]
+    public partial EqProfileItemViewModel? SelectedLoudProfile { get; set; }
+
+    /// <summary>Rebuilds the picker rows and re-resolves the selections from
+    /// the persisted assignments (assigned profile by Id, else the named
+    /// "-auto"). Runs on construction and after every profile-store change.</summary>
+    private void RefreshScenePickers()
+    {
+        if (_profileStore is null) return;
+
+        IReadOnlyList<EqProfileItemViewModel> items =
+            _profileStore.LoadAll().Select(p => new EqProfileItemViewModel(p)).ToList();
+        SceneProfiles = new ObservableCollection<EqProfileItemViewModel>(items);
+
+        Guid? quietId = _ambient?.QuietProfileId;
+        Guid? loudId = _ambient?.LoudProfileId;
+        SelectedQuietProfile = ItemById(items, quietId, EqProfileService.EverydayAutoName);
+        SelectedLoudProfile = ItemById(items, loudId, EqProfileService.PartyAutoName);
+    }
+
+    private static EqProfileItemViewModel? ItemById(
+        IReadOnlyList<EqProfileItemViewModel> items, Guid? id, string fallbackAutoName) =>
+        items.FirstOrDefault(p => p.Profile.Id == id)
+        ?? items.FirstOrDefault(p => p.Profile.IsAuto && p.Name == fallbackAutoName);
+
+    partial void OnSelectedQuietProfileChanged(EqProfileItemViewModel? value)
+    {
+        if (_ambient is null) return;
+        // Picking the scene's own generated "-auto" profile clears the
+        // assignment (null = follow the audiogram again); picking any other
+        // profile assigns it by Id.
+        Guid? id = value is not null && !(value.Profile.IsAuto && value.Profile.Name == EqProfileService.EverydayAutoName)
+            ? value.Profile.Id
+            : null;
+        if (id != _ambient.QuietProfileId)
+        {
+            _ambient.QuietProfileId = id;   // persists via IViewOptions
+        }
+    }
+
+    partial void OnSelectedLoudProfileChanged(EqProfileItemViewModel? value)
+    {
+        if (_ambient is null) return;
+        Guid? id = value is not null && !(value.Profile.IsAuto && value.Profile.Name == EqProfileService.PartyAutoName)
+            ? value.Profile.Id
+            : null;
+        if (id != _ambient.LoudProfileId)
+        {
+            _ambient.LoudProfileId = id;   // persists via IViewOptions
+        }
+    }
+
+    private void OnProfileStoreChanged(object? sender, EventArgs e) => RefreshScenePickers();
 
     // ---- Latency diagnostics (Phase 4.4) -------------------------------------
 

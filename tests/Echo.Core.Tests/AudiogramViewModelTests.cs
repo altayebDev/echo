@@ -35,6 +35,8 @@ public sealed class AudiogramViewModelTests
     {
         public bool ShowExtendedFrequencies { get; set; }
         public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
+        public Guid? EverydaySceneProfileId { get; set; }   // interface member; tests default to null
+        public Guid? PartySceneProfileId { get; set; }
     }
 
     private static (AudiogramViewModel Vm, FakeStore Store) Build()
