@@ -168,6 +168,44 @@ public sealed class FeedbackSuppressorStageTests
     }
 
     [Fact]
+    public void Low_band_howl_gets_a_notch()
+    {
+        var stage = new FeedbackSuppressorStage(SampleRate);
+        // Patch 14 prescribes +33 dB at 125 Hz, so a Larsen loop in the low
+        // band is reachable — and the old 300 Hz detection floor left the
+        // guard blind to it. 125 Hz sits between bins 2 (93.75 Hz) and
+        // 3 (140.6 Hz): off-bin, like the real thing.
+        const double freq = 125;
+
+        short[] input = Sine(0.1, freq, SampleRate * 3 / 2);   // 1.5 s at −20 dBFS
+        short[] output = Run(stage, input);
+
+        Assert.True(stage.ActiveNotchCount >= 1, "no notch for a 125 Hz howl — band still closed?");
+        Assert.True(AnyWithin(stage.GetNotchFrequencies(), freq, 110),
+            $"notch near {freq} Hz expected, got [{string.Join(", ", stage.GetNotchFrequencies())}]");
+    }
+
+    [Fact]
+    public void Low_band_notch_eats_the_howl()
+    {
+        var stage = new FeedbackSuppressorStage(SampleRate);
+        const double freq = 125;
+
+        short[] input = Sine(0.1, freq, SampleRate * 2);   // 2 s: ~0.1 s to detect, rest suppressed
+        short[] output = Run(stage, input);
+
+        int tail = output.Length - Burst;
+        double before = GoertzelAmplitude(input, tail, Burst, freq);
+        double after = GoertzelAmplitude(output, tail, Burst, freq);
+
+        Assert.True(stage.ActiveNotchCount == 1, "low-band howl was not caught");
+        // The notch may park a bin away from the tone (93.75/140.6 vs 125 Hz)
+        // — patch 15 widens low-band notches precisely so that still cuts.
+        Assert.True(after < before * 0.5,
+            $"expected ≥ 6 dB suppression at 125 Hz, got {20 * Math.Log10(after / before):F1} dB");
+    }
+
+    [Fact]
     public void Planted_notch_eats_the_howl()
     {
         var stage = new FeedbackSuppressorStage(SampleRate);

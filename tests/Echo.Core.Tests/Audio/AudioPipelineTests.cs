@@ -184,6 +184,12 @@ public class AudioPipelineTests
 
         Assert.Contains(lines, l => l.Contains("pipeline pace"));
         Assert.Contains(lines, l => l.Contains("pipeline stopped") && l.Contains("ring overruns"));
+
+        // Patch 15: the pace line ends in a per-phase burst profile so a
+        // logcat attributes the deficit exactly — wait, capture-ring, every
+        // stage by name, and the sink write, in ms/burst.
+        Assert.Contains(lines, l => l.Contains("pipeline pace")
+            && l.Contains("burst profile") && l.Contains(" write ") && l.Contains(" ms/burst"));
     }
 }
 

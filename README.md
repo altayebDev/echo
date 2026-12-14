@@ -1,114 +1,131 @@
-# echo-patch14-phase5-1-patient-prescription.patch
+# echo-patch15-phase5-1-burst-profile-and-release-aot.patch
 
-The prescription now reads the patient audiogram alone — and the patient's
-numbers finally explain the whistle. The Normal-hearing page, its 24-hour
-editing window, and the whole `patient − normal` subtraction are gone: dB HL
-already has normal hearing built into its zero point, so a second reference
-audiogram could only repeat what the patient's own thresholds already say.
+Patches 12 and 13 each removed real per-Write work — and your new logcat
+shows the pace moved from 74 % to 78 %. Four percent. When two structural
+fixes buy four points, the deficit was never in the audio path's *work*; it
+is in the *runtime executing that work*. This patch stops guessing about
+that: it instruments the loop so the next logcat attributes the deficit
+exactly, and it makes Release builds compile the whole DSP chain to native
+code — which is the fix.
 
-## What your audiogram explained
+## What your logcat proved
 
-The howl guard planted its notches at **5953 Hz, 6047 Hz and 516 Hz**. Put
-them next to the audiogram you entered:
+The good news first: patch 14 is verified. `dotnet test` → **188/188**, the
+prescription is live, and the guard is fighting where your audiogram said it
+would — notches planted at **6000, 4172, 6375, 516 and 6047 Hz**, planted
+*and* released, exactly the 6 kHz / 500 Hz bands the half-gain rule pushes
+hardest. Prime-then-play works too: `playback started · 2880 frames (60 ms)
+pre-queued`.
 
-- **5953/6047 Hz sit in the 6 kHz band — 70/75 dB loss, the worst measured
-  band besides 8 kHz.** Half-gain prescribes +37.5 dB there (+38 after
-  rounding), the largest electronic gain in the whole chain. A Larsen loop
-  grows wherever *electronic gain × acoustic coupling* crosses 1, and the
-  tiny earphone drivers couple to the mic best exactly in that 4–8 kHz
-  region. The whistle lived where the prescription is loudest — the
-  audiometry wasn't just context, it was the map of the howl.
-- **516 Hz sits in the 500 Hz band (55 dB loss → +28 dB)**, the next-strongest
-  low band. Same mechanism, weaker loop.
+The bad news is the same story as patch 12, only slightly less of it:
 
-So the surviving howl after patch 13 is *expected*: the pump fix made the
-loop healthy, and what you still hear is the prescription pushing its maximum
-gain into the acoustic loop's resonance bands. The guard is the counter-measure
-that works — it was classifying a chopped, 74 %-duty signal before; on a
-100 %-pace pipeline it gets a clean signal to notch.
+- `pipeline stopped · frames 1119360` over the 29.99 s session = **37 327
+  frames/s — 77.8 % of realtime**. Playback consumed ~1 439 400 frames; the
+  pipeline delivered 1 119 360. The missing **320 000 frames (6.7 s of
+  silence, 22 % of the session) are the "low noise" you hear** — choppy,
+  gap-filled audio reads as rough static.
+- **`ring overruns 668`** — 668 × 480 = 320 640 mic frames deleted at the
+  ring. That matches the playback deficit to within 0.2 %: the capture side
+  is healthy, the process loop simply cannot keep up.
+- **`sink buffered ~0/8208`** on every pace line, **`sink underruns` climbing
+  105 → 695** — the device buffer never holds anything; the mixer eats every
+  frame the moment it lands.
+- Pace lines 73 → 76 → 77 → 78 → 78 → 78 %: it is pinned below 100 %, not
+  oscillating. A CPU-bound loop, not a pacing bug.
 
-Your two `0` entries also exposed a real bug. 125 Hz and 3 kHz were never
-measured, so you left them at 0 — but the old math read a stored 0 as
-"measured, perfectly normal hearing": **zero gain at 3 kHz**, a −18 dB hole
-between +18 (2k) and +25 (4k), right through the speech-intelligibility
-region, and zero at 125 next to +33 at 250. The patch reads 0 as "never
-measured" and fills the row from its measured neighbours instead.
+## Why patches 12–13 could not fix this
 
-## Why the Normal-hearing page retires
-
-You said it yourself: normal hearing is a *range*, −10 to 25 dB HL, around
-one line — audiometric zero, 0 dB HL. Every dB HL measurement is referenced
-to that line by definition. The old formula computed `loss = patient − normal`
-with the Normal curve left at its 0 dB HL seed — i.e. it subtracted zero,
-every time, for every user. A reference curve the app never lets move can't
-add information; it only added a page, a Settings card, a read-only lock, a
-24-hour editing window and their tests. Removing it changes no number for any
-user whose Normal page was untouched — which is all of them.
+Patch 13 removed the per-Write `UnderrunCount` poll and the per-change log
+lines — genuinely wasteful work — and the pace rose 74.25 % → 77.8 %. So the
+per-Write telemetry was worth ~4 %, not the ~30 % the lockstep math assumed;
+it was a *symptom amplifier*, not the engine. What remains is the loop's own
+cost: per burst of 480 frames the chain runs a 9-biquad EQ over every sample,
+a **1024-point FFT every 5.3 ms** in the howl guard, the notch cascade, the
+limiter and the RMS classifier — on a phone — while the csproj said
+`AndroidEnableProfiledAot=false`. Debug deploys run Mono JIT; that flag
+additionally kept every Release build off profiled AOT. The DSP chain has
+been running on the softest possible runtime the whole time, and a ~10 ms
+per-burst budget cannot absorb that.
 
 ## What the patch does
 
-1. **`Prescription` — one input.** `Everyday(patient)` / `Party(patient)`:
-   gain = half of the measured threshold (the half-gain rule stays —
-   recruitment means loud sounds already reach a damaged ear nearly normally).
-   The doc comment now states the reference-line reasoning.
-2. **`Prescription` — 0 dB HL rows count as "never measured".** Filled per ear
-   by linear interpolation between the nearest measured neighbours on the band
-   grid; an edge band holds its nearest measured threshold; an audiogram with
-   nothing measured stays all-zero (a fresh install still prescribes silence).
-   Interpolation runs per ear, before the worst-ear maximum.
-3. **`Audiogram` / `IAudiogramStore` / `JsonAudiogramStore` — one curve.**
-   The `Kind` discriminator is gone; the store reads/writes `patient.json`
-   (same file name as before — your measurements survive untouched). A
-   leftover `normal.json` from an older build is simply never read again.
-4. **`EqProfileService` — startup always regenerates the autos.** The stored
-   "Everyday -auto"/"Party -auto" are derived data; the first start of this
-   build recomputes them under the new rule (identity and active state
-   preserved), so the 125 Hz / 3 kHz fix reaches your EQ without a manual
-   Regenerate.
-5. **UI removals.** Audiogram page: the "Normal hearing" menu item, the
-   locked-editing banner, the gate flyout and the grey dashed reference curve
-   (legend now "X = left ear · O = right ear · dB HL"). Settings: the
-   "Normal-hearing audiogram" card. `IEditingWindow` +
-   `JsonEditingWindowStore` are deleted.
-6. **Tests: 188/188 green** (193 before: 11 normal-hearing tests removed, 6
-   added — interpolation, edge-hold, the sparse-gap + clamp case, startup
-   refresh, and **your actual audiogram pinned as a regression case**).
+1. **`Echo.Android.csproj` — Release builds AOT the DSP.**
+   `AndroidEnableProfiledAot` → `true`. A Release build pre-compiles the
+   profiled assemblies to native code: the EQ biquads, the guard's FFT and
+   the whole stage chain stop being interpreted IL. **Listen-test a Release
+   build** (commands below). Debug still deploys and debugs normally — just
+   do not judge the pace from it.
+2. **The pace line now ends in a burst profile.** Every 5 s line carries
+   where the loop actually spent its time, in milliseconds per burst:
+   `· burst profile: wait 0.00, ring 0.02, AmbientClassifierStage 0.05,
+   EqualizerStage 0.31, GainStage 0.01, FeedbackSuppressorStage 1.20,
+   SoftLimiterStage 0.08, write 11.85 ms/burst`
+   — wait (no data), ring (copy), one entry per stage by name, and the sink
+   write. If pace is ever below 100 % again, that line names the guilty
+   phase directly; no more hypothesis patches. The profile costs a handful
+   of clock reads per burst and allocates nothing.
+3. **The guard's FFT duty is halved.** Analysis stride `Hop` 256 → 512
+   (one FFT per ~10.7 ms instead of ~5.3 ms), `DwellFrames` 12 → 6 and the
+   streak decay 3 → 6 — the wall-clock dwell (~64 ms) and release
+   responsiveness are *identical*, so detection latency is unchanged, at
+   half the detector's CPU cost. This matters most in a Debug build, and it
+   buys margin even under AOT.
+4. **The guard hears 125 Hz now.** Your audiogram patch prescribes +33 dB at
+   125 Hz and 250 Hz, so a Larsen loop there is reachable — and the old
+   300 Hz detection floor was blind to it. `MinFreqHz` 300 → 90 (mains hum
+   at 50/60 Hz stays out of range one bin below), and low-band notches widen
+   to cover at least 1.5 FFT bins: a fixed Q 30 notch at 140 Hz was a 4.7 Hz
+   sliver a half-bin-off howl could slip past. High bands are unchanged
+   (Q 30 ≈ 200 Hz wide at 6 kHz); a ~70 Hz cut at 500 Hz is still surgical
+   next to the ~115 Hz 1/3-octave notches commercial suppressors use.
+5. **Tests: 190/190 green** (188 before: two new — a 125 Hz howl gets a
+   notch, and that notch eats it by ≥ 6 dB despite parking a bin away).
 
-## Your audiogram's Everyday curve (worst ear)
+## What you should see and hear
 
-| Band | 125 | 250 | 500 | 1k | 2k | 3k | 4k | 6k | 8k |
-|---|---|---|---|---|---|---|---|---|---|
-| before patch 14 | 0 | +33 | +28 | +23 | +18 | **0** | +25 | +38 | +40 |
-| after patch 14 | **+33** | +33 | +28 | +23 | +18 | **+22** | +25 | +38 | +40 |
+In a **Release** build: `pipeline pace: 48000 frames/s (100%)` on every 5 s
+line, `sink underruns` standing still, `headset stopped · underruns: 0` (or
+a handful). The low static should be **gone** — it was the 22 % of audio the
+loop could not deliver. The whistles should be quieter or absent, and any
+that survive get named by `notch planted @ …` lines, now including the low
+bands.
 
-The 6 kHz +38 and 8 kHz +40 are unchanged — and they are where the guard will
-keep working. Note what +40 at 8 kHz means physically: 85 dB of loss cannot
-honestly be met by a phone+earphone rig, and the ceiling is part of the
-howl defence. If a low-frequency howl shows up now that 125 Hz carries +33,
-the next lever is a feedback-aware per-band cap — say the word and it becomes
-patch 15.
+If pace is still below 100 %: send the pace lines verbatim. The burst
+profile will say `write 11.9 ms/burst` (HAL per-call cost → the next patch
+batches writes), or a stage name dominating (we optimize that stage), or all
+numbers tiny with pace still low (a scheduler problem — a different fix, and
+we will know it is one).
 
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch14-phase5-1-patient-prescription.patch   # silent when OK
-git apply echo-patch14-phase5-1-patient-prescription.patch
-dotnet test          # expect 188 passed locally too
+git apply --check echo-patch15-phase5-1-burst-profile-and-release-aot.patch   # silent when OK
+git apply echo-patch15-phase5-1-burst-profile-and-release-aot.patch
+dotnet test          # expect 190 passed locally too
 git add -A
-git commit -m "phase 5.1: prescribe from the patient audiogram — the normal-hearing page retires"
+git commit -m "phase 5.1: burst profile + Release AOT — measure the deficit, compile the DSP native"
 git push
 ```
 
+## Build and listen-test in Release
+
+```bash
+dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
+```
+
+or in Rider: switch the run configuration from Debug to **Release**, then
+Run. The first Release build is slower (the AOT step compiles ahead of
+time); every launch after that is normal. Then the usual session — wired
+headset, `adb logcat -s echo`, raise gain into the howl, stop after ~30 s —
+and replace `logcat.txt`.
+
 ## What to capture next
 
-One `adb logcat -s echo` wired session, raise gain into the howl. This run
-settles **two** patches at once, because patch 13's verdict log is still
-missing — the logcat.txt currently in the repo is the patch-12 session
-(pace 73 %, overruns 602; there is no `playback started` line in it):
+One wired Release session, ~30 s, gain raised into the howl:
 
-- `playback started · N frames (60 ms) pre-queued` + `pipeline pace: 48000
-  frames/s (100%)` on every 5 s line + `headset stopped · underruns: 0`
-  (or a handful) → patch 13 verified; anything you still hear is pure
-  acoustics at the high-gain bands, and `notch planted @ …` shows exactly
-  which ones the guard is fighting.
-- `pace` still below 100 % → the pump is still the story; send the log.
+- **`pipeline pace: 48000 frames/s (100%)`** on every pace line and
+  `headset stopped · underruns: 0` (or a handful) → the loop is fixed; the
+  burst profile is now just confirmation, and what you still hear is pure
+  acoustics at the high-gain bands — the notch lines name those frequencies.
+- **Pace still < 100 %** → the `burst profile` fields are the verdict; paste
+  the pace lines and the next patch targets exactly what they name.

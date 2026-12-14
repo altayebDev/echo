@@ -12,7 +12,7 @@ namespace Echo.Core.Audio.Pipeline;
 /// prevent it; the loop must be broken <i>at the ringing frequency</i>.
 ///
 /// The stage watches the signal with a 1024-point FFT (analysis every
-/// <see cref="Hop"/> samples, ~5.3 ms at 48 kHz). A howl looks nothing like
+/// <see cref="Hop"/> samples, ~10.7 ms at 48 kHz). A howl looks nothing like
 /// speech or music: one spectral bin that is <see cref="PeakRatioDb"/> louder
 /// than its neighborhood, above an absolute floor (<see cref="MinHowlDbFs"/>),
 /// parked at the same frequency for <see cref="DwellFrames"/> consecutive
@@ -40,17 +40,24 @@ public sealed class FeedbackSuppressorStage : IAudioStage
     /// <summary>FFT length in samples (~21.3 ms at 48 kHz). Power of two.</summary>
     public const int FrameSize = 1024;
 
-    /// <summary>Analysis stride: one FFT per this many input samples (~5.3 ms at 48 kHz).</summary>
-    public const int Hop = 256;
+    /// <summary>Analysis stride: one FFT per this many input samples (~10.7 ms at
+    /// 48 kHz). Patch 15 doubled the stride from 256: the patch 14 logcat showed
+    /// the process loop CPU-bound at 73–78 % of realtime with the audio path
+    /// already lean, and this FFT was the single biggest DSP item (a 1024-point
+    /// transform every 5.3 ms). Halving the rate halves that cost; the wall-clock
+    /// detection latency is preserved exactly by halving <see cref="DwellFrames"/>.</summary>
+    public const int Hop = 512;
 
     /// <summary>Maximum simultaneously planted notches. Six covers a nasty room
     /// without starving speech of gain.</summary>
     public const int MaxNotches = 6;
 
-    /// <summary>Consecutive analysis frames (~64 ms at 48 kHz defaults) a bin
-    /// must hold the howl signature before a notch is planted. Speech vowels
-    /// and music harmonics breathe across bins; a Larsen tone does not.</summary>
-    public const int DwellFrames = 12;
+    /// <summary>Consecutive analysis frames a bin must hold the howl signature
+    /// before a notch is planted. 6 frames at the ~10.7 ms hop = ~64 ms — the
+    /// same wall-clock dwell as the original 12 × 5.3 ms, at half the FFT cost.
+    /// Speech vowels and music harmonics breathe across bins; a Larsen tone
+    /// does not.</summary>
+    public const int DwellFrames = 6;
 
     /// <summary>A notch survives this long (ms) without its howl re-appearing,
     /// then is released. Covers the grow-fade-grow pattern of a marginal loop.</summary>
@@ -64,10 +71,14 @@ public sealed class FeedbackSuppressorStage : IAudioStage
     /// investigated, so background hiss never grows notches.</summary>
     public const double MinHowlDbFs = -40;
 
-    /// <summary>Detection band edges. Below 300 Hz lives mains hum and traffic
-    /// rumble (tonal, but not feedback we want to eat); above 8 kHz the mic and
-    /// speaker of a phone have little loop gain left.</summary>
-    public const double MinFreqHz = 300;
+    /// <summary>Detection band edges. The floor sits just below the 125 Hz EQ
+    /// band: patch 14 prescribes up to +33 dB there, so a Larsen loop at 125 Hz
+    /// is reachable and the old 300 Hz floor left the guard blind to it. Below
+    /// ~90 Hz lives mains hum (50/60 Hz — one FFT bin down, out of range) and
+    /// traffic rumble (tonal-ish, but broadband and never parked 15 dB above
+    /// its neighborhood); above 8 kHz the mic and speaker of a phone have
+    /// little loop gain left.</summary>
+    public const double MinFreqHz = 90;
     public const double MaxFreqHz = 8000;
 
     /// <summary>Notch shape: RBJ peaking-EQ at −18 dB, Q 30 (≈ 40 Hz wide at
@@ -78,6 +89,18 @@ public sealed class FeedbackSuppressorStage : IAudioStage
 
     /// <summary>Prominence baseline half-width in bins (± this many).</summary>
     public const int Neighborhood = 16;
+
+    /// <summary>Floor for the per-notch Q (patch 15): a fixed Q of 30 at low
+    /// frequencies is a notch a few Hz wide — narrower than one 46.9 Hz FFT
+    /// bin, so a howl parked half a bin away would slip past it. The notch
+    /// bandwidth is therefore never narrower than 1.5 bins (see
+    /// <see cref="DesignNotch"/>); this floor keeps the biquad well-behaved.</summary>
+    private const double NotchMinQ = 4;
+
+    /// <summary>Streak decay per analysis frame (patch 15): 6 per ~10.7 ms is
+    /// the same wall-clock decay rate the original 3 per ~5.3 ms kept, so a
+    /// candidate dies just as fast when its peak moves away.</summary>
+    private const int StreakDecay = 6;
 
     private readonly int _sampleRate;
     private readonly int _frameSize;
@@ -283,7 +306,7 @@ public sealed class FeedbackSuppressorStage : IAudioStage
 
             if (!isPeak)
             {
-                if (_streak[k] > 0) _streak[k] = Math.Max(0, _streak[k] - 3);
+                if (_streak[k] > 0) _streak[k] = Math.Max(0, _streak[k] - StreakDecay);
                 continue;
             }
 
@@ -300,7 +323,7 @@ public sealed class FeedbackSuppressorStage : IAudioStage
             }
             else if (_streak[k] > 0)
             {
-                _streak[k] = Math.Max(0, _streak[k] - 3);
+                _streak[k] = Math.Max(0, _streak[k] - StreakDecay);
             }
         }
 
@@ -387,14 +410,23 @@ public sealed class FeedbackSuppressorStage : IAudioStage
 
     /// <summary>RBJ peaking-EQ biquad with gain <see cref="NotchDepthDb"/> at the
     /// bin's frequency — at f0 the transfer is exactly the depth, skirts fall off
-    /// with Q. State resets so old oscillation history can't inject a transient.</summary>
+    /// with Q. State resets so old oscillation history can't inject a transient.
+    /// Patch 15: the Q is frequency-aware. High bands keep <see cref="NotchQ"/>
+    /// (Q 30 ≈ 200 Hz wide at 6 kHz); lower bands widen until the notch covers
+    /// at least 1.5 FFT bins — a fixed Q 30 at 140 Hz would be a 4.7 Hz sliver
+    /// with the howl parked up to half a bin (23 Hz) away from the detection
+    /// bin. A ~70 Hz cut at 500 Hz is still surgical compared with the 1/3-
+    /// octave (~115 Hz at 500 Hz) notches of commercial feedback suppressors.</summary>
     private void DesignNotch(Notch n, int bin)
     {
         double f0 = bin * _sampleRate / (double)_frameSize;
+        double binHz = _sampleRate / (double)_frameSize;
+        double bandwidth = Math.Max(f0 / NotchQ, 1.5 * binHz);
+        double q = Math.Clamp(f0 / bandwidth, NotchMinQ, NotchQ);
         double a = Math.Pow(10, NotchDepthDb / 40);
         double w0 = 2 * Math.PI * f0 / _sampleRate;
         double cw = Math.Cos(w0);
-        double alpha = Math.Sin(w0) / (2 * NotchQ);
+        double alpha = Math.Sin(w0) / (2 * q);
 
         double b0 = 1 + alpha * a;
         double b1 = -2 * cw;

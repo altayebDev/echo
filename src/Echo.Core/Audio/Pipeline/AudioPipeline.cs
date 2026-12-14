@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Echo.Core.Audio;
 
 namespace Echo.Core.Audio.Pipeline;
@@ -37,6 +38,14 @@ namespace Echo.Core.Audio.Pipeline;
 /// 10 ms of audio per burst plus ~4 ms of per-Write overhead is a starvation
 /// feedback loop. Underrun totals now surface only in the pace line and the
 /// stop-time metrics, which are the lines the field diagnosis actually needs.
+/// Patch 15: patches 12 and 13 each removed real per-Write work and the pace
+/// still sat at 73–78 % with the ring full and the device buffer dry — so the
+/// deficit's location was a hypothesis, not a measurement. The pace line now
+/// ends in a per-phase burst profile (wait / capture-ring / each stage / sink
+/// write, in milliseconds per burst) accumulated from the same window the
+/// rate is computed over; the next logcat attributes the deficit exactly
+/// instead of another guess. The profile costs a handful of clock reads per
+/// burst (~1 µs) and allocates nothing in the steady state.
 /// </summary>
 public sealed class AudioPipeline : IAudioEngine, IDisposable
 {
@@ -47,6 +56,8 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
     private readonly IMicrophoneSource _source;
     private readonly IHeadsetSink _sink;
     private readonly IAudioStage[] _stages;
+    private readonly string[] _stageNames;   // burst-profile labels, resolved once
+    private readonly long[] _stageTicks;     // per-stage Stopwatch ticks, process thread only
     private readonly SpscRingBuffer _ring;
     private readonly int _burstFrames;
     private readonly int _primeFrames;
@@ -65,6 +76,13 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
     private long _overruns;
     private long _underruns;
 
+    // Burst-profile accumulators (patch 15): written and read only by the
+    // echo-process thread, so plain longs are safe. Reset with the pace window.
+    private long _waitTicks;
+    private long _ringTicks;
+    private long _writeTicks;
+    private long _profileBursts;
+
     public AudioPipeline(
         IMicrophoneSource source,
         IHeadsetSink sink,
@@ -80,6 +98,9 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
         _sink = sink;
         Format = format;
         _stages = stages ?? [];
+        _stageNames = new string[_stages.Length];
+        for (int i = 0; i < _stages.Length; i++) _stageNames[i] = _stages[i].GetType().Name;
+        _stageTicks = new long[_stages.Length];
         _burstFrames = burstFrames;
         _ring = new SpscRingBuffer(ringCapacity);
         // The target must be reachable inside the ring, and at least one burst.
@@ -221,24 +242,30 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
             // accelerator. Re-checking Count after every Wait timeout means a
             // release that was consumed elsewhere (e.g. by the pre-roll) can
             // never strand data in the ring.
+            long tWait = Stopwatch.GetTimestamp();
             if (_ring.Count == 0 && !_dataAvailable.Wait(100)) continue;   // quiet room
+            _waitTicks += Stopwatch.GetTimestamp() - tWait;
             while (_dataAvailable.CurrentCount > 0) _dataAvailable.Wait(0);
 
+            long tRing = Stopwatch.GetTimestamp();
             int frames = _ring.TryRead(buffer, 0, _burstFrames);
+            _ringTicks += Stopwatch.GetTimestamp() - tRing;
             if (frames == 0)
             {
                 Interlocked.Increment(ref _underruns);
                 continue;
             }
 
-            foreach (var stage in _stages)
-                frames = stage.Process(buffer, frames);
+            frames = RunStages(buffer, frames);
 
+            long tWrite = Stopwatch.GetTimestamp();
             try { _sink.Write(buffer, frames); }
             catch (Exception ex) { Fail(ex); return; }
+            _writeTicks += Stopwatch.GetTimestamp() - tWrite;
 
             Interlocked.Add(ref _framesProcessed, frames);
             paceFrames += frames;
+            _profileBursts++;
 
             // Headroom controller: ride ahead of the play clock while the sink
             // can tell us its buffer level. Each top-up burst moves ring data
@@ -255,15 +282,16 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
                        telem.EstimatedBufferedFrames < _primeFrames &&
                        _ring.TryRead(buffer, 0, _burstFrames) > 0)
                 {
-                    int f = _burstFrames;
-                    foreach (var stage in _stages)
-                        f = stage.Process(buffer, f);
+                    int f = RunStages(buffer, _burstFrames);
 
+                    long tPumpWrite = Stopwatch.GetTimestamp();
                     try { _sink.Write(buffer, f); }
                     catch (Exception ex) { Fail(ex); return; }
+                    _writeTicks += Stopwatch.GetTimestamp() - tPumpWrite;
 
                     Interlocked.Add(ref _framesProcessed, f);
                     paceFrames += f;
+                    _profileBursts++;
                     pumpBursts++;
                 }
             }
@@ -276,11 +304,53 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
                     ? $" · sink buffered ~{t.EstimatedBufferedFrames}/{t.BufferFrames} frames · sink underruns {t.UnderrunCount}"
                     : "";
                 _log($"[echo] pipeline pace: {rate} frames/s ({rate * 100 / Format.SampleRate}%) · " +
-                     $"ring {_ring.Count}/{_ring.Capacity}{sinkPart}");
+                     $"ring {_ring.Count}/{_ring.Capacity}{sinkPart}{BurstProfile()}");
                 paceFrames = 0;
                 paceClock.Restart();
+                ResetProfile();
             }
         }
+    }
+
+    /// <summary>Runs the chain over one burst in place, with per-stage wall-clock
+    /// accounting for the pace line's burst profile. A `for` over the array, not
+    /// `foreach` — no enumerator, and the index pairs with <see cref="_stageTicks"/>.</summary>
+    private int RunStages(short[] buffer, int frames)
+    {
+        for (int s = 0; s < _stages.Length; s++)
+        {
+            long t = Stopwatch.GetTimestamp();
+            frames = _stages[s].Process(buffer, frames);
+            _stageTicks[s] += Stopwatch.GetTimestamp() - t;
+        }
+        return frames;
+    }
+
+    /// <summary>The ms-per-burst attribution line for the pace log: where the
+    /// loop actually spent its time in the window the rate was measured over.
+    /// Empty until the first burst has been profiled.</summary>
+    private string BurstProfile()
+    {
+        long bursts = _profileBursts;
+        if (bursts == 0) return "";
+        double msPerTick = 1000.0 / Stopwatch.Frequency / bursts;
+        var sb = new System.Text.StringBuilder(" · burst profile:")
+            .Append(" wait ").Append((_waitTicks * msPerTick).ToString("F2", CultureInfo.InvariantCulture))
+            .Append(", ring ").Append((_ringTicks * msPerTick).ToString("F2", CultureInfo.InvariantCulture));
+        for (int s = 0; s < _stageNames.Length; s++)
+            sb.Append(", ").Append(_stageNames[s]).Append(' ').Append((_stageTicks[s] * msPerTick).ToString("F2", CultureInfo.InvariantCulture));
+        sb.Append(", write ").Append((_writeTicks * msPerTick).ToString("F2", CultureInfo.InvariantCulture));
+        sb.Append(" ms/burst");
+        return sb.ToString();
+    }
+
+    private void ResetProfile()
+    {
+        _waitTicks = 0;
+        _ringTicks = 0;
+        _writeTicks = 0;
+        _profileBursts = 0;
+        Array.Clear(_stageTicks);
     }
 
     private void Fail(Exception ex)
