@@ -28,6 +28,13 @@ public static class AndroidAudioModule
         services.AddSingleton<AmbientClassifierStage>(sp =>
             new AmbientClassifierStage(AudioFormat.Mono16Bit48k.SampleRate));
 
+        // Shared instance: Phase 5.1 howl guard, between the master gain and the
+        // limiter — it must see the boosted signal that drives the speaker (that
+        // is what howls), and pull its notches out before the limiter wastes
+        // headroom on them.
+        services.AddSingleton<FeedbackSuppressorStage>(sp =>
+            new FeedbackSuppressorStage(AudioFormat.Mono16Bit48k.SampleRate));
+
         // Shared ports: the pipeline and the Settings latency probe both drive the
         // same AudioRecord/AudioTrack pair (never simultaneously — the probe
         // refuses to run while the engine is not stopped).
@@ -44,6 +51,7 @@ public static class AndroidAudioModule
                     sp.GetRequiredService<AmbientClassifierStage>(),
                     sp.GetRequiredService<EqualizerStage>(),
                     sp.GetRequiredService<GainStage>(),
+                    sp.GetRequiredService<FeedbackSuppressorStage>(),
                     sp.GetRequiredService<SoftLimiterStage>(),
                 ]));
 

@@ -3,6 +3,7 @@ using System.Threading;
 using Android.App;
 using Android.Content;
 using Android.Media;
+using Android.Media.Audiofx;
 using Android.Util;
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
@@ -15,10 +16,18 @@ namespace Echo.Android.Audio;
 /// we provide one: a background thread performs blocking Read() calls and pushes
 /// frames into the same lock-free SPSC bridge the pipeline drains via the port.
 ///
-/// Bluetooth routing: a headset's mic lives on the SCO/HFP telephony link, which
-/// Android keeps OFF for media apps. Start() activates it (MODE_IN_COMMUNICATION →
-/// startBluetoothSco) and waits for the SCO input device to appear, so capture and
-/// playback both go through the headset.
+/// Routing (Patch 11, wired-first): the capture route is chosen before AudioRecord
+/// opens, by what is actually attached. A wired headset (3.5 mm or USB-C, with or
+/// without a mic) wins outright — full-band audio both directions, none of the SCO
+/// latency, and the routing is left entirely to Android (MODE_NORMAL). Only when
+/// nothing wired is attached does capture reach for the Bluetooth SCO/HFP link,
+/// which Android keeps off for media apps — Start() then activates it (the old
+/// behavior, unchanged) and waits for the SCO input device. With no headset at all
+/// the built-in mic + speaker route starts instead of failing — the howl guard
+/// (<see cref="FeedbackSuppressorStage"/>) and the home-page warning are what make
+/// that safe. Previously Start() force-routed Bluetooth SCO on every launch: with
+/// a wired headset plugged the SCO toast popped, the route was hijacked off the
+/// cable, and Start could fail outright.
 /// </summary>
 internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
 {
@@ -30,12 +39,17 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
     private readonly int _framesPerRead;
     private AudioRecord? _record;
     private AudioManager? _audio;
+    private AutomaticGainControl? _agc;
+    private AcousticEchoCanceler? _aec;
     private bool _scoStarted;
     private bool _commDeviceSet;   // API 31+: communication device was routed (paired with _scoStarted)
     private Thread? _deviceThread;
     private volatile bool _stopping;
     private volatile Exception? _deviceError;
     private long _deviceOverruns;
+
+    /// <summary>The capture route Start() settled on, for logs and effects decisions.</summary>
+    private enum CaptureRoute { WiredHeadset, WiredHeadphones, BluetoothSco, BuiltIn }
 
     public AudioFormat Format { get; }
 
@@ -52,7 +66,7 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         _audio = (AudioManager?)Application.Context.GetSystemService(Context.AudioService)
             ?? throw new InvalidOperationException("AudioManager unavailable.");
 
-        RouteCaptureToBluetoothHeadset();
+        CaptureRoute route = RouteCapture();
 
         int minBytes = AudioRecord.GetMinBufferSize(Format.SampleRate, ChannelIn.Mono, Encoding.Pcm16bit);
         if (minBytes <= 0)
@@ -76,6 +90,8 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
                 "AudioRecord failed to initialize — is RECORD_AUDIO granted at runtime?");
         }
 
+        ConfigureMicEffects(route);
+
         _record.StartRecording();
         _stopping = false;
         _deviceError = null;
@@ -86,7 +102,7 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         };
         _deviceThread.Start();
 
-        Log.Info(Tag, $"[echo] mic started · AudioRecord {Format.SampleRate} Hz mono PCM16 · buffer {bufferBytes} B · SCO route active");
+        Log.Info(Tag, $"[echo] mic started · AudioRecord {Format.SampleRate} Hz mono PCM16 · buffer {bufferBytes} B · route {route}");
     }
 
     public void Stop()
@@ -97,6 +113,7 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         _deviceThread = null;
         try { _record?.Release(); } catch { /* best-effort teardown */ }
         _record = null;
+        ReleaseMicEffects();
         Log.Info(Tag, $"[echo] mic stopped · device-side overruns: {Interlocked.Read(ref _deviceOverruns)}");
         ReleaseBluetoothRouting();
     }
@@ -120,58 +137,137 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         }
     }
 
-    /// <summary>Turns on the SCO/HFP link so AudioRecord captures the headset mic.
-    /// Inherent side effect: the headset's OUTPUT also switches from A2DP to SCO.</summary>
-    private void RouteCaptureToBluetoothHeadset()
+    // ---- routing -----------------------------------------------------------
+
+    /// <summary>Picks the capture route from what is attached and prepares it.
+    /// Wired first (Patch 11): full-band, no SCO latency, and Android routes
+    /// MODE_NORMAL media/capture to the wired devices on its own. Bluetooth SCO
+    /// only when nothing wired is attached. Built-in mic + speaker as the final
+    /// fallback instead of a thrown exception — Start must not die just because
+    /// no headset is around.</summary>
+    private CaptureRoute RouteCapture()
     {
         var am = _audio!;
+        AudioDeviceInfo[]? outputs = null;
+        try { outputs = am.GetDevices(GetDevicesTargets.Outputs); }
+        catch { /* a weird AudioManager state routes via the fallback below */ }
+
+        bool wiredHeadset = HasOutput(outputs, AudioDeviceType.WiredHeadset);
+        bool wiredHeadphones = HasOutput(outputs, AudioDeviceType.WiredHeadphones);
+        bool usbHeadset = OperatingSystem.IsAndroidVersionAtLeast(26) &&
+            HasOutput(outputs, AudioDeviceType.UsbHeadset);
+
+        if (wiredHeadset || usbHeadset)
+        {
+            // 3.5 mm (or USB-C) headset with a mic. No SCO, no communication
+            // device, no mode change — previously this exact situation was
+            // force-routed to Bluetooth SCO (toast + hijack + possible failure).
+            Log.Info(Tag, "[echo] route: wired headset mic · no SCO");
+            return CaptureRoute.WiredHeadset;
+        }
+
+        if (wiredHeadphones)
+        {
+            // Wired headphones without a mic: output on the cable, capture on
+            // the built-in mic. The earphones seal into the ear and the mic sits
+            // on the phone body — no meaningful loop.
+            Log.Info(Tag, "[echo] route: wired headphones · built-in mic");
+            return CaptureRoute.WiredHeadphones;
+        }
+
+        if (OperatingSystem.IsAndroidVersionAtLeast(31))
+        {
+            var sco = FindScoCommunicationDevice(am);
+            if (sco is null)
+            {
+                Log.Info(Tag, "[echo] route: built-in mic + speaker · no headset found");
+                return CaptureRoute.BuiltIn;
+            }
+            RouteCaptureToBluetoothScoApi31(am, sco);
+            return CaptureRoute.BluetoothSco;
+        }
+
+        // legacy (API 23-30): SCO only makes sense when a Bluetooth headset is
+        // actually connected; otherwise startBluetoothSco would spin for 4 s and
+        // then fail Start — fall back to the built-in route immediately instead.
+        if (!HasBluetoothScoDevice(am))
+        {
+            Log.Info(Tag, "[echo] route: built-in mic + speaker · no Bluetooth headset");
+            return CaptureRoute.BuiltIn;
+        }
+        RouteCaptureToBluetoothScoLegacy(am);
+        return CaptureRoute.BluetoothSco;
+    }
+
+    private static bool HasOutput(AudioDeviceInfo[]? devices, AudioDeviceType type)
+    {
+        if (devices is null) return false;
+        foreach (AudioDeviceInfo device in devices)
+            if (device.Type == type) return true;
+        return false;
+    }
+
+    private static bool HasBluetoothScoDevice(AudioManager am)
+    {
+        try
+        {
+            return HasOutput(am.GetDevices(GetDevicesTargets.Outputs), AudioDeviceType.BluetoothSco);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Legacy (API 23-30) SCO activation: explicit start + poll. Throws
+    /// when the link never comes up — with a Bluetooth headset connected but
+    /// refusing SCO, silence would be a worse outcome than a clear error.</summary>
+    private void RouteCaptureToBluetoothScoLegacy(AudioManager am)
+    {
         try
         {
             if (!am.IsBluetoothScoAvailableOffCall)
                 Log.Warn(Tag, "[echo] device reports no off-call SCO support — trying anyway");
 
             am.Mode = Mode.InCommunication;
+            am.StartBluetoothSco();
+            am.BluetoothScoOn = true;
+            _scoStarted = true;
 
-            if (!OperatingSystem.IsAndroidVersionAtLeast(31))
+            var deadline = Environment.TickCount64 + ScoTimeoutMs;
+            while (Environment.TickCount64 < deadline)
             {
-                // legacy SCO control (API 23-30): explicit start + poll, unchanged behavior
-                am.StartBluetoothSco();
-                am.BluetoothScoOn = true;
-                _scoStarted = true;
-
-                var deadline = Environment.TickCount64 + ScoTimeoutMs;   // 4000ms
-                while (Environment.TickCount64 < deadline)
-                {
-                    if (HasBluetoothInput(am)) { Log.Info(Tag, "[echo] bluetooth SCO input ready"); return; }
-                    Thread.Sleep(100);
-                }
-                throw new InvalidOperationException(
-                    "Bluetooth SCO link did not come up within 4 s — no headset mic found. Is the Bluetooth headset connected?");
+                if (HasBluetoothInput(am)) { Log.Info(Tag, "[echo] bluetooth SCO input ready"); return; }
+                Thread.Sleep(100);
             }
-            else
+            throw new InvalidOperationException(
+                "Bluetooth SCO link did not come up within 4 s — no headset mic found. Is the Bluetooth headset connected?");
+        }
+        catch { ReleaseBluetoothRouting(); throw; }
+    }
+
+    /// <summary>API 31+ SCO activation: the communication device API replaces
+    /// manual SCO toggling. Same failure contract as the legacy path.</summary>
+    private void RouteCaptureToBluetoothScoApi31(AudioManager am, AudioDeviceInfo sco)
+    {
+        try
+        {
+            if (!am.SetCommunicationDevice(sco))
+                Log.Warn(Tag, "[echo] SetCommunicationDevice returned false — waiting anyway");
+            _commDeviceSet = true;
+
+            var deadline = Environment.TickCount64 + ScoTimeoutMs;
+            while (Environment.TickCount64 < deadline)
             {
-                // modern routing (API 31+): communication device API replaces manual SCO toggling
-                var sco = FindScoCommunicationDevice(am)
-                    ?? throw new InvalidOperationException(
-                        "Bluetooth headset mic not found among communication devices. Is the Bluetooth headset connected?");
-
-                if (!am.SetCommunicationDevice(sco))
-                    Log.Warn(Tag, "[echo] SetCommunicationDevice returned false — waiting anyway");
-                _commDeviceSet = true;
-
-                var deadline = Environment.TickCount64 + ScoTimeoutMs;
-                while (Environment.TickCount64 < deadline)
+                if (am.CommunicationDevice is not null)
                 {
-                    if (am.CommunicationDevice is not null)
-                    {
-                        Log.Info(Tag, "[echo] bluetooth SCO routed as communication device");
-                        return;
-                    }
-                    Thread.Sleep(100);
+                    Log.Info(Tag, "[echo] bluetooth SCO routed as communication device");
+                    return;
                 }
-                throw new InvalidOperationException(
-                    "Bluetooth communication device did not activate within 4 s — no headset mic found. Is the Bluetooth headset connected?");
+                Thread.Sleep(100);
             }
+            throw new InvalidOperationException(
+                "Bluetooth communication device did not activate within 4 s — no headset mic found. Is the Bluetooth headset connected?");
         }
         catch { ReleaseBluetoothRouting(); throw; }
     }
@@ -220,6 +316,59 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
             am.Mode = Mode.Normal;
         }
         catch { /* best-effort teardown */ }
+    }
+
+    // ---- stock mic effects ---------------------------------------------------
+
+    /// <summary>Android's stock mic processing fights an amplified passthrough.
+    /// AutomaticGainControl rides the loop gain up (~20 dB on some devices —
+    /// enough to howl BELOW unity master volume, as reported on-device); a
+    /// hearing aid's gain authority must be the user's own sliders, so AGC is
+    /// disabled on every route. The stock AcousticEchoCanceler subtracts a big
+    /// chunk of the phone's own speaker from the mic signal — it only has a
+    /// reference model for that speaker, so it goes on exactly where the phone
+    /// speaker is the output (the built-in fallback route) and stays off with
+    /// headsets to keep the passthrough untouched. Decided once per Start;
+    /// plugging a headset mid-run takes effect on the next start.</summary>
+    private void ConfigureMicEffects(CaptureRoute route)
+    {
+        var session = _record!.AudioSessionId;
+
+        if (AutomaticGainControl.IsAvailable)
+        {
+            try
+            {
+                _agc = AutomaticGainControl.Create(session);
+                _agc?.SetEnabled(false);
+                Log.Info(Tag, "[echo] mic AGC disabled");
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(Tag, $"[echo] AGC disable failed: {ex.Message}");
+            }
+        }
+
+        if (route == CaptureRoute.BuiltIn && AcousticEchoCanceler.IsAvailable)
+        {
+            try
+            {
+                _aec = AcousticEchoCanceler.Create(session);
+                _aec?.SetEnabled(true);
+                Log.Info(Tag, "[echo] AEC enabled · open speaker route");
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(Tag, $"[echo] AEC enable failed: {ex.Message}");
+            }
+        }
+    }
+
+    private void ReleaseMicEffects()
+    {
+        try { _agc?.Release(); } catch { /* already released with the session */ }
+        try { _aec?.Release(); } catch { /* already released with the session */ }
+        _agc = null;
+        _aec = null;
     }
 
     // The stand-in for PortAudio's native callback thread: pull from the HAL, push to the bridge.
