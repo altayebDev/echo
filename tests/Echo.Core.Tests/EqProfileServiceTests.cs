@@ -11,22 +11,22 @@ namespace Echo.Core.Tests;
 
 /// <summary>
 /// Phase 4.3 orchestration: auto-profile seeding/regeneration on audiogram
-/// changes, identity/active preservation, delete semantics, and the profile →
-/// EqualizerStage bridge (worst-ear curve + Q, flat 0 when nothing is active).
+/// changes AND at startup (Patch 14: the autos always follow the running
+/// build's prescription rule), identity/active preservation, delete semantics,
+/// and the profile → EqualizerStage bridge (worst-ear curve + Q, flat 0 when
+/// nothing is active).
 /// </summary>
 public sealed class EqProfileServiceTests
 {
     private sealed class FakeAudiogramStore : IAudiogramStore
     {
-        public Audiogram Patient { get; set; } = Audiogram.Seed(AudiogramKind.Patient);
-        public Audiogram Normal { get; set; } = Audiogram.Seed(AudiogramKind.Normal);
+        public Audiogram Patient { get; set; } = Audiogram.Seed();
 
-        public Audiogram Load(AudiogramKind kind) => kind == AudiogramKind.Patient ? Patient : Normal;
+        public Audiogram Load() => Patient;
 
         public void Save(Audiogram audiogram)
         {
-            if (audiogram.Kind == AudiogramKind.Patient) Patient = audiogram;
-            else Normal = audiogram;
+            Patient = audiogram;
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
@@ -65,8 +65,8 @@ public sealed class EqProfileServiceTests
         }
     }
 
-    private static Audiogram Make(AudiogramKind kind, int[] leftDb, int[] rightDb) => new(
-        kind, DateTimeOffset.UtcNow,
+    private static Audiogram Make(int[] leftDb, int[] rightDb) => new(
+        DateTimeOffset.UtcNow,
         Audiogram.Frequencies
             .Select((hz, i) => new FrequencyThresholds(hz, leftDb[i], rightDb[i]))
             .ToList());
@@ -74,7 +74,6 @@ public sealed class EqProfileServiceTests
     // The PrescriptionTests worked-example loss, so expected curves are known.
     private static readonly int[] PatientLeftDb = { 20, 35, 30, 40, 50, 55, 60, 65, 70 };
     private static readonly int[] PatientRightDb = { 25, 25, 35, 45, 55, 60, 65, 70, 75 };
-    private static readonly int[] NormalDb = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
     [Fact]
     public void First_regenerate_seeds_both_autos_with_everyday_active()
@@ -96,16 +95,15 @@ public sealed class EqProfileServiceTests
     {
         var audiograms = new FakeAudiogramStore
         {
-            Patient = Make(AudiogramKind.Patient, PatientLeftDb, PatientRightDb),
-            Normal = Make(AudiogramKind.Normal, NormalDb, NormalDb),
+            Patient = Make(PatientLeftDb, PatientRightDb),
         };
         var profiles = new FakeEqProfileStore();
         var service = new EqProfileService(audiograms, profiles);
 
         service.RegenerateAutos();
 
-        float[] expectedEveryday = Prescription.Everyday(audiograms.Patient, audiograms.Normal);   // Worst ear
-        float[] expectedParty = Prescription.Party(audiograms.Patient, audiograms.Normal);
+        float[] expectedEveryday = Prescription.Everyday(audiograms.Patient);   // Worst ear
+        float[] expectedParty = Prescription.Party(audiograms.Patient);
 
         EqProfile everyday = profiles.Profiles.Single(p => p.Name == EqProfileService.EverydayAutoName);
         EqProfile party = profiles.Profiles.Single(p => p.Name == EqProfileService.PartyAutoName);
@@ -127,12 +125,12 @@ public sealed class EqProfileServiceTests
 
         // The audiogram page persists on every accepted stepper tap; the store
         // raises Changed and the autos must follow without any manual step.
-        audiograms.Patient = Make(AudiogramKind.Patient, PatientLeftDb, PatientRightDb);
+        audiograms.Patient = Make(PatientLeftDb, PatientRightDb);
         audiograms.Save(audiograms.Patient);
 
         Assert.Equal(2, profiles.Profiles.Count);
         EqProfile everyday = profiles.Profiles.Single(p => p.Name == EqProfileService.EverydayAutoName);
-        Assert.Equal(Prescription.Everyday(audiograms.Patient, audiograms.Normal),
+        Assert.Equal(Prescription.Everyday(audiograms.Patient),
                      everyday.LeftBandGainDb.Select(g => (float)g).ToArray());
     }
 
@@ -153,7 +151,7 @@ public sealed class EqProfileServiceTests
         profiles.Save(mine);
         Assert.False(profiles.Profiles.Single(p => p.Id == everydayId).IsActive);   // single-active invariant
 
-        audiograms.Patient = Make(AudiogramKind.Patient, PatientLeftDb, PatientRightDb);
+        audiograms.Patient = Make(PatientLeftDb, PatientRightDb);
         audiograms.Save(audiograms.Patient);
 
         Assert.Equal(everydayId, profiles.Profiles.Single(p => p.Name == EqProfileService.EverydayAutoName).Id);
@@ -181,8 +179,7 @@ public sealed class EqProfileServiceTests
     {
         var audiograms = new FakeAudiogramStore
         {
-            Patient = Make(AudiogramKind.Patient, PatientLeftDb, PatientRightDb),
-            Normal = Make(AudiogramKind.Normal, NormalDb, NormalDb),
+            Patient = Make(PatientLeftDb, PatientRightDb),
         };
         var profiles = new FakeEqProfileStore();
         var eqStage = new EqualizerStage(48_000);
@@ -205,6 +202,36 @@ public sealed class EqProfileServiceTests
     }
 
     [Fact]
+    public void Initialize_refreshes_stored_autos_to_the_running_prescription_rule()
+    {
+        // Autos saved by an older build (here: flat stale curves, e.g. written
+        // before the prescription rule changed) must be recomputed at startup —
+        // they are derived data, never hand-edited.
+        var audiograms = new FakeAudiogramStore
+        {
+            Patient = Make(PatientLeftDb, PatientRightDb),
+        };
+        var profiles = new FakeEqProfileStore();
+        profiles.Save(new EqProfile
+        {
+            Name = EqProfileService.EverydayAutoName,
+            IsActive = true,
+            Source = EqProfileSource.Auto,
+            LeftBandGainDb = new int[9],
+            RightBandGainDb = new int[9],
+        });
+        var eqStage = new EqualizerStage(48_000);
+        var service = new EqProfileService(audiograms, profiles, eqStage);
+
+        service.Initialize();
+
+        EqProfile everyday = profiles.Profiles.Single(p => p.Name == EqProfileService.EverydayAutoName);
+        Assert.Equal(Prescription.Everyday(audiograms.Patient),
+                     everyday.LeftBandGainDb.Select(g => (float)g).ToArray());
+        Assert.Equal(everyday.WorstBandGainDb()[2], eqStage.Equalizer.GetBandGain(2));
+    }
+
+    [Fact]
     public void No_active_profile_flattens_the_engine()
     {
         var audiograms = new FakeAudiogramStore();
@@ -213,7 +240,7 @@ public sealed class EqProfileServiceTests
         var service = new EqProfileService(audiograms, profiles, eqStage);
         service.RegenerateAutos();
 
-        // Activate the Party auto: the seed audiograms have no loss, so the
+        // Activate the Party auto: the seed audiogram has no loss, so the
         // Party recipe is a pure low dip — band 0 is −4 dB, not zero.
         EqProfile party = profiles.Profiles.Single(p => p.Name == EqProfileService.PartyAutoName);
         party.IsActive = true;

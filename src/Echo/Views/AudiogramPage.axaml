@@ -5,19 +5,6 @@
              x:Class="Echo.Views.AudiogramPage"
              x:DataType="vm:AudiogramViewModel">
 
-  <UserControl.Resources>
-    <!-- Shown when the user taps a stepper on the locked normal-hearing audiogram. -->
-    <Flyout x:Key="GateFlyout" Placement="Bottom">
-      <StackPanel Width="280" Spacing="10">
-        <TextBlock Text="Editing is locked" FontWeight="SemiBold" FontSize="16"/>
-        <TextBlock Text="The normal-hearing audiogram is read-only. Open Settings and allow editing — it stays open for 24 hours, then closes by itself."
-                   TextWrapping="Wrap"/>
-        <Button Content="Open settings" HorizontalAlignment="Left"
-                Command="{Binding OpenSettingsCommand}"/>
-      </StackPanel>
-    </Flyout>
-  </UserControl.Resources>
-
   <!-- Page-local styles live right here: <UserControl.Styles>. App-wide
        classes (card, iconButton, navItem, …) live in App.axaml under
        <Application.Styles>. -->
@@ -36,8 +23,7 @@
     <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
 
       <!-- Heading + 3-dots overflow menu -->
-      <Grid x:Name="HeaderArea" ColumnDefinitions="*,Auto"
-            FlyoutBase.AttachedFlyout="{StaticResource GateFlyout}">
+      <Grid x:Name="HeaderArea" ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Spacing="2">
           <TextBlock Text="{Binding Heading}" FontSize="24" FontWeight="Bold"/>
           <TextBlock Text="{Binding Subtitle}" Opacity="0.7" TextWrapping="Wrap"/>
@@ -47,9 +33,6 @@
                     Data="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedLeft">
-              <MenuItem Header="Patient audiogram" Command="{Binding ShowPatientCommand}"/>
-              <MenuItem Header="Normal hearing" Command="{Binding ShowNormalCommand}"/>
-              <Separator/>
               <MenuItem Header="Save now" Command="{Binding SaveCommand}"/>
               <Separator/>
               <!-- Caption swaps Show/Hide with the current state; IsChecked adds
@@ -62,29 +45,13 @@
         </Button>
       </Grid>
 
-      <!-- Inline version of the blocked-edit message; the Flyout above is the popup -->
-      <Border Classes="card" BorderThickness="1" BorderBrush="#66D32F2F"
-              IsVisible="{Binding BlockedMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <StackPanel Spacing="8">
-          <TextBlock Text="{Binding BlockedMessage}" TextWrapping="Wrap"/>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="Open settings" Command="{Binding OpenSettingsCommand}"/>
-            <Button Classes="iconButton" VerticalAlignment="Center"
-                    Command="{Binding DismissBlockedCommand}">
-              <PathIcon Width="16" Height="16"
-                        Data="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-            </Button>
-          </StackPanel>
-        </StackPanel>
-      </Border>
-
       <!-- Threshold curves (Phase 3.4); extended frequencies only when shown -->
       <Border Classes="card" Padding="12,10">
         <StackPanel Spacing="8">
           <controls:AudiogramPlot Rows="{Binding VisibleRows}" ShowExtended="{Binding ShowExtended}"
-                                  Reference="{Binding Reference}" Height="260"/>
+                                  Height="260"/>
           <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
-                     Text="X = left ear · O = right ear · grey dashes = normal hearing · dB HL, worse hearing lower"/>
+                     Text="X = left ear · O = right ear · dB HL, worse hearing lower"/>
         </StackPanel>
       </Border>
 

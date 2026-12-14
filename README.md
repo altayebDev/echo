@@ -1,104 +1,114 @@
-# echo-patch13-phase5-1-audio-path-silence.patch
+# echo-patch14-phase5-1-patient-prescription.patch
 
-Fixes the starvation that survived patch 12 — the same "static, noisy whistle
-repeating every ~0.5–1 s". Your new logcat caught the culprit red-handed: the
-fix in patch 12 was correct, but the **diagnostics added alongside it throttled
-the audio path**.
+The prescription now reads the patient audiogram alone — and the patient's
+numbers finally explain the whistle. The Normal-hearing page, its 24-hour
+editing window, and the whole `patient − normal` subtraction are gone: dB HL
+already has normal hearing built into its zero point, so a second reference
+audiogram could only repeat what the patient's own thresholds already say.
 
-## What your logcat proved
+## What your audiogram explained
 
-From `logcat.txt` (one wired session, 22.9 s, all stop metrics present):
+The howl guard planted its notches at **5953 Hz, 6047 Hz and 516 Hz**. Put
+them next to the audiogram you entered:
 
-- **The process loop ran at ~74 % of realtime** — `pipeline stopped · frames
-  816000` over 22.886 s = 35 641 frames/s against the 48 000 the device
-  consumes. Playback needed ~1 098 500 frames; the pipeline delivered 816 000.
-  The missing **282 500 frames (5.9 s of silence, 25.7 % of the session)** are
-  exactly the dropouts you heard.
-- **`ring overruns 602`** — capture kept producing at 48 000 f/s (mic is on its
-  own clock) while the loop consumed only 74 % of that, so the ring filled and
-  the newest mic frames were dropped: 602 events ≈ 283 000 lost frames. That
-  matches the playback deficit to within 1 % — the mic signal was being
-  deleted, which is the "static" texture, and the surviving chunks replayed
-  with gaps, which is the "echo" that repeats the last whistle.
-- **`ring starves 0`** — the process loop never once found the ring empty. It
-  was never waiting for data; it was paying per-Write overhead.
-- **The headroom controller swallowed the loop.** The pipeline logged exactly
-  ONE `sink underrun detected` line (t≈0.5 s) for 525 sink underruns, and only
-  one pace line — at Stop. Both lines live in the *main* loop; the 525
-  `underrun delta` lines come from inside the sink. That means from t≈1 s to
-  the end of the session, the entire loop ran inside the controller's unbounded
-  top-up `while` — the headroom mechanism itself became the bottleneck.
-- **The throttle itself: per-Write telemetry.** Every `Write` polled
-  `AudioTrack.UnderrunCount` (a server-side query) and logged a logcat line
-  whenever the count moved. On this device that costs ~4 ms per call; 480
-  frames of audio are 10 ms. 10 + 4 ms per write = ~35.6 k frames/s — the
-  measured pace, to within 1 %. And it is self-sustaining: fewer frames
-  written → buffer drier → more underruns → more polling/logging → slower
-  loop. The buffer never refills because the loop can never run faster than
-  the deficit it creates.
-- **The seed: `Play()` fired on an empty buffer.** `underrun delta +1 (total
-  1) at t=4 ms` — the track started playing before its first write landed, so
-  the very first mixer cycle underran, and every underrun widens the
-  written-vs-played deficit the controller tries (and fails) to repay.
+- **5953/6047 Hz sit in the 6 kHz band — 70/75 dB loss, the worst measured
+  band besides 8 kHz.** Half-gain prescribes +37.5 dB there (+38 after
+  rounding), the largest electronic gain in the whole chain. A Larsen loop
+  grows wherever *electronic gain × acoustic coupling* crosses 1, and the
+  tiny earphone drivers couple to the mic best exactly in that 4–8 kHz
+  region. The whistle lived where the prescription is loudest — the
+  audiometry wasn't just context, it was the map of the howl.
+- **516 Hz sits in the 500 Hz band (55 dB loss → +28 dB)**, the next-strongest
+  low band. Same mechanism, weaker loop.
 
-The howl guard worked — it planted notches at 5953 Hz, 6047 Hz and 516 Hz —
-but it was classifying a chopped, 74 %-duty signal.
+So the surviving howl after patch 13 is *expected*: the pump fix made the
+loop healthy, and what you still hear is the prescription pushing its maximum
+gain into the acoustic loop's resonance bands. The guard is the counter-measure
+that works — it was classifying a chopped, 74 %-duty signal before; on a
+100 %-pace pipeline it gets a clean signal to notch.
+
+Your two `0` entries also exposed a real bug. 125 Hz and 3 kHz were never
+measured, so you left them at 0 — but the old math read a stored 0 as
+"measured, perfectly normal hearing": **zero gain at 3 kHz**, a −18 dB hole
+between +18 (2k) and +25 (4k), right through the speech-intelligibility
+region, and zero at 125 next to +33 at 250. The patch reads 0 as "never
+measured" and fills the row from its measured neighbours instead.
+
+## Why the Normal-hearing page retires
+
+You said it yourself: normal hearing is a *range*, −10 to 25 dB HL, around
+one line — audiometric zero, 0 dB HL. Every dB HL measurement is referenced
+to that line by definition. The old formula computed `loss = patient − normal`
+with the Normal curve left at its 0 dB HL seed — i.e. it subtracted zero,
+every time, for every user. A reference curve the app never lets move can't
+add information; it only added a page, a Settings card, a read-only lock, a
+24-hour editing window and their tests. Removing it changes no number for any
+user whose Normal page was untouched — which is all of them.
 
 ## What the patch does
 
-1. **`AndroidAudioSink` — the audio path now does nothing but `Write`.** The
-   per-Write `UnderrunCount` poll and the per-change log line are gone.
-   Underrun counts are read strictly on demand (the 5 s pace line, the
-   stop-time summary). With a dry buffer a write returns instantly, so the
-   loop can finally outrun realtime and refill the device buffer.
-2. **`AndroidAudioSink` — prime-then-play.** `Write` lands audio first and
-   calls `Play()` only once the device buffer holds the pre-roll target
-   (~60 ms). The mixer starts on a fed buffer; the t=4 ms seed underrun and
-   the deficit it creates cannot happen. One new line confirms it:
-   `[echo] playback started · 2880 frames (60 ms) pre-queued`.
-3. **`AudioPipeline` — the headroom top-up is bounded** to the prime target
-   per pass. A deficit the estimate can never repay (it clamps at zero) can no
-   longer take the main loop hostage: the pace line keeps printing every 5 s
-   and Stop stays responsive even in the worst state.
-4. **`AudioPipeline` — steady-state audio path is log-free.** The per-underrun
-   `sink underrun detected · refilling…` line is gone; underrun totals surface
-   where they belong — in the pace line and the stop metrics.
-5. **`AndroidAudioModule` — the latency probe gets its own sink** with
-   `playAfterFrames: 0` (play on the very first burst): the probe uses blocking
-   `Write` as its measurement clock and needs the mixer running immediately.
-   The pipeline sink keeps the 60 ms prime.
-6. **Tests**: the dry-sink controller test now asserts the audio path stays
-   log-free while the stop metrics still tell the story; a new regression test
-   (`SlowTelemetrySink`) reproduces the lockstep shape — an always-dry
-   telemetry sink plus a ring kept full — and fails if the controller
-   monopolizes the loop (pace lines must keep coming). Suite: **193/193
-   green**; Android type-check green.
+1. **`Prescription` — one input.** `Everyday(patient)` / `Party(patient)`:
+   gain = half of the measured threshold (the half-gain rule stays —
+   recruitment means loud sounds already reach a damaged ear nearly normally).
+   The doc comment now states the reference-line reasoning.
+2. **`Prescription` — 0 dB HL rows count as "never measured".** Filled per ear
+   by linear interpolation between the nearest measured neighbours on the band
+   grid; an edge band holds its nearest measured threshold; an audiogram with
+   nothing measured stays all-zero (a fresh install still prescribes silence).
+   Interpolation runs per ear, before the worst-ear maximum.
+3. **`Audiogram` / `IAudiogramStore` / `JsonAudiogramStore` — one curve.**
+   The `Kind` discriminator is gone; the store reads/writes `patient.json`
+   (same file name as before — your measurements survive untouched). A
+   leftover `normal.json` from an older build is simply never read again.
+4. **`EqProfileService` — startup always regenerates the autos.** The stored
+   "Everyday -auto"/"Party -auto" are derived data; the first start of this
+   build recomputes them under the new rule (identity and active state
+   preserved), so the 125 Hz / 3 kHz fix reaches your EQ without a manual
+   Regenerate.
+5. **UI removals.** Audiogram page: the "Normal hearing" menu item, the
+   locked-editing banner, the gate flyout and the grey dashed reference curve
+   (legend now "X = left ear · O = right ear · dB HL"). Settings: the
+   "Normal-hearing audiogram" card. `IEditingWindow` +
+   `JsonEditingWindowStore` are deleted.
+6. **Tests: 188/188 green** (193 before: 11 normal-hearing tests removed, 6
+   added — interpolation, edge-hold, the sparse-gap + clamp case, startup
+   refresh, and **your actual audiogram pinned as a regression case**).
+
+## Your audiogram's Everyday curve (worst ear)
+
+| Band | 125 | 250 | 500 | 1k | 2k | 3k | 4k | 6k | 8k |
+|---|---|---|---|---|---|---|---|---|---|
+| before patch 14 | 0 | +33 | +28 | +23 | +18 | **0** | +25 | +38 | +40 |
+| after patch 14 | **+33** | +33 | +28 | +23 | +18 | **+22** | +25 | +38 | +40 |
+
+The 6 kHz +38 and 8 kHz +40 are unchanged — and they are where the guard will
+keep working. Note what +40 at 8 kHz means physically: 85 dB of loss cannot
+honestly be met by a phone+earphone rig, and the ceiling is part of the
+howl defence. If a low-frequency howl shows up now that 125 Hz carries +33,
+the next lever is a feedback-aware per-band cap — say the word and it becomes
+patch 15.
 
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch13-phase5-1-audio-path-silence.patch   # silent when OK
-git apply echo-patch13-phase5-1-audio-path-silence.patch
-dotnet test          # expect 193 passed locally too
+git apply --check echo-patch14-phase5-1-patient-prescription.patch   # silent when OK
+git apply echo-patch14-phase5-1-patient-prescription.patch
+dotnet test          # expect 188 passed locally too
 git add -A
-git commit -m "phase 5.1: silence the audio path — per-write telemetry was the throttle"
+git commit -m "phase 5.1: prescribe from the patient audiogram — the normal-hearing page retires"
 git push
 ```
 
 ## What to capture next
 
-Same `adb logcat -s echo` during one listening session (wired, raise gain
-into the howl). This patch makes the verdict read itself:
+One `adb logcat -s echo` wired session, raise gain into the howl. This run
+settles **two** patches at once, because patch 13's verdict log is still
+missing — the logcat.txt currently in the repo is the patch-12 session
+(pace 73 %, overruns 602; there is no `playback started` line in it):
 
-- `[echo] pipeline pace: 48000 frames/s (100%)` on every 5 s line + `headset
-  stopped · underruns: 0` (or a handful) → the pump is healthy and the
-  starvation is gone. Any whistle you still hear is now a *pure acoustics*
-  problem, and the guard's `notch planted @ …` lines show exactly which
-  frequencies it is fighting — that becomes a small guard-tuning patch.
-- `pace: < 48000` on the 5 s lines → the loop still cannot keep up; the stop
-  line's `ring overruns` tells whether capture or processing eats the budget —
-  send the log and I attack that side.
-- `pace: 100%` + `sink underruns` still climbing at Stop → the device buffer
-  is being drained faster than fed despite a full-rate loop — a pacing/phase
-  issue, not throughput; the `playback started · N frames pre-queued` line
-  tells me how much headroom it started with.
+- `playback started · N frames (60 ms) pre-queued` + `pipeline pace: 48000
+  frames/s (100%)` on every 5 s line + `headset stopped · underruns: 0`
+  (or a handful) → patch 13 verified; anything you still hear is pure
+  acoustics at the high-gain bands, and `notch planted @ …` shows exactly
+  which ones the guard is fighting.
+- `pace` still below 100 % → the pump is still the story; send the log.

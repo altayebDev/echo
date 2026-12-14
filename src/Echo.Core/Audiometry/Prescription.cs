@@ -12,17 +12,27 @@ namespace Echo.Core.Audiometry;
 public enum PrescriptionEar { Left, Right, Worst }
 
 /// <summary>
-/// Phase 4.2: turns two audiograms (the patient's and the normal-hearing
-/// reference) into the per-band gains the 9-band Equalizer applies, in
-/// Audiogram.Frequencies order.
+/// Phase 4.2, reworked in Patch 14: turns the patient audiogram alone into the
+/// per-band gains the 9-band Equalizer applies, in Audiogram.Frequencies order.
 ///
-/// The core rule is the half-gain prescription (Byrne): at each frequency the
-/// loss is Patient − Normal, and roughly half of it is given back as
-/// amplification. Half, not all, because of recruitment — the damaged ear
-/// compresses loudness, so loud sounds are already perceived nearly as loudly
-/// as a normal ear hears them; full gain would hurt. Using the difference
-/// between two curves measured the same way on the same device also cancels
-/// the phone's unknown absolute calibration.
+/// dB HL needs no reference curve of its own: 0 dB HL IS audiometric zero, the
+/// average normal-hearing threshold every measurement is already referenced to
+/// (the −10…25 dB HL band is the normal-hearing range around that zero line).
+/// The loss at a band is therefore simply the measured threshold, and the
+/// separate normal-hearing audiogram the earlier phases carried went away with
+/// it. The core rule is still the half-gain prescription (Byrne): roughly half
+/// of each threshold is given back as amplification. Half, not all, because of
+/// recruitment — the damaged ear compresses loudness, so loud sounds are
+/// already perceived nearly as loudly as a normal ear hears them; full gain
+/// would hurt.
+///
+/// Rows left at 0 dB HL count as "never measured" — that is the seed value, and
+/// the hidden 125 Hz / 3 kHz rows ship as it. A zero row is filled from the
+/// nearest measured neighbours (linear across the band grid; an edge band holds
+/// its nearest measured threshold), so an audiogram like 35 dB at 2 kHz and
+/// 50 dB at 4 kHz prescribes a real curve at 3 kHz instead of a hole. An
+/// audiogram with no measured row at all stays all-zero: a fresh install
+/// prescribes silence until the user measures.
 ///
 /// Two curves come out, as arrays ready for Equalizer.SetBandGain:
 ///   Everyday — the half-gain prescription for conversational scenes.
@@ -36,53 +46,109 @@ public enum PrescriptionEar { Left, Right, Worst }
 /// </summary>
 public static class Prescription
 {
-    /// <summary>Fraction of the measured loss given back as Everyday gain.</summary>
+    /// <summary>Fraction of the measured threshold given back as Everyday gain.</summary>
     public const double EverydayScale = 0.5;
 
     /// <summary>Party gain = Everyday gain × this factor (before the low dip).</summary>
     public const double PartyScaleOfEveryday = 0.6;
 
     /// <summary>Extra low-frequency cut applied to the Party curve.</summary>
-    public const double PartyLowDipDb = 4;
+    public const int PartyLowDipDb = 4;
 
     /// <summary>Highest frequency the Party low dip applies to.</summary>
     public const int PartyLowDipMaxHz = 500;
 
     /// <summary>Everyday (half-gain) band gains in dB, one per audiogram frequency.</summary>
-    public static float[] Everyday(Audiogram patient, Audiogram normal, PrescriptionEar ear = PrescriptionEar.Worst) =>
-        Curve(patient, normal, ear, party: false);
+    public static float[] Everyday(Audiogram patient, PrescriptionEar ear = PrescriptionEar.Worst) =>
+        Curve(patient, ear, party: false);
 
     /// <summary>Party band gains in dB (scaled Everyday + low dip), one per audiogram frequency.</summary>
-    public static float[] Party(Audiogram patient, Audiogram normal, PrescriptionEar ear = PrescriptionEar.Worst) =>
-        Curve(patient, normal, ear, party: true);
+    public static float[] Party(Audiogram patient, PrescriptionEar ear = PrescriptionEar.Worst) =>
+        Curve(patient, ear, party: true);
 
-    private static float[] Curve(Audiogram patient, Audiogram normal, PrescriptionEar ear, bool party)
+    private static float[] Curve(Audiogram patient, PrescriptionEar ear, bool party)
     {
-        float[] left = BandGains(patient, normal, r => r.LeftDb, party);
-        float[] right = BandGains(patient, normal, r => r.RightDb, party);
+        int[] left = EffectiveThresholds(patient, r => r.LeftDb);
+        int[] right = EffectiveThresholds(patient, r => r.RightDb);
 
         return ear switch
         {
-            PrescriptionEar.Left => left,
-            PrescriptionEar.Right => right,
-            _ => ElementwiseMax(left, right),   // Worst: never under-amplify a band
+            PrescriptionEar.Left => BandGains(left, party),
+            PrescriptionEar.Right => BandGains(right, party),
+            _ => ElementwiseMax(BandGains(left, party), BandGains(right, party)),
+            // Worst: never under-amplify a band. Rounding and clamping are both
+            // monotonic, so max-after-round equals round-after-max.
         };
     }
 
-    private static float[] BandGains(Audiogram patient, Audiogram normal, Func<FrequencyThresholds, int> earDb, bool party)
+    /// <summary>Per-ear thresholds with the "never measured" (0) rows filled in.
+    /// Interpolation runs per ear — each ear's curve is one physiological curve —
+    /// and the Worst-ear maximum happens afterwards.</summary>
+    private static int[] EffectiveThresholds(Audiogram patient, Func<FrequencyThresholds, int> earDb)
     {
-        Dictionary<int, FrequencyThresholds> patientByHz = ByHz(patient);
-        Dictionary<int, FrequencyThresholds> normalByHz = ByHz(normal);
+        Dictionary<int, FrequencyThresholds> byHz = ByHz(patient);
+        int[] raw = Audiogram.Frequencies.Select(hz => earDb(byHz[hz])).ToArray();
 
-        var gains = new float[Audiogram.Frequencies.Length];
-        for (int i = 0; i < Audiogram.Frequencies.Length; i++)
+        if (raw.All(v => v == 0))
         {
-            int hz = Audiogram.Frequencies[i];
-            double loss = earDb(patientByHz[hz]) - earDb(normalByHz[hz]);
+            return raw;   // nothing measured anywhere — keep the all-zero curve
+        }
 
-            double gain = EverydayScale * loss;
+        var effective = new int[raw.Length];
+        for (int i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] != 0)
+            {
+                effective[i] = raw[i];
+                continue;
+            }
+
+            int below = LastMeasuredBefore(raw, i);
+            int above = FirstMeasuredAfter(raw, i);
+            effective[i] = (below, above) switch
+            {
+                (-1, -1) => 0,                                          // isolated zero between no anchors
+                (-1, _) => raw[above],                                  // leading band: hold the nearest measured
+                (_, -1) => raw[below],                                  // trailing band: hold the nearest measured
+                _ => (int)Math.Round(raw[below] + (raw[above] - raw[below]) * (i - below) / (double)(above - below),
+                                     MidpointRounding.AwayFromZero),    // linear between the anchors
+            };
+        }
+
+        return effective;
+    }
+
+    private static int LastMeasuredBefore(int[] values, int index)
+    {
+        for (int i = index - 1; i >= 0; i--)
+        {
+            if (values[i] != 0) return i;
+        }
+
+        return -1;
+    }
+
+    private static int FirstMeasuredAfter(int[] values, int index)
+    {
+        for (int i = index + 1; i < values.Length; i++)
+        {
+            if (values[i] != 0) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Half-gain from the (already interpolated) thresholds, with the
+    /// Party scaling and low dip when asked. Rounded and clamped in one step.</summary>
+    private static float[] BandGains(int[] thresholds, bool party)
+    {
+        var gains = new float[Audiogram.Frequencies.Length];
+        for (int i = 0; i < thresholds.Length; i++)
+        {
+            double gain = EverydayScale * thresholds[i];
             if (party)
             {
+                int hz = Audiogram.Frequencies[i];
                 gain = gain * PartyScaleOfEveryday
                      - (hz <= PartyLowDipMaxHz ? PartyLowDipDb : 0);
             }

@@ -26,8 +26,8 @@ public sealed class ShellViewModelTests
 
     private sealed class FakeAudiogramStore : Echo.Core.Audiometry.IAudiogramStore
     {
-        public Echo.Core.Audiometry.Audiogram Load(Echo.Core.Audiometry.AudiogramKind kind)
-            => Echo.Core.Audiometry.Audiogram.Seed(kind);
+        public Echo.Core.Audiometry.Audiogram Load()
+            => Echo.Core.Audiometry.Audiogram.Seed();
 #pragma warning disable CS0067 // required by IAudiogramStore; the fake never raises it
         public event EventHandler? Changed;
 #pragma warning restore CS0067
@@ -60,9 +60,7 @@ public sealed class ShellViewModelTests
         var audiograms = new FakeAudiogramStore();
         var profiles = new FakeEqProfileStore();
         var service = new Echo.Core.Audiometry.EqProfileService(audiograms, profiles);
-        var settings = new SettingsViewModel(new Echo.Core.Audiometry.JsonEditingWindowStore(
-            System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"echo-shell-tests-{Guid.NewGuid():N}")),
-            new FakeViewOptions());
+        var settings = new SettingsViewModel(new FakeViewOptions());
         var editor = new EqEditorViewModel(profiles, nav, service, settings);
         var eq = new EqProfilesViewModel(profiles, editor, nav);
         var about = new AboutViewModel();            // any deeper (drawer-only) page works

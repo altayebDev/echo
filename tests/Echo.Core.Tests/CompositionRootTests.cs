@@ -43,9 +43,8 @@ public sealed class CompositionRootTests
 
     private sealed class FakeStore : IAudiogramStore
     {
-        public Audiogram Patient { get; set; } = Audiogram.Seed(AudiogramKind.Patient);
-        public Audiogram Normal { get; set; } = Audiogram.Seed(AudiogramKind.Normal);
-        public Audiogram Load(AudiogramKind kind) => kind == AudiogramKind.Patient ? Patient : Normal;
+        public Audiogram Patient { get; set; } = Audiogram.Seed();
+        public Audiogram Load() => Patient;
 #pragma warning disable CS0067 // required by IAudiogramStore; the fake never raises it
         public event EventHandler? Changed;
 #pragma warning restore CS0067
@@ -76,14 +75,6 @@ public sealed class CompositionRootTests
         public void Delete(Guid id) => Profiles.RemoveAll(p => p.Id == id);
     }
 
-    private sealed class FakeWindow : IEditingWindow
-    {
-        public bool CanEditNormal => false;
-        public DateTimeOffset? UntilUtc => null;
-        public void EnableFor(TimeSpan duration) { }
-        public void Disable() { }
-    }
-
     private sealed class FakeViewOptions : IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
@@ -104,7 +95,6 @@ public sealed class CompositionRootTests
         {
             services.AddSingleton<IAudioEngine>(new FakeEngine());
             services.AddSingleton<IAudiogramStore>(new FakeStore());
-            services.AddSingleton<IEditingWindow>(new FakeWindow());
             services.AddSingleton<IViewOptions>(new FakeViewOptions());
             services.AddSingleton<IEqProfileStore>(new FakeEqProfileStore());
             services.AddSingleton<IHeadsetMonitor>(new FakeHeadset());

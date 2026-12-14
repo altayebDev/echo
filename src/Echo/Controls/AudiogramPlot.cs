@@ -17,28 +17,23 @@ namespace Echo.Controls;
 /// <summary>
 /// Draws an audiogram: the left ear (blue, X markers) and right ear (red, O
 /// markers) threshold curves over the fixed audiogram frequencies, log-spaced
-/// on the x axis, dB HL from −10 (top) to 120 (bottom) on the y axis. An
-/// optional reference series (the normal-hearing audiogram) is drawn as a
-/// dashed grey line behind the curves. The extended frequencies (125 Hz,
-/// 3 kHz) are drawn only when ShowExtended is set — hidden ones are excluded
-/// from the axis entirely so the visible bands keep a familiar spread.
-/// Redraws live: it observes the bound collection and every row's
-/// LeftDb/RightDb property.
+/// on the x axis, dB HL from −10 (top) to 120 (bottom) on the y axis. The
+/// extended frequencies (125 Hz, 3 kHz) are drawn only when ShowExtended is
+/// set — hidden ones are excluded from the axis entirely so the visible bands
+/// keep a familiar spread. Redraws live: it observes the bound collection and
+/// every row's LeftDb/RightDb property.
 /// </summary>
 public sealed class AudiogramPlot : Control
 {
     public static readonly StyledProperty<IEnumerable?> RowsProperty =
         AvaloniaProperty.Register<AudiogramPlot, IEnumerable?>(nameof(Rows));
 
-    public static readonly StyledProperty<IEnumerable?> ReferenceProperty =
-        AvaloniaProperty.Register<AudiogramPlot, IEnumerable?>(nameof(Reference));
-
     public static readonly StyledProperty<bool> ShowExtendedProperty =
         AvaloniaProperty.Register<AudiogramPlot, bool>(nameof(ShowExtended));
 
     static AudiogramPlot()
     {
-        AffectsRender<AudiogramPlot>(RowsProperty, ReferenceProperty, ShowExtendedProperty);
+        AffectsRender<AudiogramPlot>(RowsProperty, ShowExtendedProperty);
     }
 
     /// <summary>ItemsSource of AudiogramRowViewModel (or anything with Hz, LeftDb, RightDb).</summary>
@@ -46,13 +41,6 @@ public sealed class AudiogramPlot : Control
     {
         get => GetValue(RowsProperty);
         set => SetValue(RowsProperty, value);
-    }
-
-    /// <summary>ItemsSource of FrequencyThresholds drawn as the dashed reference.</summary>
-    public IEnumerable? Reference
-    {
-        get => GetValue(ReferenceProperty);
-        set => SetValue(ReferenceProperty, value);
     }
 
     /// <summary>Whether the extended frequencies (125 Hz / 3 kHz) get their own
@@ -74,7 +62,7 @@ public sealed class AudiogramPlot : Control
             ObserveRows(change.NewValue as IEnumerable);
         }
 
-        if (change.Property == RowsProperty || change.Property == ReferenceProperty)
+        if (change.Property == RowsProperty)
         {
             InvalidateVisual();
         }
@@ -140,7 +128,6 @@ public sealed class AudiogramPlot : Control
         var gridBrush = new SolidColorBrush(Color.FromUInt32(0x1E000000));
         var minorGridBrush = new SolidColorBrush(Color.FromUInt32(0x10000000));
         var labelBrush = new SolidColorBrush(Color.FromUInt32(0x99000000));
-        var referenceBrush = new SolidColorBrush(Color.FromUInt32(0x8A808080));
         var leftBrush = new SolidColorBrush(Color.FromUInt32(0xFF1565C0));   // blue, left ear
         var rightBrush = new SolidColorBrush(Color.FromUInt32(0xFFC62828));  // red, right ear
 
@@ -173,16 +160,6 @@ public sealed class AudiogramPlot : Control
 
         // Curves + markers, clipped to the plot area.
         var clip = context.PushClip(new Rect(padLeft, padTop, plotW, plotH));
-
-        if (Reference is not null)
-        {
-            Point[] pts = Reference.OfType<FrequencyThresholds>()
-                .Where(r => frequencies.Contains(r.Hz))
-                .OrderBy(r => r.Hz)
-                .Select(r => new Point(X(r.Hz), Y((r.LeftDb + r.RightDb) / 2.0)))
-                .ToArray();
-            DrawCurve(context, pts, new Pen(referenceBrush, 1.5, new DashStyle([4, 3], 0)), null, referenceBrush);
-        }
 
         List<AudiogramRowViewModel> rows = Rows?.OfType<AudiogramRowViewModel>()
             .Where(r => frequencies.Contains(r.Hz))

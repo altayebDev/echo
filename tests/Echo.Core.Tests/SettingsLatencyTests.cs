@@ -15,14 +15,6 @@ namespace Echo.Core.Tests;
 /// </summary>
 public sealed class SettingsLatencyTests
 {
-    private sealed class FakeEditingWindow : IEditingWindow
-    {
-        public bool CanEditNormal => false;
-        public DateTimeOffset? UntilUtc => null;
-        public void EnableFor(TimeSpan duration) { }
-        public void Disable() { }
-    }
-
     private sealed class FakeViewOptions : IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
@@ -53,7 +45,7 @@ public sealed class SettingsLatencyTests
     }
 
     private static SettingsViewModel Build(ILatencyProbe? probe, IAudioEngine? engine) =>
-        new(new FakeEditingWindow(), new FakeViewOptions(),
+        new(new FakeViewOptions(),
             latencyProbe: probe, engine: engine);
 
     [Fact]

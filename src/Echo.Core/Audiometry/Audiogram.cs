@@ -4,19 +4,17 @@ using System.Linq;
 
 namespace Echo.Core.Audiometry;
 
-public enum AudiogramKind { Patient, Normal }
-
 public sealed record FrequencyThresholds(int Hz, int LeftDb, int RightDb);
 
 public sealed record Audiogram(
-    AudiogramKind Kind,
     DateTimeOffset SavedAt,
     IReadOnlyList<FrequencyThresholds> Rows)
 {
     // Fixed set — Phase 4 maps these 1:1 onto the 9 EQ bands. Never grow or reorder.
     // 125 Hz and 3 kHz are the standard-audiometry extras: measured and stored like
     // any other row, but hidden in the UI until the user opts in (page menu or
-    // Settings) — most home sessions never touch them.
+    // Settings) — most home sessions never touch them, so their rows stay at the
+    // seed value and the prescription treats 0 as "never measured" (Patch 14).
     public static readonly int[] Frequencies = { 125, 250, 500, 1000, 2000, 3000, 4000, 6000, 8000 };
 
     /// <summary>Frequencies hidden in the UI unless the user opts in.</summary>
@@ -40,14 +38,14 @@ public sealed record Audiogram(
         hz >= 1000 ? (hz / 1000).ToString(CultureInfo.InvariantCulture) + "k"
                    : hz.ToString(CultureInfo.InvariantCulture);
 
-    // Audiometric zero: 0 dB HL is the average normal-hearing threshold at
-    // every audiometric frequency — dB HL is already referenced to it, so the
-    // Normal-hearing page starts as a flat 0 line. Patient and Normal seeds
-    // are identical on purpose: the prescription gain is half of
-    // (patient − normal), so a fresh install must prescribe 0 dB on every
-    // band until the user actually measures.
-    public static Audiogram Seed(AudiogramKind kind) => new(
-        kind, DateTimeOffset.UtcNow, new[]
+    // The seed is 0 dB HL on every band — audiometric zero. Two roles, one
+    // value: dB HL is referenced to the average normal-hearing threshold, so
+    // zero IS the normal-hearing reference line, and a fresh install has no
+    // measured data at all. Prescription reads a 0 row as "never measured" and
+    // fills it from the measured neighbours, so the seed curve prescribes
+    // exactly 0 dB on every band until the user actually measures.
+    public static Audiogram Seed() => new(
+        DateTimeOffset.UtcNow, new[]
         {
             new FrequencyThresholds(125,  0, 0),
             new FrequencyThresholds(250,  0, 0),

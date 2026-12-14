@@ -42,14 +42,6 @@ public sealed class EqEditorViewModelTests
         public bool IsHeadsetConnected => Connected;
     }
 
-    private sealed class FakeEditingWindow : IEditingWindow
-    {
-        public bool CanEditNormal => false;
-        public DateTimeOffset? UntilUtc => null;
-        public void EnableFor(TimeSpan duration) { }
-        public void Disable() { }
-    }
-
     private sealed class FakeViewOptions : IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
@@ -76,7 +68,7 @@ public sealed class EqEditorViewModelTests
             Audiograms = new JsonAudiogramStore(dir);
             Profiles = new JsonEqProfileStore(dir);
             Service = new EqProfileService(Audiograms, Profiles, EqStage);
-            var settings = new SettingsViewModel(new FakeEditingWindow(), new FakeViewOptions
+            var settings = new SettingsViewModel(new FakeViewOptions
             {
                 ShowExtendedFrequencies = showExtended,
             });

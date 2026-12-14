@@ -12,14 +12,16 @@ namespace Echo.Core.Audiometry;
 /// 1. Seed — a fresh install gets two generated profiles:
 ///      "Everyday -auto" (active) = the plain half-gain prescription.
 ///      "Party -auto"             = Everyday ×0.6 with the −4 dB low dip.
-///    Auto profiles regenerate whenever the audiograms change and can be
+///    Auto profiles regenerate whenever the audiogram changes and can be
 ///    recreated from Settings; they are derived data, never hand-edited.
 ///
-/// 2. Regenerate — recompute both auto curves from the current patient and
-///    normal audiograms (worst ear, per the mono pipeline). Existing autos are
+/// 2. Regenerate — recompute both auto curves from the current patient
+///    audiogram (worst ear, per the mono pipeline). Existing autos are
 ///    updated in place so their identity and active state survive; missing
 ///    ones are recreated (that is also how Settings "Regenerate" undoes a
-///    delete).
+///    delete). Startup always regenerates: derived data must track the
+///    prescription rule of the running build, not the one that wrote the
+///    stored curves (Patch 14 changed that rule).
 ///
 /// 3. Apply — push the active profile's Q and worst-ear band gains into the
 ///    pipeline's EqualizerStage. Runs at startup, after every profile-store
@@ -80,29 +82,25 @@ public sealed class EqProfileService : IDisposable
         }
     }
 
-    /// <summary>Runs once at composition-root start: seeds the autos on first
-    /// run and puts the active profile on the engine.</summary>
+    /// <summary>Runs once at composition-root start: seeds/refreshes the autos
+    /// (always — they are derived data and must follow the running build's
+    /// prescription rule) and puts the active profile on the engine.</summary>
     public void Initialize()
     {
-        if (_profiles.LoadAll().Count == 0)
-        {
-            RegenerateAutos();
-        }
-
+        RegenerateAutos();
         ApplyActiveToEngine();
     }
 
-    /// <summary>Recomputes the auto profiles from the current audiograms.
+    /// <summary>Recomputes the auto profiles from the current patient audiogram.
     /// Preserves each auto's identity and active flag; recreates deleted ones.</summary>
     public void RegenerateAutos()
     {
-        Audiogram patient = _audiograms.Load(AudiogramKind.Patient);
-        Audiogram normal = _audiograms.Load(AudiogramKind.Normal);
+        Audiogram patient = _audiograms.Load();
 
         // Prescription.Everyday/Party default to PrescriptionEar.Worst — the
         // mono pipeline's never-under-amplify curve.
-        int[] everyday = WholeDb(Prescription.Everyday(patient, normal));
-        int[] party = WholeDb(Prescription.Party(patient, normal));
+        int[] everyday = WholeDb(Prescription.Everyday(patient));
+        int[] party = WholeDb(Prescription.Party(patient));
 
         IReadOnlyList<EqProfile> all = _profiles.LoadAll();
         List<EqProfile> autos = all.Where(p => p.IsAuto).ToList();
@@ -113,7 +111,8 @@ public sealed class EqProfileService : IDisposable
     }
 
     /// <summary>Deletes both auto profiles (Settings). They come back the next
-    /// time the audiogram changes or Regenerate runs — derived data always can.</summary>
+    /// time the audiogram changes, at the next start, or via Regenerate —
+    /// derived data always can.</summary>
     public void DeleteAutos()
     {
         foreach (EqProfile auto in _profiles.LoadAll().Where(p => p.IsAuto))

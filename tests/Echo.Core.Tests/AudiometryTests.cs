@@ -11,8 +11,8 @@ namespace Echo.Core.Tests;
 
 public sealed class JsonAudiogramStoreTests
 {
-    private static Audiogram Custom(AudiogramKind kind) => new(
-        kind, new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero),
+    private static Audiogram Custom() => new(
+        new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero),
         Audiogram.Frequencies.Select((hz, i) => new FrequencyThresholds(hz, 10 + i * 5, 20 + i * 5)).ToList());
 
     [Fact]
@@ -22,10 +22,10 @@ public sealed class JsonAudiogramStoreTests
         try
         {
             var store = new JsonAudiogramStore(dir);
-            Audiogram saved = Custom(AudiogramKind.Patient);
+            Audiogram saved = Custom();
 
             store.Save(saved);
-            Audiogram loaded = store.Load(AudiogramKind.Patient);
+            Audiogram loaded = store.Load();
 
             Assert.Equal(saved.Rows, loaded.Rows);
             // Save stamps "now" by design: the file records when it was written.
@@ -44,9 +44,9 @@ public sealed class JsonAudiogramStoreTests
         try
         {
             var store = new JsonAudiogramStore(dir);
-            Audiogram loaded = store.Load(AudiogramKind.Normal);
+            Audiogram loaded = store.Load();
 
-            Assert.Equal(Audiogram.Seed(AudiogramKind.Normal).Rows, loaded.Rows);
+            Assert.Equal(Audiogram.Seed().Rows, loaded.Rows);
         }
         finally
         {
@@ -65,7 +65,7 @@ public sealed class JsonAudiogramStoreTests
 
             var store = new JsonAudiogramStore(dir);
 
-            Assert.Equal(Audiogram.Seed(AudiogramKind.Patient).Rows, store.Load(AudiogramKind.Patient).Rows);
+            Assert.Equal(Audiogram.Seed().Rows, store.Load().Rows);
         }
         finally
         {
@@ -105,10 +105,10 @@ public sealed class JsonAudiogramStoreTests
                 [12, 22, 32, 42, 52, 62, 72], [15, 25, 35, 45, 55, 65, 75]));
 
             var store = new JsonAudiogramStore(dir);
-            Audiogram loaded = store.Load(AudiogramKind.Patient);
+            Audiogram loaded = store.Load();
 
             Assert.Equal(Audiogram.Frequencies, loaded.Rows.Select(r => r.Hz));
-            IReadOnlyList<FrequencyThresholds> seed = Audiogram.Seed(AudiogramKind.Patient).Rows;
+            IReadOnlyList<FrequencyThresholds> seed = Audiogram.Seed().Rows;
             Assert.Equal(12, loaded.Rows.Single(r => r.Hz == 250).LeftDb);
             Assert.Equal(75, loaded.Rows.Single(r => r.Hz == 8000).RightDb);
             Assert.Equal(seed.Single(r => r.Hz == 125).LeftDb, loaded.Rows.Single(r => r.Hz == 125).LeftDb);
@@ -129,14 +129,14 @@ public sealed class JsonAudiogramStoreTests
             Directory.CreateDirectory(dir);
             // 1000 Hz has an out-of-range value; 1750 Hz is not an audiometric
             // row; everything else must survive.
-            WriteFile(dir, "normal.json", OldSevenRowFile(
+            WriteFile(dir, "patient.json", OldSevenRowFile(
                 [12, 22, 999, 42, 52, 62, 72], [15, 25, 35, 45, 55, 65, 75],
                 extraRowsJson: "{\"Hz\":1750,\"Left\":5,\"Right\":5}"));
 
             var store = new JsonAudiogramStore(dir);
-            Audiogram loaded = store.Load(AudiogramKind.Normal);
+            Audiogram loaded = store.Load();
 
-            IReadOnlyList<FrequencyThresholds> seed = Audiogram.Seed(AudiogramKind.Normal).Rows;
+            IReadOnlyList<FrequencyThresholds> seed = Audiogram.Seed().Rows;
             Assert.Equal(12, loaded.Rows.Single(r => r.Hz == 250).LeftDb);
             Assert.Equal(seed.Single(r => r.Hz == 1000).LeftDb, loaded.Rows.Single(r => r.Hz == 1000).LeftDb);
             Assert.DoesNotContain(loaded.Rows, r => r.Hz == 1750);
@@ -147,77 +147,21 @@ public sealed class JsonAudiogramStoreTests
             Directory.Delete(dir, recursive: true);
         }
     }
-}
-
-public sealed class JsonEditingWindowStoreTests
-{
-    private static string FreshDir() =>
-        Path.Combine(Path.GetTempPath(), "echo-tests-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public void EnableFor_opens_the_window_and_persists_across_instances()
+    public void A_leftover_normal_file_from_an_older_build_is_ignored()
     {
-        string dir = FreshDir();
-        try
-        {
-            var first = new JsonEditingWindowStore(dir);
-            Assert.False(first.CanEditNormal);
-
-            first.EnableFor(TimeSpan.FromHours(24));
-
-            Assert.True(first.CanEditNormal);
-
-            var second = new JsonEditingWindowStore(dir);   // simulates an app restart
-            Assert.True(second.CanEditNormal);
-            Assert.NotNull(second.UntilUtc);
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void Disable_closes_the_window_and_persists_across_instances()
-    {
-        string dir = FreshDir();
-        try
-        {
-            var first = new JsonEditingWindowStore(dir);
-            first.EnableFor(TimeSpan.FromHours(24));
-            Assert.True(first.CanEditNormal);
-
-            first.Disable();
-
-            Assert.False(first.CanEditNormal);
-            Assert.Null(first.UntilUtc);
-
-            var second = new JsonEditingWindowStore(dir);   // simulates an app restart
-            Assert.False(second.CanEditNormal);             // a restart must not resurrect it
-            Assert.Null(second.UntilUtc);
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void Expired_window_is_closed()
-    {
-        string dir = FreshDir();
+        // Pre-Patch-14 installs carry a normal.json next to patient.json. The
+        // store must not read it — the patient file alone feeds everything.
+        string dir = Path.Combine(Path.GetTempPath(), "echo-tests-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(dir);
-            File.WriteAllText(Path.Combine(dir, "editwindow.json"),
-                """{"NormalEditingUntilUtc": "2020-01-01T00:00:00Z"}""");
+            File.WriteAllText(Path.Combine(dir, "normal.json"), "{ this is not json");
 
-            var store = new JsonEditingWindowStore(dir);
+            var store = new JsonAudiogramStore(dir);
 
-            // The timestamp is still stored; it is the derived CanEditNormal that closes.
-            Assert.NotNull(store.UntilUtc);
-            Assert.True(store.UntilUtc!.Value < DateTimeOffset.UtcNow);
-            Assert.False(store.CanEditNormal);
+            Assert.Equal(Audiogram.Seed().Rows, store.Load().Rows);
         }
         finally
         {
@@ -228,16 +172,6 @@ public sealed class JsonEditingWindowStoreTests
 
 public sealed class SettingsViewModelTests
 {
-    private sealed class FakeEditingWindow : IEditingWindow
-    {
-        public bool Open;
-        public int EnableCount, DisableCount;
-        public bool CanEditNormal => Open;
-        public DateTimeOffset? UntilUtc => Open ? DateTimeOffset.UtcNow + TimeSpan.FromHours(24) : null;
-        public void EnableFor(TimeSpan duration) { Open = true; EnableCount++; }
-        public void Disable() { Open = false; DisableCount++; }
-    }
-
     private sealed class FakeViewOptions : IViewOptions
     {
         public bool ShowExtendedFrequencies { get; set; }
@@ -245,54 +179,9 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public void ToggleNormalEditing_opens_a_24h_window_when_locked()
-    {
-        var window = new FakeEditingWindow();
-        var vm = new SettingsViewModel(window, new FakeViewOptions());
-        Assert.False(vm.CanEditNormal);
-
-        vm.ToggleNormalEditingCommand.Execute(null);
-
-        Assert.True(vm.CanEditNormal);
-        Assert.NotNull(vm.NormalEditingUntil);
-        Assert.Equal(1, window.EnableCount);
-        Assert.Equal(0, window.DisableCount);
-    }
-
-    [Fact]
-    public void ToggleNormalEditing_locks_again_when_open()
-    {
-        var window = new FakeEditingWindow();
-        var vm = new SettingsViewModel(window, new FakeViewOptions());
-        vm.ToggleNormalEditingCommand.Execute(null);   // on
-        Assert.True(vm.CanEditNormal);
-
-        vm.ToggleNormalEditingCommand.Execute(null);   // off
-
-        Assert.False(vm.CanEditNormal);
-        Assert.Equal("Editing is locked.", vm.NormalEditingUntil);
-        Assert.Equal(1, window.EnableCount);
-        Assert.Equal(1, window.DisableCount);
-    }
-
-    [Fact]
-    public void ToggleNormalEditing_reopens_after_manual_lock()
-    {
-        var window = new FakeEditingWindow();
-        var vm = new SettingsViewModel(window, new FakeViewOptions());
-        vm.ToggleNormalEditingCommand.Execute(null);   // on
-        vm.ToggleNormalEditingCommand.Execute(null);   // off
-
-        vm.ToggleNormalEditingCommand.Execute(null);   // on again
-
-        Assert.True(vm.CanEditNormal);
-        Assert.Equal(2, window.EnableCount);
-    }
-
-    [Fact]
     public void ShowExtended_defaults_to_hidden()
     {
-        var vm = new SettingsViewModel(new FakeEditingWindow(), new FakeViewOptions());
+        var vm = new SettingsViewModel(new FakeViewOptions());
 
         Assert.False(vm.ShowExtended);
     }
@@ -301,7 +190,7 @@ public sealed class SettingsViewModelTests
     public void ToggleShowExtended_flips_and_writes_through_to_the_store()
     {
         var options = new FakeViewOptions();
-        var vm = new SettingsViewModel(new FakeEditingWindow(), options);
+        var vm = new SettingsViewModel(options);
 
         vm.ToggleShowExtendedCommand.Execute(null);
 
@@ -319,7 +208,7 @@ public sealed class SettingsViewModelTests
     {
         var options = new FakeViewOptions { ShowExtendedFrequencies = true };
 
-        var vm = new SettingsViewModel(new FakeEditingWindow(), options);
+        var vm = new SettingsViewModel(options);
 
         Assert.True(vm.ShowExtended);
     }

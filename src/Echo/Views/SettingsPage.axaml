@@ -22,27 +22,13 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Text="Auto EQ profiles" FontWeight="SemiBold"/>
-          <TextBlock Text="The two generated profiles (&quot;Everyday -auto&quot;, &quot;Party -auto&quot;) follow your audiograms automatically: every accepted audiogram edit regenerates them. Regenerate applies the current audiograms right now; Delete removes them until the next change."
+          <TextBlock Text="The two generated profiles (&quot;Everyday -auto&quot;, &quot;Party -auto&quot;) follow your audiogram automatically: every accepted audiogram edit regenerates them. Regenerate applies the current audiogram right now; Delete removes them until the next change."
                      Opacity="0.7" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="Regenerate" Command="{Binding RegenerateAutoEqCommand}"/>
             <Button Content="Delete auto profiles" Command="{Binding DeleteAutoEqCommand}"/>
           </StackPanel>
           <TextBlock Text="{Binding EqNote}" Opacity="0.6" TextWrapping="Wrap"/>
-        </StackPanel>
-      </Border>
-
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Text="Normal-hearing audiogram" FontWeight="SemiBold"/>
-          <TextBlock Text="The reference (normal) audiogram is normally read-only. Unlock it here to correct the reference values — the window stays open for 24 hours and then closes by itself."
-                     Opacity="0.7" TextWrapping="Wrap"/>
-          <ToggleSwitch Content="Allow editing (24 h)"
-                        IsChecked="{Binding CanEditNormal, Mode=OneWay}"
-                        Command="{Binding ToggleNormalEditingCommand}"/>
-          <TextBlock Text="{Binding NormalEditingUntil}" Opacity="0.6" TextWrapping="Wrap"/>
-          <TextBlock Text="Tapping the switch locks the reference again immediately; the window also closes by itself after 24 hours."
-                     FontSize="11" Opacity="0.5" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
 

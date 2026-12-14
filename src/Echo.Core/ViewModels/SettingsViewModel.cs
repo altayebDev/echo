@@ -1,4 +1,3 @@
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
@@ -8,33 +7,29 @@ using Echo.Core.Settings;
 namespace Echo.Core.ViewModels;
 
 /// <summary>Settings. Phase 5 brings full persistence and presets; for now the
-/// page hosts the 24-hour editing window for the normal-hearing audiogram,
-/// the extended-frequency visibility preference (125 Hz / 3 kHz), the auto
-/// EQ profile controls and the Phase 5.1 ambient auto-switch toggle.
+/// page hosts the extended-frequency visibility preference (125 Hz / 3 kHz),
+/// the auto EQ profile controls and the Phase 5.1 ambient auto-switch toggle.
 /// SettingsViewModel owns the IViewOptions-backed preferences so every card
 /// and the pages that mirror them share one source of truth.</summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {
-    private readonly IEditingWindow _editingWindow;
     private readonly IViewOptions _viewOptions;
     private readonly EqProfileService? _eqService;
     private readonly ILatencyProbe? _latencyProbe;
     private readonly IAudioEngine? _engine;
     private readonly AmbientAutoSwitchService? _ambient;
 
-    public SettingsViewModel(IEditingWindow editingWindow, IViewOptions viewOptions,
+    public SettingsViewModel(IViewOptions viewOptions,
         EqProfileService? eqService = null,
         ILatencyProbe? latencyProbe = null,
         IAudioEngine? engine = null,
         AmbientAutoSwitchService? ambient = null)
     {
-        _editingWindow = editingWindow;
         _viewOptions = viewOptions;
         _eqService = eqService;
         _latencyProbe = latencyProbe;
         _engine = engine;
         _ambient = ambient;
-        RefreshWindow();
         ShowExtended = _viewOptions.ShowExtendedFrequencies;
         if (ambient is not null)
         {
@@ -67,52 +62,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public partial string? EqNote { get; set; }
 
     /// <summary>Recreates/refreshes both "-auto" profiles from the current
-    /// audiograms — also the way back after deleting them.</summary>
+    /// patient audiogram — also the way back after deleting them.</summary>
     [RelayCommand]
     private void RegenerateAutoEq()
     {
         _eqService?.RegenerateAutos();
-        EqNote = "Auto profiles regenerated from the current audiograms (Everyday -auto is active unless another profile is).";
+        EqNote = "Auto profiles regenerated from the current audiogram (Everyday -auto is active unless another profile is).";
     }
 
     /// <summary>Deletes both "-auto" profiles. They are derived data: they come
-    /// back automatically the next time an audiogram changes.</summary>
+    /// back automatically the next time the audiogram changes.</summary>
     [RelayCommand]
     private void DeleteAutoEq()
     {
         _eqService?.DeleteAutos();
-        EqNote = "Auto profiles removed. They will come back when an audiogram changes, or via Regenerate.";
-    }
-
-    /// <summary>True while the 24-hour normal-hearing editing window is open.
-    /// Re-read on every access, so it self-corrects after the window expires.</summary>
-    public bool CanEditNormal => _editingWindow.CanEditNormal;
-
-    [ObservableProperty]
-    public partial string? NormalEditingUntil { get; set; }
-
-    [RelayCommand]
-    private void ToggleNormalEditing()
-    {
-        if (_editingWindow.CanEditNormal)
-        {
-            _editingWindow.Disable();
-        }
-        else
-        {
-            _editingWindow.EnableFor(TimeSpan.FromHours(24));
-        }
-
-        OnPropertyChanged(nameof(CanEditNormal));
-        RefreshWindow();
-    }
-
-    private void RefreshWindow()
-    {
-        NormalEditingUntil = _editingWindow.CanEditNormal
-            // Explicit CurrentCulture: display text, so localized day/month names are intended.
-            ? "Editing is open until " + _editingWindow.UntilUtc?.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture) + "."
-            : "Editing is locked.";
+        EqNote = "Auto profiles removed. They will come back when the audiogram changes, or via Regenerate.";
     }
 
     // ---- Ambient auto-switch (Phase 5.1) ------------------------------------

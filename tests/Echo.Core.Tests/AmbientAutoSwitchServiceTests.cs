@@ -21,15 +21,13 @@ public sealed class AmbientAutoSwitchServiceTests
 {
     private sealed class FakeAudiogramStore : IAudiogramStore
     {
-        public Audiogram Patient { get; set; } = Audiogram.Seed(AudiogramKind.Patient);
-        public Audiogram Normal { get; set; } = Audiogram.Seed(AudiogramKind.Normal);
+        public Audiogram Patient { get; set; } = Audiogram.Seed();
 
-        public Audiogram Load(AudiogramKind kind) => kind == AudiogramKind.Patient ? Patient : Normal;
+        public Audiogram Load() => Patient;
 
         public void Save(Audiogram audiogram)
         {
-            if (audiogram.Kind == AudiogramKind.Patient) Patient = audiogram;
-            else Normal = audiogram;
+            Patient = audiogram;
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
@@ -70,14 +68,6 @@ public sealed class AmbientAutoSwitchServiceTests
     {
         public bool ShowExtendedFrequencies { get; set; }
         public bool AmbientAutoSwitchEnabled { get; set; }
-    }
-
-    private sealed class FakeEditingWindow : IEditingWindow
-    {
-        public bool CanEditNormal => false;
-        public DateTimeOffset? UntilUtc => null;
-        public void EnableFor(TimeSpan duration) { }
-        public void Disable() { }
     }
 
     private sealed class FakeEngine : IAudioEngine
@@ -305,7 +295,7 @@ public sealed class AmbientAutoSwitchServiceTests
     public void The_settings_toggle_flips_and_persists()
     {
         var h = new Harness();
-        var settings = new SettingsViewModel(new FakeEditingWindow(), h.Options, ambient: h.Service);
+        var settings = new SettingsViewModel(h.Options, ambient: h.Service);
         Assert.False(settings.AmbientAutoSwitch);
 
         settings.ToggleAmbientAutoCommand.Execute(null);
