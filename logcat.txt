@@ -540,4 +540,6 @@ Note: log switch off, only log_main and log_events will have logs!
 12-14 10:29:33.407 11654 12408 I echo    : [echo] underrun delta +1 (total 524) at t=22854 ms
 12-14 10:29:33.449 11654 12408 I echo    : [echo] underrun delta +1 (total 525) at t=22895 ms
 12-14 10:29:33.477 11654 12408 I echo    : [echo] pipeline pace: 35052 frames/s (73%) · ring 8192/8192 · sink buffered ~0/8208 frames · sink underruns 525
-12-14 10:29:33.478 11654 11654 I echo    : [echo] pipeline
+12-14 10:29:33.478 11654 11654 I echo    : [echo] pipeline stopped · frames 816000 · ring overruns 602 · ring starves 0 · sink underruns 525
+12-14 10:29:33.542 11654 11654 I echo    : [echo] mic stopped · device-side overruns: 0
+12-14 10:29:33.588 11654 11654 I echo    : [echo] headset stopped · underruns: 526
