@@ -1,270 +1,166 @@
-Echo — Phase 5 plan
+Patch 11 — Phase 5.1 howl guard: real feedback suppression + wired-first routing
 
-Phase 4 is closed: 4.1 nine-band EQ, 4.2 half-gain prescription, 4.3 auto
-profiles + editor, 4.4 soft limiter + latency measurement — all pushed,
-on-device verified (Settings latency card, loud passage at high volume through
-the limiter). Phase 5 takes the three candidates you named, in this order:
+Base: applies on phase 5.1 device feedback: feedback howl guard on Home
+(after Patch 10). 4 files, +973/−42. Two new files, two Android files changed.
+The diagnosis: why the whistle survived Patch 10
 
-    5.1 Ambient auto-switching — the app listens to the room and switches
-    EQ profiles by itself (Everyday ↔ Party).
-    5.2 Per-band compression — the recruitment story: loud frequency regions
-    get compressed, quiet regions keep their boost.
-    5.3 Desktop loopback EQ — amplify system audio on the desktop head
-    instead of (or besides) the microphone.
-    5.4 Settings persistence & safety limits — the promise the Settings page
-    hint has been making since Phase 3, plus pipeline housekeeping.
-    5.5 Feedback management — added after the first 5.1 device trial
-    (the "noisy whistle"): Home warning shipped in Patch 10; a howl auto-duck
-    safety net and an optional AEC capture-source experiment come here.
+Patch 10 was a warning banner, not a fix — the howl was expected to survive
+it. But your threshold report turned it from "expected physics" into
+actionable data, because it pinned the two things that make the loop take off
+far below where Patch 10's README said it should:
 
-Same working rules as Phase 4: one sub-phase = one patch = one commit; engine
-logic lives in Echo.Core so Desktop and Android get it identically; every
-patch lands with the test suite green (152 tests as of 4.4) and is followed
-by an on-device trial before the next one starts.
+    Android's stock mic AGC is part of the loop. AudioSource.Mic runs
+    with AutomaticGainControl on by default on most devices — roughly +20 dB
+    of automatic gain inside the feedback path, on top of whatever the
+    sliders do. That is why with the normal-hearing profile at 0 the phone
+    howled even below 100 % master volume: unity electronic gain + AGC is
+    not unity loop gain. With your 10 : 25 profile the EQ boost stacks on top,
+    so the loop crosses 1 just above 100 % — exactly what you measured.
+    A static gain cap cannot fix a loop that oscillates at one frequency.
+    The howl is a single ringing frequency where the loop gain reaches 1; the
+    4.4 limiter only catches the result (near-full-scale peaks), and pulling
+    master volume down throws away all amplification to kill one frequency.
+    Hearing aids break the loop at that frequency — a notch.
 
-    Status update (after the first 5.1 device trial). 5.1 shipped as
-    Patch 8 but Patch 9 turned into a mandatory hotfix — the new startup line
-    closed a DI cycle (service → editor → settings → service) and the app died
-    on the splash screen. Patch 9 fixed it and made the composition-root tests
-    build the real graph. Patch 10 (unplanned, small) adds the Home feedback
-    warning after the "noisy whistle" report below; the remaining sub-phases
-    shift one patch number: 5.2 → Patch 11, 5.3 → Patch 12, 5.4 → Patch 13,
-    5.5 → Patch 14.
+What Patch 11 changes (4 files)
+1. src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs — NEW (the howl guard)
 
-5.1 Ambient auto-switching (Patch 8)
+An adaptive feedback (Larsen) suppressor, pure Echo.Core, chain position
+Classifier → EQ → Gain → Guard → Limiter:
 
-Idea. The phone already has the best scene sensor there is — the
-microphone that feeds the pipeline. A tiny analysis tap on the raw mic signal
-classifies the room, and when the scene changes the app activates the matching
-auto profile. Loud street / party / kitchen noise → Party -auto (less
-boost, low dip). Quiet room / conversation → Everyday -auto. No buttons:
-the EQ you tuned in 4.3 starts following your day.
+    Detection: a 1024-point FFT every 256 samples (~5.3 ms at 48 kHz, Hann
+    window). A howl looks nothing like speech or music: one spectral bin that is
+    ≥ 15 dB louder than its ±16-bin neighborhood, above a −40 dBFS absolute
+    floor, parked at the same frequency for 12 consecutive frames (~64 ms).
+    The 300 Hz–8 kHz detection band skips mains hum; speech vowels and music
+    harmonics breathe across bins and never satisfy the dwell.
+    Suppression: up to 6 biquad notches (RBJ peaking-EQ, −18 dB, Q 30 ≈
+    40 Hz wide at 1.2 kHz) planted on the offending bins. An 18 dB electronic
+    cut at exactly the ringing frequency drops the loop gain back below 1 —
+    the oscillation dies within tens of milliseconds while amplification
+    everywhere else is untouched. Each notch follows a slowly drifting howl
+    (± 3 bins) and is released 1.5 s after its tone stops feeding it.
+    Position rationale: after the master gain (it must see the boosted
+    signal that actually drives the speaker — that is what howls), before the
+    limiter (so the limiter's headroom is not wasted on a howl the notch is
+    about to remove). The detector listens to the raw input, not the filtered
+    output, so a planted notch can't "release and regrow" in a loop.
+    Cost: with no active notches the stage is bit-exact passthrough (the
+    samples are not even converted to float) — headphone listening pays
+    nothing. While guarding: one 1024-pt FFT per 5.3 ms ≈ 7 MFLOPS, zero
+    steady-state allocation. GuardChanged fires (audio thread) whenever a
+    notch is planted/released, for a future status chip.
 
-Design.
+2. src/Echo.Android/Audio/AndroidAudioSource.cs — routing + stock-effect discipline
 
-    AmbientScene — Quiet / Loud. Two classes, two auto profiles; richer
-    scene taxonomies (speech-in-noise, music) come later if 5.1 proves useful.
-    AmbientClassifierStage : IAudioStage — first in the chain
-    (Classifier → EQ → Gain → Limiter), analysis-only, bit-exact passthrough:
-    it reads samples, never writes them.
-        Per 100 ms chunk: RMS in dBFS of the raw mic signal (input-referred —
-        independent of the master volume slider, so it measures the room, not
-        the app's output).
-        1 s rolling window of chunk levels; window mean is the scene level.
-        Hysteresis: enter "loud" at ≥ −24 dBFS, go back to "quiet" only below
-        −32 dBFS. The 8 dB no-man's-land in between means a room hovering around
-        the threshold can never make the EQ flap.
-        Dwell: the window must sit on the other side for 3 s before a
-        switch — a passing truck or a shouted sentence doesn't yank your EQ;
-        moving into a genuinely loud place does, ~3 s after arrival.
-        Zero allocation in the steady state (pre-allocated window ring, sums only);
-        raises one SceneChanged event per actual scene change, on the audio
-        thread. Constants are public for on-device tuning.
-    AmbientAutoSwitchService (Echo.Core, next to EqProfileService):
-        On scene change: Loud → activate Party -auto, Quiet → activate
-        Everyday -auto — through the normal IEqProfileStore.Save, so the
-        single-active invariant, ApplyActiveToEngine, the EQ page list and the
-        editor all see exactly what a manual activation would have done.
-        Self-healing: if the target auto profile was deleted, it is
-        regenerated first (EqProfileService.RegenerateAutos), then activated.
-        Manual override wins: activating a user profile from the EQ page
-        turns auto-switching off (and the preference persists). The app never
-        overrides a sound you chose on purpose. Activating an auto profile by
-        hand is always allowed and doesn't disable anything.
-        Preview guard: while the EQ editor's live preview holds the engine,
-        switching is suspended (the pending scene is applied the moment the
-        editor hands the sound back) — the preview never gets stomped mid-slide.
-        Off by default; the flag persists (IViewOptions gains
-        AmbientAutoSwitchEnabled, same JSON file as the extended-frequencies
-        preference).
-    UI. Settings: "Ambient auto-switch" card with a toggle and a one-line
-    explanation. Home: a small status chip while amplification runs —
-    Ambient: quiet · Everyday -auto / Ambient: loud · Party -auto — so the
-    mechanism is visible, not magic. No chip when off or stopped.
-    Wiring. Both heads register AmbientClassifierStage (singleton, first
-    stage) and AmbientAutoSwitchService; App.OnFrameworkInitializationCompleted
-    calls its Initialize() right after EqProfileService.Initialize().
-    No head-side logic — all in Echo.Core.
+Start() no longer force-routes Bluetooth SCO on every launch. The route is
+now chosen by what is actually attached, in this order:
 
-Tests (+ ~20 → ~172). Bit-exact passthrough; level math (−20 dBFS sine
-measures ≈ −20); silence stays quiet; loud noise → Loud after the dwell;
-hysteresis (level wandering inside the 8 dB gap never switches); flips back
-after a quiet dwell; disabled service never switches; scene → correct auto
-profile activated; deleted auto is recreated then activated; manual user
-profile disables auto-switch and persists; preview suspension queues the
-switch until release.
+    Wired headset (3.5 mm with mic, or USB-C headset) → no SCO, no
+    communication device, no mode change at all. Full-band audio both ways,
+    Android routes MODE_NORMAL capture/playback to the cable by itself.
+    Wired headphones (no mic) → output on the cable, capture on the
+    built-in mic. No SCO.
+    Bluetooth headset connected → the existing SCO activation path,
+    unchanged (including its clear error when a connected headset refuses SCO).
+    Nothing attached → built-in mic + speaker, and Start succeeds
+    instead of throwing — previously "no Bluetooth headset found" blocked
+    Start entirely, which also blocked speaker-mode testing.
 
-On-device trial (after Patch 8). Enable in Settings, start amplification:
-silence → chip says quiet/Everyday; play loud music across the room → chip
-flips to loud/Party within a few seconds; leave the room → flips back. Toggle
-off → chip disappears, EQ stops moving.
-5.2 Per-band compression (Patch 9)
+Stock mic processing (both driven by the diagnosis above):
 
-Idea. The half-gain prescription is a static compromise, and the reason
-it's half is recruitment (documented in Prescription.cs): a damaged ear
-compresses loudness on its own, so full gain would hurt on loud passages.
-4.4's limiter only protects against clipping — it reacts at full scale, far
-above the comfortable range. Per-band compression closes that gap: quiet
-sounds keep their boost, loud sounds in a given frequency region get less.
-This is the WDRC (wide-dynamic-range compression) every hearing aid does.
+    AutomaticGainControl disabled on every route — the ~20 dB of
+    uninvited loop gain your below-100 % howl exposed. Your EQ + master slider
+    become the only gain authority (this also makes the volume slider's
+    behavior far more predictable).
+    AcousticEchoCanceler enabled on the open-speaker route only — it
+    subtracts a big chunk of the phone's own speaker from the mic signal
+    before the pipeline even sees it. Off with headsets, where the phone
+    speaker isn't the output and the passthrough should stay untouched.
 
-Design.
+3. src/Echo.Android/Audio/AndroidAudioModule.cs — wiring
 
-    3 frequency channels, not 9: low (≈ 125–750 Hz), mid (≈ 750 Hz–3 kHz),
-    high (≥ 3 kHz). Split with two 4th-order Linkwitz-Riley crossovers —
-    power-complementary by construction, so the recombined signal is
-    mathematically flat (verified by a test to ±0.5 dB), unlike summing nine
-    peaking filters which comb and phase-shift. 3 channels is where budget
-    hearing aids live (2–4 channels); the architecture allows more later by
-    adding crossovers, not by redesign.
-    Each channel: envelope follower (fast attack ≈ 5 ms, release ≈ 100 ms),
-    soft-knee compressor reusing the Zölzer curve machinery from
-    SoftLimiter (threshold ≈ −30 dBFS per channel, ratio 2:1), then the
-    compressed channels are summed back.
-    Chain position: EQ → Compressor → Gain → Limiter. The compressor
-    must see the EQ-shaped signal (that's the frequency balance the ear needs
-    help with) but act input-referred, before the master boost; the limiter
-    stays last as the never-exceed safety net.
-    No user-facing knob in 5.2 — same as the limiter in 4.4. Constants public;
-    a "compression strength" preference is a 5.4 candidate.
-    The classifier from 5.1 is untouched — compression and auto-switching are
-    orthogonal (one shapes dynamics, one picks the static curve).
+FeedbackSuppressorStage registered as a singleton and inserted between
+GainStage and SoftLimiterStage in the pipeline.
+4. tests/Echo.Core.Tests/FeedbackSuppressorStageTests.cs — NEW (+11 tests)
 
-Tests (+ ~18). Flat-sum through the crossover bank (pink noise,
-±0.5 dB); per-channel independence (low-band burst compresses, high band
-untouched); attack/release timing bounds; loud passage → less output gain
-than quiet passage in the same channel; limiter downstream sees reduced
-peaks; bit-exact silence; allocation-free steady state.
+Silence and noise (quiet and hot) pass through bit-exact with zero notches; a
+−20 dBFS howl at 1200 Hz gets one notch within ±100 Hz of the tone; the same
+window of audio shows ≥ 9 dB suppression; a howl over a broadband floor eats
+the howl and spares the floor; two distant howls get two notches; a notch is
+released after the tone stops; irregular burst sizes are handled; Reset
+clears memory; broken ctor config throws.
+What to expect on device
+Scenario
+	
+Before
+	
+After Patch 11
+Bluetooth headset, start listening	SCO route, AGC on, howl possible	same SCO route, AGC off, howl caught in ~0.1 s if it starts
+3.5 mm cable (BT also connected)	SCO toast, route hijacked off the cable, start failing	starts on the cable instantly, no SCO toast — full band, this is where the latency drop lives (SCO uplink ≈ 8 kHz + ~200 ms; wired ≈ 40–60 ms round trip)
+Nothing attached (speaker test)	"Bluetooth headset mic not found" error, no start	starts; a howl shows as a brief rising chirp, then the guard eats it; the Patch 10 amber warning still shows
+Whistle mapping test (your a/b)	howl below 100 % / above 100 %	the loop is broken at the ringing frequency — expect either no howl at all or a short chirp then suppression
 
-On-device trial. Speech in quiet (should feel unchanged), then the same
-speech against a loud fan / in traffic (louder consonants duck less harshly,
-no more ducking-by-volume-slider), and the 4.4 loud-passage test again —
-the limiter should barely engage now.
-5.3 Desktop loopback EQ (Patch 10)
+Two behavior notes, both deliberate:
 
-Idea. On the desktop head the microphone pipeline is for the room; the
-other big use case is amplifying what the computer plays — video calls,
-music, videos — through your own EQ curve. Loopback captures the system
-output stream directly, so no mic, no room noise, no feedback risk from the
-capture side (the usual headphone requirement still applies on the output
-side when boosting).
+    AGC off changes the raw loudness character of the mic (quieter, more
+    dynamic). That is correct for a hearing aid — but if some other app
+    sounded better with AGC, that is the difference, not a regression in the EQ.
+    The guard eats any sound that holds one narrow frequency, loud, for more
+    than ~64 ms — a sustained organ note or whistle in the content would get
+    notched for 1.5 s after it stops. That is the trade every non-AFC feedback
+    suppressor makes; the hold is short so speech is never affected.
 
-Design.
+Verification (sandbox)
 
-    Desktop-only, Windows-first: WASAPI loopback (AUDCLNT_STREAMFLAGS_LOOPBACK)
-    via a native shim — the desktop head already links PortAudio through
-    PortAudioRuntime, so the loopback source follows the same pattern (native
-    shim + IAudioSource-shaped adapter; PortAudio itself has no loopback
-    support). Linux/macOS: explicitly out of scope for 5.3 (no portable loopback
-    API; PipeWire's monitor devices would be a separate follow-up).
-    Stereo → mono: loopback is stereo; the pipeline is mono 48 kHz. A
-    downmix stage (L+R)/2 sits at the head boundary — Echo.Core's stages never
-    see stereo. Output goes to the existing PortAudioSink.
-    Second AudioPipeline instance (loopback source → same EQ/Gain/Limiter
-    stages → sink), sharing the stage singletons with the mic pipeline. The
-    two pipelines are mutually exclusive: switching mode stops one before the
-    other starts (same guard pattern the latency probe uses).
-    Home UI: an input selector — Microphone / System audio — enabled only
-    on desktop heads; hidden on Android. selecting system audio requires a
-    connected headset (feedback on open speakers is worse with loopback since
-    the signal is already at listening level).
-    Risk call-out: this is the biggest platform lift of Phase 5 (native shim,
-    device format negotiation, exclusive-mode quirks). If the first working
-    build is stereo-in/stereo-out instead of mono downmix, that's an acceptable
-    intermediate step — the plan degrades gracefully.
+    New stage + tests compiled as a standalone suite on the same SDK the repo
+    targets (net10.0, Roslyn latest, nullable enabled): 11 / 11 passed.
+    Android files (AndroidAudioModule, AndroidAudioSource, AndroidAudioSink,
+    AndroidHeadsetMonitor) type-checked against Mono.Android ref 36 + NetAnalyzers
+    with nullable enabled: clean (one binding fix made during this: the
+    session-id accessor is AudioSessionId, caught by the check).
+    git apply --check + apply verified on a simulated post-Patch-10 tree; the
+    applied result is byte-identical to the full-file copies in this folder.
+    The sandbox clone predates your Phase 3–4 work (it lacks the EqProfile
+    layer), so run dotnet test on your tree after applying — expect the
+    previous 178 green plus 11 = 189.
 
-Tests (Echo.Core, + ~10). Downmix math; mode-switch guard (mutual
-exclusion, clean stop/start); shared-stage state survives a mode switch (EQ
-gains persist, filter states reset). The WASAPI shim itself is build-gated:
-verify on your Windows machine (sandbox has no Windows).
+Apply
+bash
 
-On-device trial. Play a video with known quiet dialogue → loopback +
-Everyday curve raises dialogue audibility; ride the volume slider; confirm
-no echo against the original system output (loopback latency ≈ one device
-period, well under the ~50 ms annoyance threshold — the 4.4 latency card
-measures mic→speaker, not this path; a loopback-specific figure can be added
-if it feels off).
-5.4 Settings persistence & safety limits (Patch 11)
+git checkout main && git pull
+git apply --check echo-patch11-phase5-1-howl-guard.patch
+git apply echo-patch11-phase5-1-howl-guard.patch
+git add -A && git commit -m "phase 5.1 howl guard: adaptive feedback suppression + wired-first routing"
+git push
 
-Idea. The Settings hint says "Persistence, amplification presets and
-safety limits arrive in Phase 5" — this closes the promise, and collects the
-knobs 5.1/5.2/5.3 introduced into one place.
+If git apply refuses on AndroidAudioSource.cs (earlier patches may have
+touched it differently on your side), copy the four files from this folder
+over your tree instead — they are the complete post-patch content.
+On-device trial for this patch
 
-Design.
+    Wired latency test (your open question): connect the headset by cable
+    only (turn Bluetooth off on the phone to be sure), Start listening — it
+    must start with no SCO message; the mic→speaker delay should be visibly
+    lower than the SCO route's (Settings latency card measures this path).
+    Whistle re-map: your a/b protocol again — normal-hearing profile at 0,
+    sweep master volume up from below 100 %; then the 10 : 25 profile. Expect
+    no sustained howl at any setting — at worst a ~0.1 s chirp before the guard
+    closes in.
+    Bluetooth sanity: BT-only start still routes SCO (logcat
+    [echo] route: bluetooth — adb logcat -s echo shows every decision:
+    route, AGC off, AEC on/off, notch plants/releases).
 
-    Grow IViewOptions into the full settings surface (IAppSettings, same
-    JSON file, versioned DTO): ambient auto-switch on/off + sensitivity
-    (threshold offset), last-used volume percent (restored on start — the
-    current 100 % default resets everyone's volume on every launch),
-    last-used desktop input mode, compression on/off (default on).
-    Safety limits card: master volume ceiling (100–1500 %, default 1500 %)
-    wired to GainStage.MaxGain at runtime; EQ boost ceiling (+0…+40 dB,
-    default +40) clamped in ApplyActiveToEngine. Both persisted; both
-    re-clamped defensively on load.
-    Pipeline housekeeping: replace the ProcessLoop polling
-    (Thread.Sleep(2) + the TODO(Phase 4) comment) with a semaphore
-    wake-up — fewer spurious wakeups, slightly lower idle CPU on Android.
-    Presets: "amplification presets" are already the EQ profiles of 4.3; the
-    5.4 addition is a one-tap "Recalibrate from audiogram" (regenerate autos)
-    surfaced next to them, retiring the Settings-page burying of that action.
+With the howl under control, 5.1's ambient trial (headphones on) and then 5.2
+per-band compression (Patch 12) are next.
+Changed files
+text
 
-Tests (+ ~12). Settings DTO round-trip including legacy files (the
-current two-field viewoptions.json must load unchanged); volume ceiling
-clamping end-to-end (slider can't exceed it, engine obeys it); EQ ceiling
-clamping in ApplyActiveToEngine; semaphore wake correctness (no lost
-frames under burst, metrics unchanged).
+src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs   (NEW — howl guard DSP)
+src/Echo.Android/Audio/AndroidAudioSource.cs              (wired-first routing, AGC off, AEC on speaker)
+src/Echo.Android/Audio/AndroidAudioModule.cs              (guard wired into the chain)
+tests/Echo.Core.Tests/FeedbackSuppressorStageTests.cs     (NEW — +11 tests)
 
-On-device trial. Restart persistence (volume, toggles, mode), limits
-act as expected, no regression in latency card, battery idle drain visibly
-unchanged or better.
-5.5 Feedback management (new — born from the Patch 10 device report)
-
-The report. First Phase 5.1 device run: pressing Start listening with
-no headphones attached produces a loud whistle. Diagnosis: not a regression —
-patches 8/9 provably did not touch the signal path (the ambient classifier is
-bit-exact passthrough; patch 9 never touched audio). It is the classic
-acoustic feedback loop: the pipeline feeds raw AudioSource.Mic through up
-to 15× gain into the phone speaker, the speaker's output re-enters the mic,
-and any loop with gain ≥ 1 at some frequency howls at that frequency. Every
-hearing-assist device solves this with ear molds (occluded ear) or an adaptive
-cancellation filter — a phone speaker in open air cannot be stable above
-roughly unity gain.
-
-What Patch 10 already ships. An amber warning on Home while amplification
-runs with no headphones attached (headset monitor + a 2 s poll, so plugging
-in clears it live), plus README guidance: run the 5.1 ambient trials with
-headphones on — with the open speaker the howl itself also drives the ambient
-classifier to "loud", which is correct behavior but confounds the test.
-
-What 5.5 adds (Patch 14, after 5.4).
-
-    Howl auto-duck (safety net). A small Echo.Core detector: sustained
-    near-ceiling limiter reduction (~seconds) while no headset is attached is
-    the howl signature → ramp the master gain down smoothly (e.g. −10 dB),
-    surface a chip message, let the user raise it again. Needs a
-    limiter-reduction API on SoftLimiterStage + ramped GainStage writes +
-    tests with synthetic oscillation.
-    Optional AEC source experiment. A Settings toggle: capture from
-    VoiceCommunication (platform AEC/NS/AGC) instead of raw Mic — platform
-    echo suppression can tame speaker use at conversation volume. Trade-offs:
-    added latency, per-device variance, AGC fighting our gain staging — hence
-    an experiment toggle, never a default.
-    Explicitly out of scope: adaptive feedback cancellation (frequency-
-    shifting / adaptive filters) — hearing-aid-grade DSP, far beyond the
-    project's scope.
-
-Ordering & rationale
-
-    5.1 first — highest value per line of code, builds directly on 4.3's
-    profile machinery, and its classifier is pure Echo.Core (zero risk to the
-    Android head). Also the only candidate whose on-device tuning (thresholds)
-    can inform 5.2's compression thresholds.
-    5.2 second — the DSP-heavy one; lands after 5.1 so both on-device
-    trials can run together (limiter engagement before/after compression).
-    5.3 third — platform-heavy, Windows-gated, needs your machine.
-    5.4 last — pure consolidation; its volume-restore interacts with every
-    earlier UI change, so it goes last to avoid re-work.
-
-Every sub-phase ships as a numbered patch (git apply + commit message
-included in its README, same as Patches 6–8), and none of them changes the
-on-device-verified Phase 4 behavior without saying so in its README.
+The echo-patch11-phase5-1-howl-guard/ directory holds the post-patch copies
+if you prefer copying over git apply; the patch file itself is
+../echo-patch11-phase5-1-howl-guard.patch.
