@@ -74,7 +74,10 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
                 $"AudioRecord.GetMinBufferSize rejected {Format.SampleRate} Hz mono PCM16 on this device.");
 
         int bytesPerFrame = Format.Channels * Format.BitsPerSample / 8;            // mono 16-bit → 2
-        int bufferBytes = Math.Max(minBytes, bytesPerFrame * _framesPerRead * 4);  // ≥ 40 ms headroom
+        int bufferBytes = Math.Max(minBytes, bytesPerFrame * _framesPerRead * 12); // ≥ 120 ms headroom:
+        // the echo-mic thread must survive scheduler/GC hiccups without the HAL
+        // overwriting capture data — HAL-internal loss reads as a permanent
+        // effective production deficit downstream (patch 11 logcat symptom).
 
         _record = new AudioRecord(
             AudioSource.Mic, Format.SampleRate, ChannelIn.Mono, Encoding.Pcm16bit, bufferBytes);

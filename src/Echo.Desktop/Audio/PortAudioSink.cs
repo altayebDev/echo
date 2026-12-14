@@ -9,8 +9,12 @@ namespace Echo.Desktop.Audio;
 /// Adapter: headphone output via PortAudio. The device's audio thread calls back when
 /// it needs frames; we hand it what the pipeline wrote into the bridge ring, zero-filling
 /// any shortfall with silence — silence always beats garbage.
+///
+/// Patch 12: reports bridge telemetry (ISinkTelemetry) so the pipeline's headroom
+/// controller can keep ~60 ms pre-rolled here too — the bridge is the playback
+/// reservoir on desktop, so its depth is the honest "buffered level".
 /// </summary>
-internal sealed class PortAudioSink : IHeadsetSink, IDisposable
+internal sealed class PortAudioSink : IHeadsetSink, ISinkTelemetry, IDisposable
 {
     private const int BridgeCapacity = 8192;
 
@@ -22,6 +26,14 @@ internal sealed class PortAudioSink : IHeadsetSink, IDisposable
     private long _droppedFrames;
 
     public AudioFormat Format { get; }
+
+    // ---- ISinkTelemetry ----------------------------------------------------
+
+    public int BufferFrames => BridgeCapacity;
+
+    public int UnderrunCount => (int)Interlocked.Read(ref _silenceUnderruns);
+
+    public int EstimatedBufferedFrames => (int)_bridge.Count;
 
     public PortAudioSink(AudioFormat format)
     {

@@ -33,6 +33,28 @@ public interface IHeadsetSink
     void Write(short[] buffer, int frames);
 }
 
+/// <summary>
+/// Optional sink capability: playback-buffer telemetry for the pipeline's
+/// headroom controller. The on-device logcat (patch 11 era) showed the sink
+/// living in a just-in-time lockstep with zero sustained margin — any capture
+/// cadence jitter burned the priming and the track then starved at every mix
+/// cycle forever. With telemetry the process loop keeps a maintained level of
+/// pre-rolled audio in the device buffer instead of feeding it sample-starved.
+/// Sinks that cannot estimate their level simply do not implement this; the
+/// pipeline then falls back to pure blocking-Write pacing.
+/// </summary>
+public interface ISinkTelemetry
+{
+    /// <summary>Playback buffer capacity in frames.</summary>
+    int BufferFrames { get; }
+
+    /// <summary>Underrun events reported by the device since Start.</summary>
+    int UnderrunCount { get; }
+
+    /// <summary>Best-effort estimate of frames currently buffered for playback.</summary>
+    int EstimatedBufferedFrames { get; }
+}
+
 /// <summary>One in-place DSP link. Phase 2: passthrough only. Phase 4: biquad EQ chain + safety limiter.</summary>
 public interface IAudioStage
 {

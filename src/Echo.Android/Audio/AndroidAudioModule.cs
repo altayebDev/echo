@@ -1,3 +1,4 @@
+using Android.Util;
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,6 +9,8 @@ namespace Echo.Android.Audio;
 /// defined in Echo.Core finally meet real hardware.</summary>
 public static class AndroidAudioModule
 {
+    private const string Tag = "echo";
+
     public static void Register(IServiceCollection services)
     {
         // Shared instance: the pipeline reads Gain while processing samples,
@@ -31,9 +34,16 @@ public static class AndroidAudioModule
         // Shared instance: Phase 5.1 howl guard, between the master gain and the
         // limiter — it must see the boosted signal that drives the speaker (that
         // is what howls), and pull its notches out before the limiter wastes
-        // headroom on them.
+        // headroom on them. Patch 12: its plant/release events surface in
+        // logcat — until now the event had no subscriber and the guard was
+        // invisible in the field.
         services.AddSingleton<FeedbackSuppressorStage>(sp =>
-            new FeedbackSuppressorStage(AudioFormat.Mono16Bit48k.SampleRate));
+        {
+            var guard = new FeedbackSuppressorStage(AudioFormat.Mono16Bit48k.SampleRate);
+            guard.GuardChanged += (_, e) => Log.Info(Tag,
+                $"[echo] howl guard: notch {(e.Released ? "released" : "planted")} @ {e.FrequencyHz:F0} Hz · active notches {guard.ActiveNotchCount}");
+            return guard;
+        });
 
         // Shared ports: the pipeline and the Settings latency probe both drive the
         // same AudioRecord/AudioTrack pair (never simultaneously — the probe
@@ -53,7 +63,10 @@ public static class AndroidAudioModule
                     sp.GetRequiredService<GainStage>(),
                     sp.GetRequiredService<FeedbackSuppressorStage>(),
                     sp.GetRequiredService<SoftLimiterStage>(),
-                ]));
+                ],
+                // Patch 12: pace lines and stop-time metrics in logcat — without
+                // them a starved sink is indistinguishable from a slow stage.
+                diagnosticLog: msg => Log.Info(Tag, msg)));
 
         // Same instance, exposed under the port the ViewModel consumes.
         services.AddSingleton<IAudioEngine>(sp => sp.GetRequiredService<AudioPipeline>());
