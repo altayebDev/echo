@@ -21,13 +21,22 @@ namespace Echo.Core.Audio.Pipeline;
 /// <item>Headroom controller: with an <see cref="ISinkTelemetry"/> sink the loop
 /// keeps riding ring data ahead of the play clock until the estimated device
 /// buffer level reaches the pre-roll target — the mix side always finds data.
-/// Sinks without telemetry keep the old pure blocking-Write pacing.</item>
+/// Sinks without telemetry keep the old pure blocking-Write pacing. The top-up
+/// is bounded to the prime target per pass (patch 13): a deficit the estimate
+/// can never repay (it clamps at zero) must not swallow the loop — the main
+/// path has to keep breathing for pace logging and stop responsiveness.</item>
 /// <item>Semaphore wake: the capture thread signals new data and the process
 /// thread waits on it (bounded), instead of polling with Sleep(2).</item>
 /// </list>
 /// A periodic pace line and stop-time metrics go through the optional
 /// diagnostic log sink, so the next logcat can attribute any residual
 /// starvation to capture (ring always empty) or processing (ring always full).
+/// Patch 13: NOTHING is logged from the steady-state audio path. The patch 12
+/// logcat showed the per-underrun log lines (and the per-Write telemetry poll
+/// they rode on) throttling the process loop to ~74 % of realtime on-device —
+/// 10 ms of audio per burst plus ~4 ms of per-Write overhead is a starvation
+/// feedback loop. Underrun totals now surface only in the pace line and the
+/// stop-time metrics, which are the lines the field diagnosis actually needs.
 /// </summary>
 public sealed class AudioPipeline : IAudioEngine, IDisposable
 {
@@ -41,6 +50,7 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
     private readonly SpscRingBuffer _ring;
     private readonly int _burstFrames;
     private readonly int _primeFrames;
+    private readonly int _pumpBurstsPerPass;
     private readonly double _paceLogSeconds;
     private readonly Action<string> _log;
     private readonly SemaphoreSlim _dataAvailable = new(0);
@@ -74,6 +84,10 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
         _ring = new SpscRingBuffer(ringCapacity);
         // The target must be reachable inside the ring, and at least one burst.
         _primeFrames = Math.Max(burstFrames, Math.Min(primeFrames, ringCapacity / 2));
+        // One pass may move at most the prime target into the device buffer; a
+        // deeper deficit is repaid over consecutive passes instead of swallowing
+        // the main loop (patch 13 lockstep: the controller ran the whole session).
+        _pumpBurstsPerPass = Math.Max(1, _primeFrames / burstFrames);
         _paceLogSeconds = paceLogSeconds;
         _log = diagnosticLog ?? (_ => { });
     }
@@ -187,7 +201,6 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
         var buffer = new short[_burstFrames];
         var paceClock = Stopwatch.StartNew();
         long paceFrames = 0;
-        int lastSinkUnderruns = 0;
         bool primed = false;
 
         while (!_stopping)
@@ -230,16 +243,16 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
             // Headroom controller: ride ahead of the play clock while the sink
             // can tell us its buffer level. Each top-up burst moves ring data
             // into the device buffer (FIFO order preserved, total latency
-            // unchanged) so the mixer never reaches a dry buffer.
+            // unchanged) so the mixer never reaches a dry buffer. Bounded per
+            // pass: an estimate pinned at zero (a deficit already written off as
+            // silence) must not take the main loop hostage — the pace line below
+            // only runs from the main path, and the patch 12 logcat showed the
+            // unbounded controller running entire sessions from inside itself.
             if (_sink is ISinkTelemetry telem)
             {
-                int underruns = telem.UnderrunCount;
-                bool starved = underruns != lastSinkUnderruns;
-                lastSinkUnderruns = underruns;
-                if (starved)
-                    _log($"[echo] sink underrun detected (total {underruns}) · refilling headroom to {_primeFrames} frames");
-
-                while (!_stopping && telem.EstimatedBufferedFrames < _primeFrames &&
+                int pumpBursts = 0;
+                while (!_stopping && pumpBursts < _pumpBurstsPerPass &&
+                       telem.EstimatedBufferedFrames < _primeFrames &&
                        _ring.TryRead(buffer, 0, _burstFrames) > 0)
                 {
                     int f = _burstFrames;
@@ -251,6 +264,7 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
 
                     Interlocked.Add(ref _framesProcessed, f);
                     paceFrames += f;
+                    pumpBursts++;
                 }
             }
 

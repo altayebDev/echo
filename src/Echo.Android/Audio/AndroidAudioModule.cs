@@ -49,7 +49,14 @@ public static class AndroidAudioModule
         // same AudioRecord/AudioTrack pair (never simultaneously — the probe
         // refuses to run while the engine is not stopped).
         services.AddSingleton<IMicrophoneSource>(sp => new AndroidAudioSource(AudioFormat.Mono16Bit48k));
-        services.AddSingleton<IHeadsetSink>(sp => new AndroidAudioSink(AudioFormat.Mono16Bit48k));
+        // Pipeline sink (patch 13): queues the prime target (~60 ms of real audio)
+        // before Play(), so the mixer starts on a fed buffer. Play() on an empty
+        // track underruns within one mixer period, and the written-vs-played
+        // deficit the underruns create is what the headroom controller can never
+        // repay — the patch 12 logcat showed the resulting lockstep for a whole
+        // session (816 000 frames written vs ~1.09 M played, 525 underruns).
+        services.AddSingleton<IHeadsetSink>(sp =>
+            new AndroidAudioSink(AudioFormat.Mono16Bit48k, AudioPipeline.DefaultPrimeFrames));
 
         services.AddSingleton<AudioPipeline>(sp =>
             new AudioPipeline(
@@ -71,10 +78,14 @@ public static class AndroidAudioModule
         // Same instance, exposed under the port the ViewModel consumes.
         services.AddSingleton<IAudioEngine>(sp => sp.GetRequiredService<AudioPipeline>());
 
-        // Phase 4.4: mic → speaker round-trip measurement (Settings page).
+        // Phase 4.4: mic → speaker round-trip measurement (Settings page). The
+        // probe owns a dedicated sink instance (patch 13): it drives its Write
+        // calls as the measurement clock and wants the mixer running from the
+        // very first burst — playAfterFrames: 0. The engine is stopped while the
+        // probe runs, so the two sinks never contend for the device.
         services.AddSingleton<ILatencyProbe>(sp => new LatencyProbe(
             sp.GetRequiredService<IMicrophoneSource>(),
-            sp.GetRequiredService<IHeadsetSink>(),
+            new AndroidAudioSink(AudioFormat.Mono16Bit48k, playAfterFrames: 0),
             AudioFormat.Mono16Bit48k));
 
         // Headset detection for the EQ editor's feedback guard.

@@ -107,7 +107,7 @@ public class AudioPipelineTests
     }
 
     [Fact]
-    public async Task Headroom_controller_refills_after_a_sink_underrun()
+    public async Task Headroom_controller_tops_up_a_dry_sink_without_audio_path_logging()
     {
         var data = Enumerable.Range(1, 512).Select(i => (short)i).ToArray();
         var lines = new List<string>();
@@ -127,7 +127,40 @@ public class AudioPipelineTests
 
         Assert.True(sink.WrittenFrames >= data.Length,
             $"sink received {sink.WrittenFrames}/{data.Length}; metrics: {pipeline.Metrics}");
-        Assert.Contains(lines, l => l.Contains("sink underrun detected"));
+        // Patch 13: nothing is logged from the steady-state audio path — the
+        // per-underrun "sink underrun detected" line (and the per-Write telemetry
+        // poll it rode on) throttled the device loop to 74 % of realtime.
+        Assert.DoesNotContain(lines, l => l.Contains("sink underrun detected"));
+        // The underrun story still surfaces, once, where it belongs: the stop metrics.
+        Assert.Contains(lines, l => l.Contains("pipeline stopped") && l.Contains("sink underruns 1"));
+    }
+
+    [Fact]
+    public async Task Headroom_controller_never_monopolizes_the_process_loop()
+    {
+        // The patch 12 device lockstep: with a sink whose level estimate stays
+        // pinned at zero and a ring that stays full, the unbounded top-up loop
+        // swallowed the process loop for the whole session — one pace line at
+        // Stop, none during. The bound must keep the main path cycling even
+        // when the controller pumps on every single pass. The source paces at
+        // 64 frames/ms so production keeps the ring full for the whole run.
+        var data = Enumerable.Range(1, 64000).Select(i => (short)(i % 3000)).ToArray();
+        var lines = new List<string>();
+        var sink = new SlowTelemetrySink();          // 1 ms per write, always dry
+        var source = new TimedSource(data, burstFrames: 64, delayMs: 1);
+        using var pipeline = new AudioPipeline(source, sink, AudioFormat.Mono16Bit48k,
+            burstFrames: 64, ringCapacity: 1024, primeFrames: 256,
+            paceLogSeconds: 0.1, diagnosticLog: lines.Add);
+
+        pipeline.Start();
+        await Task.Delay(2500);                      // ~1 s of sustained processing
+        pipeline.Stop();
+
+        var paceLines = lines.Where(l => l.Contains("pipeline pace")).ToList();
+        Assert.True(paceLines.Count >= 3,
+            $"only {paceLines.Count} pace lines for {pipeline.Metrics.FramesProcessed} processed frames — " +
+            "the headroom controller monopolized the process loop; lines: " +
+            string.Join(" | ", lines.Take(10)));
     }
 
     [Fact]
@@ -178,6 +211,41 @@ internal sealed class ConsumingTelemetrySink : IHeadsetSink, ISinkTelemetry
 
     public void Write(short[] buffer, int frames)
     {
+        lock (_gate)
+        {
+            _written += frames;
+            _writeCount++;
+            if (_writeCount >= 1 && _underruns == 0) _underruns = 1;
+        }
+    }
+}
+
+/// <summary>Same always-dry telemetry, but each Write costs real time — a stand-in
+/// for a device where per-Write overhead (telemetry polls, logcat lines) eats into
+/// the 10 ms realtime budget. With the ring kept full by a fast source, the
+/// bounded headroom controller must still hand the loop back between passes so
+/// the pace line keeps printing.</summary>
+internal sealed class SlowTelemetrySink : IHeadsetSink, ISinkTelemetry
+{
+    private readonly object _gate = new();
+    private int _written;
+    private int _writeCount;
+    private int _underruns;
+
+    public AudioFormat Format { get; } = AudioFormat.Mono16Bit48k;
+
+    public int UnderrunCount { get { lock (_gate) return _underruns; } }
+    public int BufferFrames => 4096;
+    public int EstimatedBufferedFrames => 0;   // consumed on write, always dry
+
+    public int WrittenFrames { get { lock (_gate) return _written; } }
+
+    public void Start() { }
+    public void Stop() { }
+
+    public void Write(short[] buffer, int frames)
+    {
+        Thread.Sleep(1);   // the per-Write cost the device paid for telemetry + logging
         lock (_gate)
         {
             _written += frames;
