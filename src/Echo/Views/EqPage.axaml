@@ -85,8 +85,10 @@
                     <TextBlock Text="{Binding Subtitle}" Opacity="0.6" FontSize="12"/>
                   </StackPanel>
                 </Button>
-                <!-- Set active: a visible one-tap button (Patch 16) — the
-                     same action stays in the overflow menu below -->
+                <!-- Set active: a visible one-tap button (Patch 16). Patch 18
+                     removed the duplicate entry from the overflow menu below —
+                     one place to activate, next to the name where the Active
+                     chip also lives -->
                 <Button Grid.Column="1" Content="Set active" VerticalAlignment="Center"
                         IsVisible="{Binding !IsActive}"
                         Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).ActivateCommand}"
@@ -97,9 +99,6 @@
                             Data="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
                   <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
-                      <MenuItem Header="Set active" IsVisible="{Binding !IsActive}"
-                                Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).ActivateCommand}"
-                                CommandParameter="{Binding}"/>
                       <MenuItem Header="Edit / view"
                                 Command="{Binding $parent[ItemsControl].((vm:EqProfilesViewModel)DataContext).OpenEditorCommand}"
                                 CommandParameter="{Binding}"/>

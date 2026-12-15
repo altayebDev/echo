@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch17-phase5-1-scene-pickers-stacked.patch   # silent when OK
-git apply echo-patch17-phase5-1-scene-pickers-stacked.patch
+git apply --check echo-patch18-phase5-1-menu-drops-set-active.patch   # silent when OK
+git apply echo-patch18-phase5-1-menu-drops-set-active.patch
 dotnet test          # expect 205 passed locally too
 git add -A
-git commit -m "phase 5.1: scene pickers stacked — one picker per line, labeled"
+git commit -m "phase 5.1: overflow menu drops Set active — activation lives on the row button"
 git push
 ```
 
@@ -148,3 +148,22 @@ screenshot shows the truncation. Patch 17 stacks them:
 Apply, rebuild, and check Settings — both pickers with their labels should
 now be fully on screen, and the ambient note ("Quiet environment detected ·
 … is active") keeps updating underneath as before.
+
+## Patch 18 — overflow menu drops "Set active" (UI-only)
+
+The profile row offered "Set active" in **two places**: the one-tap button
+next to the name and the first entry of the three-dots menu. Patch 18
+removes the menu entry — the menu is now exactly
+**Edit / view · Duplicate · Delete** — and the row's visible **Set active**
+button stays as the one way to activate (it hides itself while the profile
+is already active, same as before).
+
+No logic changes: same `ActivateCommand`, same tests (205 passing).
+
+About the two listen tests: the 'tweeks' session is the expected clean
+picture (no howl, `sink underruns 0`, `headset stopped · underruns: 0`);
+the 'Everyday -auto' session is the known behavior — the audiogram-driven
+gains push the loop into howling at 3–6 kHz and the guard chases it with up
+to six concurrent notches before the room settles. That gap between your
+tuned profile and the auto profile is exactly what Phase 5.2 (per-band
+compression) will narrow.
