@@ -1,37 +1,21 @@
-❯ git apply --check echo-patch21-phase5-2-per-band-compression.patch
-❯ git apply echo-patch21-phase5-2-per-band-compression.patch
+❯ git apply --check echo-patch22-phase5-2-allocation-test-thread-scoped.patch   # silent when OK
+zsh: bad pattern: #
+❯ git apply echo-patch22-phase5-2-allocation-test-thread-scoped.patch
 ❯ dotnet test
-Restore complete (7.8s)
-  Echo.Core net10.0 succeeded with 2 warning(s) (18.0s) → src/Echo.Core/bin/Debug/net10.0/Echo.Core.dll
+Restore complete (3.6s)
+  Echo.Core net10.0 succeeded with 2 warning(s) (14.3s) → src/Echo.Core/bin/Debug/net10.0/Echo.Core.dll
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(490,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(159,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
-  Echo.Core.Tests net10.0 succeeded with 3 warning(s) (7.3s) → tests/Echo.Core.Tests/bin/Debug/net10.0/Echo.Core.Tests.dll
+  Echo.Core.Tests net10.0 succeeded with 3 warning(s) (6.2s) → tests/Echo.Core.Tests/bin/Debug/net10.0/Echo.Core.Tests.dll
     /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/HomeViewModelTests.cs(49,45): warning CA1805: Member 'Connected' is explicitly initialized to its default value (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1805)
-    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(151,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
     /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(166,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
-[xUnit.net 00:00:00.02] xUnit.net VSTest Adapter v3.1.1+bf6400fd51 (64-bit .NET 10.0.15)
-[xUnit.net 00:00:00.45]   Discovering: Echo.Core.Tests
-[xUnit.net 00:00:00.75]   Discovered:  Echo.Core.Tests
-[xUnit.net 00:00:00.96]   Starting:    Echo.Core.Tests
-[xUnit.net 00:00:06.02]     Echo.Core.Tests.PerBandCompressionTests.Steady_state_allocates_nothing [FAIL]
-[xUnit.net 00:00:06.03]       Assert.Equal() Failure: Values differ
-[xUnit.net 00:00:06.03]       Expected: 32
-[xUnit.net 00:00:06.03]       Actual:   45
-[xUnit.net 00:00:06.04]       Stack Trace:
-[xUnit.net 00:00:06.05]         /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PerBandCompressionTests.cs(294,0): at Echo.Core.Tests.PerBandCompressionTests.Steady_state_allocates_nothing()
-[xUnit.net 00:00:06.05]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
-[xUnit.net 00:00:06.05]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
-[xUnit.net 00:00:08.33]   Finished:    Echo.Core.Tests
-  Echo.Core.Tests test net10.0 failed with 1 error(s) (12.5s)
-    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PerBandCompressionTests.cs(294): error TESTERROR: 
-      Echo.Core.Tests.PerBandCompressionTests.Steady_state_allocates_nothing (1s 592ms): Error Message: Assert.Equal() Failure: Values differ
-      Expected: 32
-      Actual:   45
-      Stack Trace:
-         at Echo.Core.Tests.PerBandCompressionTests.Steady_state_allocates_nothing() in /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tes
-      ts/PerBandCompressionTests.cs:line 294
-         at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
-         at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(151,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.1+bf6400fd51 (64-bit .NET 10.0.15)
+[xUnit.net 00:00:00.25]   Discovering: Echo.Core.Tests
+[xUnit.net 00:00:00.46]   Discovered:  Echo.Core.Tests
+[xUnit.net 00:00:00.60]   Starting:    Echo.Core.Tests
+[xUnit.net 00:00:07.41]   Finished:    Echo.Core.Tests
+  Echo.Core.Tests test net10.0 succeeded (9.3s)
 
-Test summary: total: 219, failed: 1, succeeded: 218, skipped: 0, duration: 12.5s
-Build failed with 1 error(s) and 5 warning(s) in 47.4s
+Test summary: total: 219, failed: 0, succeeded: 219, skipped: 0, duration: 9.3s
+Build succeeded with 5 warning(s) in 34.6s
