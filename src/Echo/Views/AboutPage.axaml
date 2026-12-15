@@ -1,9 +1,77 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
-             x:Class="Echo.Views.AboutPage">
-  Welcome to Avalonia!
-</UserControl>
+             xmlns:vm="clr-namespace:Echo.Core.ViewModels;assembly=Echo.Core"
+             x:Class="Echo.Views.AboutPage"
+             x:DataType="vm:AboutViewModel">
+  <ScrollViewer Padding="20,16">
+    <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
 
+      <!-- Identity -->
+      <StackPanel Spacing="2">
+        <TextBlock Text="Echo" FontSize="28" FontWeight="Bold"/>
+        <TextBlock Text="The room, amplified and shaped for your hearing."
+                   FontSize="14" Opacity="0.7"/>
+        <TextBlock Text="{Binding Version}" FontSize="12" Opacity="0.5"/>
+      </StackPanel>
+
+      <!-- What Echo is -->
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="What Echo is" FontWeight="SemiBold"/>
+          <TextBlock Text="Echo turns an Android phone and any headset into a personal sound amplifier. The microphone feeds a low-latency DSP pipeline — a 9-band equalizer (125 Hz – 8 kHz) shaped to your hearing, a master volume up to 1500 %, a feedback suppressor and a soft limiter — and the result plays into your headphones, wired or Bluetooth. Everything runs on the device; no audio ever leaves it."
+                     TextWrapping="Wrap" Opacity="0.8"/>
+        </StackPanel>
+      </Border>
+
+      <!-- What it does -->
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Text="What it does" FontWeight="SemiBold"/>
+          <TextBlock Text="· Amplify — a 48 kHz live loop from microphone to headphones; tens of milliseconds round trip on a wired headset (measure yours on the Settings page)."
+                     TextWrapping="Wrap"/>
+          <TextBlock Text="· Prescribe — the audiogram you measure drives the EQ. The half-gain rule (Byrne) gives back roughly half of each measured threshold, because recruitment makes full gain uncomfortable; unmeasured rows are filled from their nearest measured neighbours."
+                     TextWrapping="Wrap"/>
+          <TextBlock Text="· Two profiles for two rooms — Everyday (conversation) and Party (60 % of Everyday, with a low cut where crowds rumble) are generated from your audiogram, and the ambient classifier swaps them automatically as the room turns quiet or loud."
+                     TextWrapping="Wrap"/>
+          <TextBlock Text="· Your own curves — create, edit (per-band −/+ steps and live preview), duplicate and activate profiles; any two can serve as the auto-switch pair on Settings."
+                     TextWrapping="Wrap"/>
+          <TextBlock Text="· Guard rails — the howl guard plants frequency notches the moment the loop starts to sing, the soft limiter catches peaks, and a warning appears when no headset is attached, because open speakers feed the microphone straight back."
+                     TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Use it safely -->
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Use it safely" FontWeight="SemiBold"/>
+          <TextBlock Text="· Start at 100 % and raise the volume slowly; sustained loud amplification can damage your hearing."
+                     TextWrapping="Wrap"/>
+          <TextBlock Text="· Wear headphones while listening — amplifying the open speaker howls."
+                     TextWrapping="Wrap"/>
+          <TextBlock Text="· If a session suddenly sounds wrong, stop listening first and fine-tune second."
+                     TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Regulatory disclaimer -->
+      <Border Classes="card" BorderThickness="1" BorderBrush="#66B45309">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Important" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Disclaimer}" TextWrapping="Wrap" Opacity="0.8"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Under the hood -->
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Under the hood" FontWeight="SemiBold"/>
+          <TextBlock Text="Avalonia + .NET on Android. The DSP chain — ambient classifier, equalizer, gain, feedback suppressor, soft limiter — is plain C# over AudioRecord / AudioTrack at 48 kHz mono PCM16, AOT-compiled in Release builds and covered by a unit-tested suite."
+                     TextWrapping="Wrap" Opacity="0.8"/>
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="Practice project — source and history: github.com/altayebDev/echo"
+                 FontSize="12" Opacity="0.5"/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

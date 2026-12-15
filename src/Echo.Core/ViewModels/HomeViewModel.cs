@@ -126,6 +126,26 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Step for the volume −/+ buttons (Patch 19), in percent points.
+    /// 10 matches the sliders' TickFrequency, so every press lands on a tick
+    /// mark — the same grid the slider now snaps to.</summary>
+    public const int VolumeStepPercent = 10;
+
+    /// <summary>One step louder. Clamped at the 1500 % ceiling.</summary>
+    [RelayCommand]
+    private void VolumeStepUp() =>
+        VolumePercent = Math.Clamp(VolumePercent + VolumeStepPercent, 0, MaxVolumePercent);
+
+    /// <summary>One step quieter. Clamped at mute.</summary>
+    [RelayCommand]
+    private void VolumeStepDown() =>
+        VolumePercent = Math.Clamp(VolumePercent - VolumeStepPercent, 0, MaxVolumePercent);
+
+    /// <summary>Back to unity (100 %) — the exact passthrough point that is
+    /// fiddly to hit by dragging a 240 px slider across 500 %.</summary>
+    [RelayCommand]
+    private void VolumeReset() => VolumePercent = 100;
+
     public bool IsRunning => _engine.State
         is EngineState.Running or EngineState.Starting or EngineState.Stopping;
 

@@ -57,18 +57,31 @@
         </StackPanel>
         <Slider Minimum="0" Maximum="500"
                 Value="{Binding Stage1}"
-                TickFrequency="10"
+                TickFrequency="10" IsSnapToTickEnabled="True"
                 Width="240" HorizontalAlignment="Left"/>
         <Slider Minimum="500" Maximum="1000"
                 Value="{Binding Stage2}"
-                TickFrequency="10"
+                TickFrequency="10" IsSnapToTickEnabled="True"
                 Width="240" HorizontalAlignment="Left"
                 IsVisible="{Binding ShowStage2}"/>
         <Slider Minimum="1000" Maximum="1500"
                 Value="{Binding Stage3}"
-                TickFrequency="10"
+                TickFrequency="10" IsSnapToTickEnabled="True"
                 Width="240" HorizontalAlignment="Left"
                 IsVisible="{Binding ShowStage3}"/>
+        <!-- Nudge buttons (Patch 19): dragging 240 px across 500 % cannot land
+             on exactly 100 %. −10/+10 walk the tick grid, 100 % is unity. -->
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="−10 %" MinWidth="76"
+                  Command="{Binding VolumeStepDownCommand}"
+                  ToolTip.Tip="One step quieter (10 %)"/>
+          <Button Content="100 %" MinWidth="76"
+                  Command="{Binding VolumeResetCommand}"
+                  ToolTip.Tip="Reset to unity — exactly what the room sounds like"/>
+          <Button Content="+10 %" MinWidth="76"
+                  Command="{Binding VolumeStepUpCommand}"
+                  ToolTip.Tip="One step louder (10 %)"/>
+        </StackPanel>
         <TextBlock Text="100 % = as heard · above 100 % amplifies · next stage appears at 500 % and 1000 %"
                    FontSize="11" Opacity="0.5" TextWrapping="Wrap"/>
       </StackPanel>

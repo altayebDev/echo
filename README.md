@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch18-phase5-1-menu-drops-set-active.patch   # silent when OK
-git apply echo-patch18-phase5-1-menu-drops-set-active.patch
-dotnet test          # expect 205 passed locally too
+git apply --check echo-patch20-phase5-1-about-page-filled.patch   # silent when OK
+git apply echo-patch20-phase5-1-about-page-filled.patch
+dotnet test          # expect 208 passed locally too
 git add -A
-git commit -m "phase 5.1: overflow menu drops Set active — activation lives on the row button"
+git commit -m "phase 5.1: the About page tells the story — identity, features, safety, stack"
 git push
 ```
 
@@ -167,3 +167,51 @@ gains push the loop into howling at 3–6 kHz and the guard chases it with up
 to six concurrent notches before the room settles. That gap between your
 tuned profile and the auto profile is exactly what Phase 5.2 (per-band
 compression) will narrow.
+
+## Patch 19 — volume nudge buttons + tick-snapped sliders
+
+Dragging a 240 px slider across a 500 % stage cannot land on exactly
+100 % — and 100 % (unity, "as heard") is precisely the value you want when
+comparing profiles. Patch 19 gives the volume control exact stops:
+
+- **Three buttons under the sliders**: `−10 %` · `100 %` · `+10 %`.
+  The step is a fixed 10 points — the same grid the slider ticks already
+  use, so every press lands on a mark. A relative step (say 50 % of the
+  current value) was considered and rejected: at 1000 % it would jump 500
+  points, half the first stage, in one tap. Big moves stay the slider's
+  job; the buttons are for precision.
+- **`100 %` resets to unity** — the exact passthrough reference point,
+  one tap.
+- **The sliders now snap to ticks** (`IsSnapToTickEnabled`): dragging also
+  lands on multiples of 10, including 100, and stops being a precision
+  sport everywhere.
+- Buttons clamp at mute (0) and the 1500 % ceiling; stage sliders still
+  reveal exactly as before (500 %, 1000 %). 3 new VM tests → 208 passing.
+
+Apply, rebuild, and on Home tap `100 %` after any listening experiment to
+return to the exact room-passthrough reference.
+
+## Patch 20 — the About page tells the story
+
+The About page was still the Avalonia template ("Welcome to Avalonia!").
+Patch 20 fills it with what the app actually is, in the same card layout
+the rest of the pages use:
+
+- **Identity** — Echo, one-line pitch, and the version
+  (`0.1.0 (Phase 5.1)`, bumped from the stale "Phase 1").
+- **What Echo is** — phone + headset → on-device 48 kHz pipeline: 9-band EQ
+  (125 Hz – 8 kHz), master volume to 1500 %, feedback suppressor, soft
+  limiter; nothing leaves the device.
+- **What it does** — amplify, prescribe from the audiogram (half-gain /
+  Byrne, neighbour-fill for unmeasured rows), Everyday + Party with the
+  ambient auto-switch, user profiles with steppers and live preview, and
+  the guard rails (howl notches, limiter, no-headset warning).
+- **Use it safely** — start at 100 % and raise slowly; wear headphones;
+  stop first, tune second.
+- **Important** — the PSAP disclaimer from the view model, amber-bordered
+  so it reads as the legal line it is.
+- **Under the hood** — Avalonia + .NET, plain-C# DSP over
+  AudioRecord/AudioTrack, Release AOT, unit-tested suite.
+
+Text only — every claim maps to shipped code; no logic changes (208
+passing).

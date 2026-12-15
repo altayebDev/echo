@@ -1,85 +1,17 @@
-❯ git apply --check echo-patch18-phase5-1-menu-drops-set-active.patch
-❯ git apply echo-patch18-phase5-1-menu-drops-set-active.patch
+❯ git apply --check echo-patch20-phase5-1-about-page-filled.patch
+❯ git apply echo-patch20-phase5-1-about-page-filled.patch
 ❯ dotnet test
-Restore complete (8.4s)
-  Echo.Core net10.0 succeeded with 2 warning(s) (39.0s) → src/Echo.Core/bin/Debug/net10.0/Echo.Core.dll
+Restore complete (10.1s)
+  Echo.Core net10.0 succeeded with 2 warning(s) (24.7s) → src/Echo.Core/bin/Debug/net10.0/Echo.Core.dll
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(490,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(159,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
-  Echo.Core.Tests net10.0 succeeded with 3 warning(s) (14.4s) → tests/Echo.Core.Tests/bin/Debug/net10.0/Echo.Core.Tests.dll
-    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/HomeViewModelTests.cs(49,45): warning CA1805: Member 'Connected' is explicitly initialized to its default value (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1805)
-    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(151,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
-    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(166,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
-[xUnit.net 00:00:00.02] xUnit.net VSTest Adapter v3.1.1+bf6400fd51 (64-bit .NET 10.0.15)
-[xUnit.net 00:00:01.03]   Discovering: Echo.Core.Tests
-[xUnit.net 00:00:02.21]   Discovered:  Echo.Core.Tests
-[xUnit.net 00:00:03.20]   Starting:    Echo.Core.Tests
-[xUnit.net 00:00:15.41]   Finished:    Echo.Core.Tests
-  Echo.Core.Tests test net10.0 succeeded (23.1s)
+  Echo.Core.Tests net10.0 succeeded (1.3s) → tests/Echo.Core.Tests/bin/Debug/net10.0/Echo.Core.Tests.dll
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v3.1.1+bf6400fd51 (64-bit .NET 10.0.15)
+[xUnit.net 00:00:00.97]   Discovering: Echo.Core.Tests
+[xUnit.net 00:00:01.56]   Discovered:  Echo.Core.Tests
+[xUnit.net 00:00:01.96]   Starting:    Echo.Core.Tests
+[xUnit.net 00:00:11.40]   Finished:    Echo.Core.Tests
+  Echo.Core.Tests test net10.0 succeeded (17.8s)
 
-Test summary: total: 205, failed: 0, succeeded: 205, skipped: 0, duration: 23.0s
-Build succeeded with 5 warning(s) in 87.1s
-❯ dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
-  Echo.Core net10.0 succeeded with 2 warning(s) (11.2s) → src/Echo.Core/bin/Release/net10.0/Echo.Core.dll
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(490,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(159,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
-  Echo net10.0 succeeded (17.4s) → src/Echo/bin/Release/net10.0/Echo.dll
-  Echo.Core net10.0 succeeded (1.3s) → src/Echo.Core/bin/Release/net10.0/Echo.Core.dll
-  Echo net10.0 succeeded (0.3s) → src/Echo/bin/Release/net10.0/Echo.dll
-  Echo.Android net10.0-android succeeded with 3 warning(s) (154.4s) → src/Echo.Android/bin/Release/net10.0-android/Echo.Android.dll
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(236,13): warning CA1422: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.StartBluetoothSco()' is obsoleted on: 'Android' 34.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1422)
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(265,21): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.CommunicationDevice' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(258,18): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.SetCommunicationDevice(AudioDeviceInfo)' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
-
-Build succeeded with 5 warning(s) in 281.2s
-❯ adb logcat -s echo
-logctl_get: open '/dev/hwlog_switch' fail -1, 13. Permission denied
-
-Note: log switch off, only log_main and log_events will have logs!
---------- beginning of main
---------- beginning of system
---------- beginning of crash
-12-15 11:36:08.706 22461 22461 I echo    : [echo] headset started · AudioTrack 48000 Hz mono PCM16 · buffer 16416 B (8208 frames) · plays after 2880 frames queued
-12-15 11:36:08.755 22461 22461 I echo    : [echo] route: wired headphones · built-in mic
-12-15 11:36:08.852 22461 22461 I echo    : [echo] mic started · AudioRecord 48000 Hz mono PCM16 · buffer 11520 B · route WiredHeadphones
-12-15 11:36:09.043 22461 23511 I echo    : [echo] playback started · 2880 frames (60 ms) pre-queued
-12-15 11:36:10.125 22461 23511 I echo    : [echo] howl guard: notch planted @ 5953 Hz · active notches 1
-12-15 11:36:10.291 22461 23511 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 2
-12-15 11:36:12.390 22461 23511 I echo    : [echo] howl guard: notch planted @ 3141 Hz · active notches 3
-12-15 11:36:13.908 22461 23511 I echo    : [echo] pipeline pace: 47784 frames/s (99%) · ring 0/8192 · sink buffered ~4233/8208 frames · sink underruns 0 · burst profile: wait 7.09, ring 0.01, AmbientClassifierStage 0.03, EqualizerStage 0.61, GainStage 0.04, FeedbackSuppressorStage 1.30, SoftLimiterStage 0.45, write 0.33 ms/burst
-12-15 11:36:14.331 22461 23511 I echo    : [echo] howl guard: notch released @ 6000 Hz · active notches 2
-12-15 11:36:15.946 22461 23511 I echo    : [echo] howl guard: notch planted @ 4125 Hz · active notches 3
-12-15 11:36:17.168 22461 23511 I echo    : [echo] howl guard: notch released @ 2859 Hz · active notches 2
-12-15 11:36:17.692 22461 23511 I echo    : [echo] howl guard: notch released @ 4078 Hz · active notches 1
-12-15 11:36:18.410 22461 23511 I echo    : [echo] howl guard: notch released @ 469 Hz · active notches 0
-12-15 11:36:18.908 22461 23511 I echo    : [echo] pipeline pace: 48190 frames/s (100%) · ring 0/8192 · sink buffered ~4277/8208 frames · sink underruns 0 · burst profile: wait 7.67, ring 0.01, AmbientClassifierStage 0.02, EqualizerStage 0.55, GainStage 0.05, FeedbackSuppressorStage 1.12, SoftLimiterStage 0.40, write 0.12 ms/burst
-12-15 11:36:19.227 22461 23511 I echo    : [echo] howl guard: notch planted @ 6000 Hz · active notches 1
-12-15 11:36:23.452 22461 23511 I echo    : [echo] howl guard: notch planted @ 3891 Hz · active notches 2
-12-15 11:36:23.912 22461 23511 I echo    : [echo] pipeline pace: 47873 frames/s (99%) · ring 480/8192 · sink buffered ~3623/8208 frames · sink underruns 0 · burst profile: wait 5.00, ring 0.03, AmbientClassifierStage 0.05, EqualizerStage 1.26, GainStage 0.12, FeedbackSuppressorStage 2.48, SoftLimiterStage 0.90, write 0.18 ms/burst
-12-15 11:36:25.182 22461 23511 I echo    : [echo] howl guard: notch planted @ 6234 Hz · active notches 3
-12-15 11:36:25.457 22461 23511 I echo    : [echo] howl guard: notch released @ 3891 Hz · active notches 2
-12-15 11:36:25.972 22461 23511 I echo    : [echo] howl guard: notch released @ 6000 Hz · active notches 1
-12-15 11:36:26.115 22461 23511 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 2
-12-15 11:36:26.892 22461 23511 I echo    : [echo] howl guard: notch planted @ 3984 Hz · active notches 3
-12-15 11:36:27.297 22461 23511 I echo    : [echo] howl guard: notch released @ 6234 Hz · active notches 2
-12-15 11:36:27.896 22461 23511 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 3
-12-15 11:36:28.913 22461 23511 I echo    : [echo] pipeline pace: 47997 frames/s (99%) · ring 480/8192 · sink buffered ~3575/8208 frames · sink underruns 0 · burst profile: wait 4.47, ring 0.03, AmbientClassifierStage 0.05, EqualizerStage 1.36, GainStage 0.13, FeedbackSuppressorStage 2.78, SoftLimiterStage 0.97, write 0.18 ms/burst
-12-15 11:36:29.631 22461 23511 I echo    : [echo] howl guard: notch released @ 6047 Hz · active notches 2
-12-15 11:36:29.728 22461 23511 I echo    : [echo] howl guard: notch released @ 3750 Hz · active notches 1
-12-15 11:36:31.475 22461 23511 I echo    : [echo] howl guard: notch planted @ 6000 Hz · active notches 2
-12-15 11:36:31.625 22461 22461 I echo    : [echo] pipeline stopped · frames 1089600 · ring overruns 0 · ring starves 0 · sink underruns 0
-12-15 11:36:31.691 22461 22461 I echo    : [echo] mic stopped · device-side overruns: 0
-12-15 11:36:31.717 22461 22461 I echo    : [echo] headset stopped · underruns: 0
-12-15 11:37:25.677 22461 22461 I echo    : [echo] headset started · AudioTrack 48000 Hz mono PCM16 · buffer 16416 B (8208 frames) · plays after 2880 frames queued
-12-15 11:37:25.685 22461 22461 I echo    : [echo] route: wired headphones · built-in mic
-12-15 11:37:25.716 22461 22461 I echo    : [echo] mic started · AudioRecord 48000 Hz mono PCM16 · buffer 11520 B · route WiredHeadphones
-12-15 11:37:25.856 22461 23643 I echo    : [echo] playback started · 2880 frames (60 ms) pre-queued
-12-15 11:37:26.040 22461 23643 I echo    : [echo] howl guard: notch released @ 469 Hz · active notches 1
-12-15 11:37:26.841 22461 23643 I echo    : [echo] howl guard: notch planted @ 6234 Hz · active notches 2
-12-15 11:37:27.804 22461 23643 I echo    : [echo] howl guard: notch released @ 5953 Hz · active notches 1
-12-15 11:37:28.161 22461 23643 I echo    : [echo] howl guard: notch planted @ 3141 Hz · active notches 2
-12-15 11:37:29.650 22461 23643 I echo    : [echo] howl guard: notch released @ 6281 Hz · active notches 1
-12-15 11:37:29.837 22461 23643 I echo    : [echo] howl guard: notch released @ 3141 Hz · active notches 0
-12-15 11:37:30.738 22461 23643 I echo    : [echo] pipeline pace: 47439 frames/s (98%) · ring 480/8192 · sink buffered ~3243/8208 frames · sink underruns 0 · burst profile: wait 6.22, ring 0.02, AmbientClassifierStage 0.03, EqualizerStage 0.93, GainStage 0.08, FeedbackSuppressorStage 1.83, SoftLimiterStage 0.54, write 0.25 ms/burst
-12-15 11:37:32.739 22461 22461 I echo    : [echo] pipeline stopped · frames 1423200 · ring overruns 0 · ring starves 8 · sink underruns 0
-12-15 11:37:32.803 22461 22461 I echo    : [echo] mic stopped · device-side overruns: 0
-12-15 11:37:32.823 22461 22461 I echo    : [echo] headset stopped · underruns: 0
+Test summary: total: 208, failed: 0, succeeded: 208, skipped: 0, duration: 17.8s
+Build succeeded with 2 warning(s) in 55.2s

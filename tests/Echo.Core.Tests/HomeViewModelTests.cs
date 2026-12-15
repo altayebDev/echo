@@ -257,4 +257,50 @@ public sealed class HomeViewModelTests
         Assert.True(vm.IsRunning);
         Assert.Equal("", vm.FeedbackWarning);
     }
+
+    // ---- volume nudge buttons (Patch 19) ----------------------------------
+
+    [Fact]
+    public void Step_buttons_walk_the_tick_grid_by_10()
+    {
+        var (vm, _, gain) = Build();
+        Assert.Equal(100, vm.VolumePercent);        // starts at unity
+
+        vm.VolumeStepUpCommand.Execute(null);
+        Assert.Equal(110, vm.VolumePercent);
+        Assert.Equal(1.1f, gain.Gain);
+
+        vm.VolumeStepDownCommand.Execute(null);
+        vm.VolumeStepDownCommand.Execute(null);
+        Assert.Equal(90, vm.VolumePercent);
+        Assert.Equal(0.9f, gain.Gain);
+    }
+
+    [Fact]
+    public void Reset_returns_to_exactly_unity()
+    {
+        var (vm, _, gain) = Build();
+        vm.VolumePercent = 437;                     // a drag that missed every mark
+
+        vm.VolumeResetCommand.Execute(null);
+
+        Assert.Equal(100, vm.VolumePercent);
+        Assert.Equal(1.0f, gain.Gain);
+        Assert.Equal(100, vm.Stage1);               // stage proxies follow
+        Assert.False(vm.ShowStage2);
+    }
+
+    [Fact]
+    public void Stepping_clamps_at_the_1500_ceiling_and_mute()
+    {
+        var (vm, _, _) = Build();
+        vm.VolumePercent = HomeViewModel.MaxVolumePercent;
+
+        vm.VolumeStepUpCommand.Execute(null);
+        Assert.Equal(HomeViewModel.MaxVolumePercent, vm.VolumePercent);
+
+        vm.VolumePercent = 0;
+        vm.VolumeStepDownCommand.Execute(null);
+        Assert.Equal(0, vm.VolumePercent);
+    }
 }
