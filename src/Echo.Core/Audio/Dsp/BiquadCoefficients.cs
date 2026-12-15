@@ -43,4 +43,55 @@ public readonly record struct BiquadCoefficients(
 
         return new BiquadCoefficients(b0 / a0, b1 / a0, b2 / a0, b1 / a0, (1.0 - alpha / amplitude) / a0);
     }
+
+    /// <summary>
+    /// 2nd-order Butterworth low-pass (RBJ cookbook section 1, Q = 1/√2):
+    ///   b0 = (1 − cos w0)/2   b1 = 1 − cos w0   b2 = (1 − cos w0)/2
+    ///   a0 = 1 + alpha        a1 = −2·cos w0    a2 = 1 − alpha
+    /// Two of these cascaded at the same corner frequency are a 4th-order
+    /// Linkwitz-Riley (LR4) crossover leg — see LinkwitzRiley3Way.
+    /// </summary>
+    public static BiquadCoefficients ButterworthLowPass(double sampleRate, double cutoffHz)
+    {
+        Validate(sampleRate, cutoffHz);
+        double w0 = 2.0 * Math.PI * cutoffHz / sampleRate;
+        double cosW0 = Math.Cos(w0);
+        double alpha = Math.Sin(w0) / Math.Sqrt(2.0);   // Q = 1/√2
+
+        double b0 = (1.0 - cosW0) / 2.0;
+        double b1 = 1.0 - cosW0;
+        double b2 = b0;
+        double a0 = 1.0 + alpha;
+
+        return new BiquadCoefficients(b0 / a0, b1 / a0, b2 / a0, -2.0 * cosW0 / a0, (1.0 - alpha) / a0);
+    }
+
+    /// <summary>
+    /// 2nd-order Butterworth high-pass (RBJ cookbook section 2, Q = 1/√2):
+    /// the mirror of the low-pass — b-row negated and reversed around the
+    /// (1 + cos w0)/2 prototype, a-row identical.
+    /// </summary>
+    public static BiquadCoefficients ButterworthHighPass(double sampleRate, double cutoffHz)
+    {
+        Validate(sampleRate, cutoffHz);
+        double w0 = 2.0 * Math.PI * cutoffHz / sampleRate;
+        double cosW0 = Math.Cos(w0);
+        double alpha = Math.Sin(w0) / Math.Sqrt(2.0);   // Q = 1/√2
+
+        double b0 = (1.0 + cosW0) / 2.0;
+        double b1 = -(1.0 + cosW0);
+        double b2 = b0;
+        double a0 = 1.0 + alpha;
+
+        return new BiquadCoefficients(b0 / a0, b1 / a0, b2 / a0, -2.0 * cosW0 / a0, (1.0 - alpha) / a0);
+    }
+
+    private static void Validate(double sampleRate, double cutoffHz)
+    {
+        if (sampleRate <= 0)
+            throw new ArgumentOutOfRangeException(nameof(sampleRate), sampleRate, "Sample rate must be positive.");
+        if (cutoffHz <= 0 || cutoffHz >= sampleRate / 2)
+            throw new ArgumentOutOfRangeException(nameof(cutoffHz), cutoffHz,
+                "Cutoff frequency must be above 0 Hz and strictly below Nyquist (sampleRate / 2).");
+    }
 }

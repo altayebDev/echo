@@ -20,6 +20,12 @@ public static class PortAudioModule
         // and Q through Equalizer.SetBandGain / SetQ (thread-safe snapshots).
         services.AddSingleton<EqualizerStage>(sp => new EqualizerStage(AudioFormat.Mono16Bit48k.SampleRate));
 
+        // Shared instance: Phase 5.2 per-band compression (WDRC), between the EQ
+        // and the master gain — it must see the EQ-shaped signal but act
+        // input-referred, before the master boost. Quiet bands keep their boost,
+        // loud bands give some back; the limiter stays last as the safety net.
+        services.AddSingleton<CompressorStage>(sp => new CompressorStage(AudioFormat.Mono16Bit48k.SampleRate));
+
         // Shared instance: Phase 4.4 safety limiter, LAST in the chain (after the
         // master boost) so it sees the signal the headset is about to receive.
         services.AddSingleton<SoftLimiterStage>(sp => new SoftLimiterStage(AudioFormat.Mono16Bit48k.SampleRate));
@@ -45,6 +51,7 @@ public static class PortAudioModule
                 [
                     sp.GetRequiredService<AmbientClassifierStage>(),
                     sp.GetRequiredService<EqualizerStage>(),
+                    sp.GetRequiredService<CompressorStage>(),
                     sp.GetRequiredService<GainStage>(),
                     sp.GetRequiredService<SoftLimiterStage>(),
                 ]));

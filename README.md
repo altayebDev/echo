@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch20-phase5-1-about-page-filled.patch   # silent when OK
-git apply echo-patch20-phase5-1-about-page-filled.patch
-dotnet test          # expect 208 passed locally too
+git apply --check echo-patch21-phase5-2-per-band-compression.patch   # silent when OK
+git apply echo-patch21-phase5-2-per-band-compression.patch
+dotnet test          # expect 219 passed locally too
 git add -A
-git commit -m "phase 5.1: the About page tells the story — identity, features, safety, stack"
+git commit -m "phase 5.2: per-band compression — LR4 crossover, WDRC per channel, input-referred before the boost"
 git push
 ```
 
@@ -215,3 +215,51 @@ the rest of the pages use:
 
 Text only — every claim maps to shipped code; no logic changes (208
 passing).
+
+## Patch 21 — Phase 5.2: per-band compression (WDRC)
+
+The half-gain prescription is a static compromise, and the reason it is
+*half* is recruitment: a damaged ear compresses loudness on its own, so
+full gain hurts on loud passages. The 4.4 limiter only reacts at full
+scale, far above the comfortable range. Patch 21 ships the WDRC layer
+every hearing aid runs, exactly as planned in 5.2:
+
+- **3 frequency channels, not 9** — low ≈ 125–750 Hz, mid ≈ 750 Hz–3 kHz,
+  high ≥ 3 kHz, split by two 4th-order Linkwitz-Riley crossovers
+  (`LinkwitzRiley3Way`: two cascaded 2nd-order Butterworth sections per
+  leg). LR4 legs are power-complementary, so the recombined signal has no
+  comb filtering — the test sweeps 12 sine probes across the spectrum and
+  pins the sum to ±1.5 dB (measured worst ≈ −1 dB just above 750 Hz: the
+  3-way mid leg carries the second split's filter phase; the textbook
+  mathematically-flat claim is the 2-way case). More channels later means
+  more crossovers, not a redesign.
+- **Per channel**: peak envelope follower (5 ms attack / 100 ms release)
+  feeding a Zölzer soft-knee compressor — the same curve construction the
+  SoftLimiter uses, generalised from the limiter's brickwall (ratio ∞) to
+  **2:1 at −30 dBFS** with the same 6 dB knee. Below the knee the channel
+  is an identity; above it, over-threshold dB are halved. Downward only,
+  no makeup gain.
+- **Chain**: Classifier → EQ → **Compressor** → Gain → Guard → Limiter in
+  both heads. It sees the EQ-shaped signal but acts input-referred, before
+  the master boost; the limiter stays last as the never-exceed net — the
+  test shows a hot passage through 15× lands at less than half the
+  limiter's engagement once compression ran first.
+- **No user-facing knob** (same call as the 4.4 limiter). All constants
+  public (`PerBandCompressor.ThresholdDb`, `Ratio`, `AttackTauSec`…), plus
+  `MaxGainReductionDb` diagnostics for the next logcat — the pace line now
+  also carries the `CompressorStage` ms/burst slot.
+- **Tests +11 → 219**: crossover flatness sweep and band rejection (200 Hz
+  down 40+ dB in mid, 70+ dB in high), quiet-passes / loud-compressed,
+  compression confined to its own channel (6 kHz component untouched
+  within 0.5 dB while the 200 Hz burst yields ≥ 5 dB), attack within 30 ms
+  and release inside 600 ms, limiter relief, bit-exact silence, frame
+  count, zero-allocation steady state.
+
+## On-device trial for 5.2 (after apply)
+
+Speech in quiet should feel unchanged. Then the same speech against a loud
+fan or in traffic: loud consonants should duck less harshly (the loud band
+gives back gain instead of you riding the volume slider). Then the 4.4
+loud-passage test at high volume — the limiter should barely engage now
+(the pace line shows `CompressorStage` cost per burst; expect roughly the
+Equalizer's order of magnitude).

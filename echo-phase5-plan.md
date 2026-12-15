@@ -63,6 +63,17 @@ by an on-device trial before the next one starts.
 > (AOT flag now Release-only). Suite 205/205. Next: 5.2 per-band
 > compression (Patch 17).
 
+> **Status update (patches 17–21, sixth device report).** 5.1's UI debts
+> cleared first: stacked scene pickers (17), the overflow menu trimmed to
+> Edit / view · Duplicate · Delete (18), volume nudge buttons −10 / 100 % /
+> +10 with tick-snapped sliders (19), the About page filled with the app's
+> story (20). Suite 208/208. Patch 21 now ships **5.2 per-band compression
+> exactly as designed below**: LR4 3-way crossover (750 Hz / 3 kHz splits),
+> per-channel peak envelope (5 ms attack / 100 ms release) and a Zölzer
+> soft-knee 2:1 compressor at −30 dBFS, sitting EQ → Compressor → Gain →
+> Guard/Limiter in both heads. No user-facing knob; constants public for
+> the on-device trial. Next: 5.3 desktop loopback EQ.
+
 ---
 
 ## 5.1 Ambient auto-switching (Patch 8)
