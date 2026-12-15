@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch15-phase5-1-burst-profile-and-release-aot.patch   # silent when OK
-git apply echo-patch15-phase5-1-burst-profile-and-release-aot.patch
-dotnet test          # expect 190 passed locally too
+git apply --check echo-patch17-phase5-1-scene-pickers-stacked.patch   # silent when OK
+git apply echo-patch17-phase5-1-scene-pickers-stacked.patch
+dotnet test          # expect 205 passed locally too
 git add -A
-git commit -m "phase 5.1: burst profile + Release AOT — measure the deficit, compile the DSP native"
+git commit -m "phase 5.1: scene pickers stacked — one picker per line, labeled"
 git push
 ```
 
@@ -129,3 +129,22 @@ One wired Release session, ~30 s, gain raised into the howl:
   acoustics at the high-gain bands — the notch lines name those frequencies.
 - **Pace still < 100 %** → the `burst profile` fields are the verdict; paste
   the pace lines and the next patch targets exactly what they name.
+
+## Patch 17 — scene pickers stacked (UI-only)
+
+The Settings page put the Quiet-scene and Loud-scene pickers side by side in
+two fixed 280 px columns. On a phone the card is ~300 px of usable width, so
+the Loud picker (label, dropdown and all) ran off the right edge — the
+screenshot shows the truncation. Patch 17 stacks them:
+
+- **One picker per line**, each stretching the full card width — no fixed
+  pixel widths anywhere.
+- A **label above each dropdown**: `Quiet scene (everyday)` and
+  `Loud scene (party)`, slightly bolder so the pairing reads at a glance.
+- No logic changes: same bindings (`SelectedQuietProfile` /
+  `SelectedLoudProfile`), same auto-switch behavior, same tests
+  (205 passing).
+
+Apply, rebuild, and check Settings — both pickers with their labels should
+now be fully on screen, and the ambient note ("Quiet environment detected ·
+… is active") keeps updating underneath as before.

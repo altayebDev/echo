@@ -137,7 +137,7 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:EqBandViewModel">
             <Border Classes="card" Padding="12,8" Margin="0,0,0,8">
-              <Grid ColumnDefinitions="52,Auto,*,Auto,64" ColumnSpacing="10">
+              <Grid ColumnDefinitions="52,Auto,*,Auto,64" ColumnSpacing="5">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Label}" FontSize="16" FontWeight="SemiBold"/>
                   <TextBlock Text="Hz" FontSize="10" Opacity="0.5"/>

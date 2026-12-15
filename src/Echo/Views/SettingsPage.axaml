@@ -40,11 +40,12 @@
           <ToggleSwitch Content="Follow the listening environment"
                         IsChecked="{Binding AmbientAutoSwitch, Mode=OneWay}"
                         Command="{Binding ToggleAmbientAutoCommand}"/>
-          <!-- Scene assignments (Patch 16): any two profiles can be the
-               everyday/party pair; the generated "-auto" pair is the default -->
-          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasScenePickers}">
-            <StackPanel Spacing="4" Width="280">
-              <TextBlock Text="Quiet scene (everyday)" FontSize="12" Opacity="0.7"/>
+          <!-- Scene assignments (Patch 17): one picker per line — the two
+               side-by-side 280 px columns overflowed narrow phone screens and
+               pushed the loud-scene picker off the edge -->
+          <StackPanel Spacing="10" IsVisible="{Binding HasScenePickers}">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Quiet scene (everyday)" FontSize="12" FontWeight="SemiBold" Opacity="0.8"/>
               <ComboBox ItemsSource="{Binding SceneProfiles}"
                         SelectedItem="{Binding SelectedQuietProfile}"
                         HorizontalAlignment="Stretch">
@@ -55,8 +56,8 @@
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </StackPanel>
-            <StackPanel Spacing="4" Width="280">
-              <TextBlock Text="Loud scene (party)" FontSize="12" Opacity="0.7"/>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Loud scene (party)" FontSize="12" FontWeight="SemiBold" Opacity="0.8"/>
               <ComboBox ItemsSource="{Binding SceneProfiles}"
                         SelectedItem="{Binding SelectedLoudProfile}"
                         HorizontalAlignment="Stretch">
