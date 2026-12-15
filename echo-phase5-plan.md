@@ -103,6 +103,20 @@ by an on-device trial before the next one starts.
 > WASAPI path is compile-verified in the sandbox and Windows-gated for
 > the user's trial. Suite 241/241 (+22). Next: 5.4 settings persistence &
 > safety limits.
+>
+> **Status update (patch 24, eighth device report).** The first on-device
+> build of 5.3 did not compile: `AddKeyedSingleton<AudioPipeline>(
+> "microphone", sp => …)` — the keyed overload's factory is
+> `Func<IServiceProvider, object?, T>` whose second slot is the service
+> key, and a one-parameter lambda does not convert (CS1593). The sandbox
+> has no Android SDK, so the Android head had never compiled there; the
+> fix was verified by building the real `AndroidAudioModule.cs` against
+> real Echo.Core and the real DI abstractions with only the three
+> hardware adapters stubbed — the old shape reproduces the error exactly,
+> the fixed shape builds clean. One token changed (`(sp, _)`, the shape
+> the desktop head already used); behavior byte-for-byte unchanged. Suite
+> stays 241/241 — a compile error is pinned by the compiler, not by
+> tests. Next: 5.4 settings persistence & safety limits.
 
 ---
 

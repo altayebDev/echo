@@ -99,12 +99,18 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch23-phase5-3-desktop-loopback-eq.patch   # silent when OK
-git apply echo-patch23-phase5-3-desktop-loopback-eq.patch
+git apply --check echo-patch24-phase5-3-android-keyed-factory-lambda.patch   # silent when OK
+git apply echo-patch24-phase5-3-android-keyed-factory-lambda.patch
 dotnet test          # expect 241 passed locally too
 git add -A
-git commit -m "phase 5.3: desktop loopback EQ — WASAPI system-audio input, one selector, two pipelines over the same stages"
+git commit -m "phase 5.3: the Android head fills the keyed factory's second slot — (sp, _) like the desktop, CS1593 gone from the device build"
 git push
+```
+
+then rebuild for the phone — the command that failed in the last report:
+
+```bash
+dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
 ```
 
 ## Build and listen-test in Release
@@ -383,3 +389,31 @@ Windows — so this trial is yours:
 5. The phone build is unchanged in behavior — a quick smoke test that the
    Home card is *absent* on Android and listening works as before is
    enough.
+
+## Patch 24 — Phase 5.3: the Android head fills the keyed factory's second slot
+
+The first on-device build of 5.3 never reached the phone:
+`AndroidAudioModule.cs(67,68): error CS1593: Delegate
+'Func<IServiceProvider, object?, AudioPipeline>' does not take 1
+arguments`. Patch 23 turned the mic pipeline into a keyed registration,
+and the keyed overload's factory is `Func<IServiceProvider, object?, T>`
+— the second parameter is **the service key**, not noise. The desktop
+head wrote its factories as `(sp, _) => …` and compiled; the Android
+head kept the old one-parameter lambda and did not.
+
+The fix is one token plus a comment: `sp =>` → `(sp, _) =>`, the same
+shape `PortAudioModule` already shipped. The key is discarded exactly
+like on the desktop; nothing about the registration's behavior changes,
+and the phone's chain, pacing lines and logcat output are byte-for-byte
+what patch 22 verified.
+
+Why the sandbox did not catch it: there is no Android SDK here, so the
+Android head never compiled in the sandbox — `dotnet test` builds Core
+and the tests only, and 241/241 passed on your machine too, minutes
+before the Android build failed. The fix was verified the honest way:
+the **real** `AndroidAudioModule.cs` compiled against the real
+Echo.Core and the real DI abstractions package with only its three
+hardware adapters stubbed. The old lambda reproduces your error exactly
+(same line, same column, same message); the fixed lambda builds clean.
+Desktop and shared-UI heads still build; the suite stays **241/241** —
+a compile error is pinned by the compiler itself, not by tests.

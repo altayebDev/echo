@@ -64,7 +64,11 @@ public static class AndroidAudioModule
         services.AddSingleton<IHeadsetSink>(sp =>
             new AndroidAudioSink(AudioFormat.Mono16Bit48k, AudioPipeline.DefaultPrimeFrames));
 
-        services.AddKeyedSingleton<AudioPipeline>("microphone", sp =>
+        // The keyed factory's second slot is the service key itself — the
+        // desktop head fills it as (sp, _); a one-parameter lambda does not
+        // convert to Func<IServiceProvider, object?, AudioPipeline> (CS1593,
+        // found by the first on-device build of 5.3).
+        services.AddKeyedSingleton<AudioPipeline>("microphone", (sp, _) =>
             new AudioPipeline(
                 sp.GetRequiredService<IMicrophoneSource>(),
                 sp.GetRequiredService<IHeadsetSink>(),

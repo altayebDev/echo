@@ -44,3 +44,42 @@ Note: log switch off, only log_main and log_events will have logs!
     /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(265,21): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.CommunicationDevice' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
 
 Build failed with 1 error(s) and 8 warning(s) in 31.3s
+❯ git apply --check echo-patch24-phase5-3-android-keyed-factory-lambda.patch
+❯ git apply echo-patch24-phase5-3-android-keyed-factory-lambda.patch
+❯ dotnet test
+Restore complete (6.9s)
+  Echo.Core net10.0 succeeded with 5 warning(s) (20.9s) → src/Echo.Core/bin/Debug/net10.0/Echo.Core.dll
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/NativeWaveFormat.cs(59,19): warning CA1711: Either replace the suffix 'Ex' in type name NativeWaveFormatEx with the suggested numeric alternate '2' or provide a more meaningful suffix that distinguishes it from the type it replaces (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1711)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(493,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Downmix.cs(25,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Downmix.cs(54,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(159,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
+  Echo.Core.Tests net10.0 succeeded with 3 warning(s) (10.6s) → tests/Echo.Core.Tests/bin/Debug/net10.0/Echo.Core.Tests.dll
+    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/HomeViewModelTests.cs(49,45): warning CA1805: Member 'Connected' is explicitly initialized to its default value (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1805)
+    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(151,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
+    /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(166,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v3.1.1+bf6400fd51 (64-bit .NET 10.0.15)
+[xUnit.net 00:00:00.32]   Discovering: Echo.Core.Tests
+[xUnit.net 00:00:00.64]   Discovered:  Echo.Core.Tests
+[xUnit.net 00:00:00.82]   Starting:    Echo.Core.Tests
+[xUnit.net 00:00:09.22]   Finished:    Echo.Core.Tests
+  Echo.Core.Tests test net10.0 succeeded (12.0s)
+
+Test summary: total: 241, failed: 0, succeeded: 241, skipped: 0, duration: 12.0s
+Build succeeded with 8 warning(s) in 51.7s
+❯ dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
+  Echo.Core net10.0 succeeded with 5 warning(s) (5.3s) → src/Echo.Core/bin/Release/net10.0/Echo.Core.dll
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(493,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/NativeWaveFormat.cs(59,19): warning CA1711: Either replace the suffix 'Ex' in type name NativeWaveFormatEx with the suggested numeric alternate '2' or provide a more meaningful suffix that distinguishes it from the type it replaces (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1711)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Downmix.cs(25,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Downmix.cs(54,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(159,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
+  Echo net10.0 succeeded (17.4s) → src/Echo/bin/Release/net10.0/Echo.dll
+  Echo.Core net10.0 succeeded (0.4s) → src/Echo.Core/bin/Release/net10.0/Echo.Core.dll
+  Echo net10.0 succeeded (0.9s) → src/Echo/bin/Release/net10.0/Echo.dll
+  Echo.Android net10.0-android succeeded with 3 warning(s) (141.3s) → src/Echo.Android/bin/Release/net10.0-android/Echo.Android.dll
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(258,18): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.SetCommunicationDevice(AudioDeviceInfo)' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(265,21): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.CommunicationDevice' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(236,13): warning CA1422: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.StartBluetoothSco()' is obsoleted on: 'Android' 34.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1422)
+
+Build succeeded with 8 warning(s) in 288.8s
