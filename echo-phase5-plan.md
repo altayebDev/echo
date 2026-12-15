@@ -73,6 +73,15 @@ by an on-device trial before the next one starts.
 > soft-knee 2:1 compressor at −30 dBFS, sitting EQ → Compressor → Gain →
 > Guard/Limiter in both heads. No user-facing knob; constants public for
 > the on-device trial. Next: 5.3 desktop loopback EQ.
+>
+> **Status update (patch 22, seventh device report).** One red test on
+> device, and it was the allocation one: it watched `GC.CollectionCount(0)`
+> — a *process-wide* counter — while xUnit runs test classes in parallel,
+> so the loop failed on the *other* tests' garbage (13 gen-0 collections
+> during a verified allocation-free 1.6 s). It now counts its own thread's
+> bytes exactly, after a warmed-up burst helper; the engine itself is
+> untouched. Test-only change; suite 219/219. Next: 5.3 desktop loopback
+> EQ.
 
 ---
 

@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch21-phase5-2-per-band-compression.patch   # silent when OK
-git apply echo-patch21-phase5-2-per-band-compression.patch
+git apply --check echo-patch22-phase5-2-allocation-test-thread-scoped.patch   # silent when OK
+git apply echo-patch22-phase5-2-allocation-test-thread-scoped.patch
 dotnet test          # expect 219 passed locally too
 git add -A
-git commit -m "phase 5.2: per-band compression — LR4 crossover, WDRC per channel, input-referred before the boost"
+git commit -m "phase 5.2: the zero-allocation test counts only its own thread — parallel suites stop counting each other's garbage"
 git push
 ```
 
@@ -263,3 +263,40 @@ gives back gain instead of you riding the volume slider). Then the 4.4
 loud-passage test at high volume — the limiter should barely engage now
 (the pace line shows `CompressorStage` cost per burst; expect roughly the
 Equalizer's order of magnitude).
+
+## Patch 22 — Phase 5.2: the zero-allocation test counts only its own thread
+
+Your `dotnet test` came back **218/219** with one red test — and it was the
+newest one: `PerBandCompressionTests.Steady_state_allocates_nothing`,
+expecting gen-0 to hold still during 2 000 compressor bursts and watching it
+climb 32 → 45. The stage was never leaking; the failure was in how the test
+looked.
+
+`GC.CollectionCount(0)` is a **process-wide** counter, and xUnit runs test
+classes in parallel. While the burst loop ran its 1.6 s on one thread, the
+allocation-heavy DSP tests (sine generators, cloned buffers) ran on other
+threads — their garbage filled gen-0 **13 collections** deep. The loop could
+have been perfectly clean and the counter would still climb. The sandbox
+passed the same code: fewer cores, luckier scheduling. A test that passes by
+scheduling luck is a flake, and this one failed on exactly that luck.
+
+The fix measures what the claim actually is:
+
+- `GC.GetAllocatedBytesForCurrentThread()` sampled before and after the
+  burst loop — **this thread's** bytes, so parallel test classes can no
+  longer count each other's garbage. The claim is also byte-exact now,
+  instead of collection-count-approximate.
+- The burst lives in a `NoInlining` helper called once for warm-up (200
+  bursts — tiered compilation and the loop's on-stack replacement settle
+  before the measured pass) and once for the measurement itself.
+- Verified on a repro of the exact device condition — an allocation-free
+  loop with another thread pouring ~MBs of garbage alongside it: the old
+  counter climbed **+11…+12 collections** on every run; the new counter read
+  **+0 bytes**, every run. Same workload, same pressure, deterministic
+  verdict.
+
+No production code changed — `CompressorStage.Process` →
+`PerBandCompressor.ProcessSample` → `LinkwitzRiley3Way.Process` is scalar
+float math end to end, and now the suite *proves* that on the audio
+thread's own ledger instead of borrowing the heap's. Suite stays **219**:
+the test got better, not more numerous.

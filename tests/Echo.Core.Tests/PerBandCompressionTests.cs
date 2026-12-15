@@ -1,4 +1,5 @@
 // tests/Echo.Core.Tests/PerBandCompressionTests.cs
+using System.Runtime.CompilerServices;
 using Echo.Core.Audio.Dsp;
 using Echo.Core.Audio.Pipeline;
 using Xunit;
@@ -284,13 +285,28 @@ public sealed class PerBandCompressionTests
         var rng = new Random(7);
         for (int i = 0; i < noise.Length; i++) noise[i] = (short)rng.Next(-8000, 8000);
 
-        for (int warmup = 0; warmup < 100; warmup++) stage.Process((short[])noise.Clone(), noise.Length);
+        // Warm-up: enough bursts for tiered compilation (and the burst loop's
+        // on-stack replacement) to settle, then leave the heap quiet.
+        RunBurst(stage, noise, 200);
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        int before = GC.CollectionCount(0);
 
-        for (int burst = 0; burst < 2000; burst++) stage.Process(noise, noise.Length);
+        // Thread-scoped. The first version watched GC.CollectionCount(0) — a
+        // *process-wide* counter — while xUnit runs test classes in parallel,
+        // so the allocation-heavy DSP tests on other threads filled gen-0
+        // underneath this allocation-free loop (13 collections in one device
+        // run) and the test failed on their garbage. Only this thread's own
+        // bytes can fail the assertion now.
+        long before = GC.GetAllocatedBytesForCurrentThread();
 
-        Assert.Equal(before, GC.CollectionCount(0));
+        RunBurst(stage, noise, 2000);
+
+        Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void RunBurst(CompressorStage stage, short[] noise, int bursts)
+        {
+            for (int burst = 0; burst < bursts; burst++) stage.Process(noise, noise.Length);
+        }
     }
 }
