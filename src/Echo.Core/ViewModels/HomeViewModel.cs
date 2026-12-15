@@ -19,19 +19,23 @@ public partial class HomeViewModel : ViewModelBase
     private readonly GainStage? _gainStage;
     private readonly AmbientAutoSwitchService? _ambient;
     private readonly IHeadsetMonitor? _headset;
+    private readonly AudioInputSelector? _inputSelector;
     private readonly SynchronizationContext? _uiContext;
     private readonly Timer? _headsetPoll;
 
     public HomeViewModel(IAudioEngine engine, GainStage? gainStage = null,
-        AmbientAutoSwitchService? ambient = null, IHeadsetMonitor? headset = null)
+        AmbientAutoSwitchService? ambient = null, IHeadsetMonitor? headset = null,
+        AudioInputSelector? inputSelector = null)
     {
         _engine = engine;
         _gainStage = gainStage;
         _ambient = ambient;
         _headset = headset;
+        _inputSelector = inputSelector;
         _uiContext = SynchronizationContext.Current;   // captured on the UI thread
         _engine.StateChanged += OnEngineStateChanged;
         if (ambient is not null) ambient.StateChanged += OnAmbientStateChanged;
+        if (inputSelector is not null) inputSelector.ModeChanged += OnInputModeChanged;
         Refresh();
         SyncProxies();
         ListeningControls.ToggleListening = () => ToggleEngineCommand.Execute(null);
@@ -46,6 +50,60 @@ public partial class HomeViewModel : ViewModelBase
     }
 
     public override string Title => "Home";
+
+    /// <summary>Phase 5.3 input selector. Visible only on desktop heads —
+    /// Android never registers a system-audio pipeline, so HasSystemAudio is
+    /// false there and the card hides itself.</summary>
+    public bool ShowInputSelector => _inputSelector is { HasSystemAudio: true };
+
+    /// <summary>Phase 5.3 what the pipeline captures (Microphone on heads
+    /// without the selector).</summary>
+    public AudioInputMode InputMode => _inputSelector?.Mode ?? AudioInputMode.Microphone;
+
+    /// <summary>System audio needs headphones on: the loopback signal is
+    /// already at listening level, so open speakers get the whole boost
+    /// directly. The radio button disables itself until something is plugged
+    /// in (and the poll below re-checks live).</summary>
+    public bool CanSelectSystemAudio => _headset?.IsHeadsetConnected ?? true;
+
+    /// <summary>RadioButton bindings for the two inputs. Setting one to true
+    /// switches the selector (an uncheck of the other radio is ignored);
+    /// SwitchTo applies the mode and ModeChanged drives the properties back.</summary>
+    public bool IsMicrophoneInput
+    {
+        get => InputMode == AudioInputMode.Microphone;
+        set
+        {
+            if (value && _inputSelector is not null) _inputSelector.SwitchTo(AudioInputMode.Microphone);
+        }
+    }
+
+    public bool IsSystemAudioInput
+    {
+        get => InputMode == AudioInputMode.SystemAudio;
+        set
+        {
+            // The VM holds the gate, not just the disabled radio button: a
+            // system-audio switch without headphones on never reaches the
+            // selector, whatever the UI does.
+            if (value && _inputSelector is not null && CanSelectSystemAudio)
+                _inputSelector.SwitchTo(AudioInputMode.SystemAudio);
+        }
+    }
+
+    private void OnInputModeChanged(object? sender, AudioInputMode mode)
+    {
+        void Apply()
+        {
+            OnPropertyChanged(nameof(IsMicrophoneInput));
+            OnPropertyChanged(nameof(IsSystemAudioInput));
+            PipelineDescription = mode == AudioInputMode.SystemAudio
+                ? "System audio → lock-free ring → 9-band EQ → per-band compression → master volume → headphones"
+                : "Microphone → lock-free ring → 9-band EQ → per-band compression → master volume → headphones";
+        }
+        if (SynchronizationContext.Current == _uiContext) Apply();
+        else _uiContext?.Post(_ => Apply(), null);
+    }
 
     [ObservableProperty]
     private string _engineStatus = "Stopped";
@@ -218,11 +276,16 @@ public partial class HomeViewModel : ViewModelBase
     }
 
     /// <summary>The feedback warning: shown while amplification runs with no
-    /// headphones attached. Stop listening (or plug in) and it clears — both
-    /// paths land here, via the engine's StateChanged and the 2 s poll.</summary>
+    /// headphones attached. Phase 5.3: only in microphone mode — the loopback
+    /// source captures what the computer plays, so there is no open mic in
+    /// that loop and no acoustic howl. Stop listening (or plug in) and it
+    /// clears — both paths land here, via the engine's StateChanged and the
+    /// 2 s poll, which also re-checks the system-audio gate below.</summary>
     public void RefreshFeedbackWarning()
     {
-        bool risky = IsRunning && _headset is { IsHeadsetConnected: false };
+        OnPropertyChanged(nameof(CanSelectSystemAudio));   // headset plugged/unplugged → radio gate
+        bool risky = IsRunning && InputMode == AudioInputMode.Microphone
+            && _headset is { IsHeadsetConnected: false };
         FeedbackWarning = risky
             ? "No headphones connected — open speakers feed the microphone back into a howl. Connect headphones, or keep the volume low."
             : "";

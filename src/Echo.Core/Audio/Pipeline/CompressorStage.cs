@@ -13,12 +13,16 @@ namespace Echo.Core.Audio.Pipeline;
 /// Below the knee bottom the engine's math is an identity (flat-sum crossover,
 /// unit gains), so silence stays bit-exact through the rounding.
 /// </summary>
-public sealed class CompressorStage : IAudioStage
+public sealed class CompressorStage : IAudioStage, IResettableStage
 {
     public CompressorStage(int sampleRate) => Compressor = new PerBandCompressor(sampleRate);
 
     /// <summary>The engine behind this stage — diagnostics read MaxGainReductionDb here.</summary>
     public PerBandCompressor Compressor { get; }
+
+    /// <summary>Clears crossover and envelope state (input switch). Threshold
+    /// and ratio are constants; nothing else to preserve.</summary>
+    public void ResetState() => Compressor.Reset();
 
     public int Process(short[] buffer, int frames)
     {

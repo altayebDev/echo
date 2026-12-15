@@ -42,22 +42,53 @@ public static class PortAudioModule
         services.AddSingleton<IMicrophoneSource>(sp => new PortAudioSource(AudioFormat.Mono16Bit48k));
         services.AddSingleton<IHeadsetSink>(sp => new PortAudioSink(AudioFormat.Mono16Bit48k));
 
-        services.AddSingleton<AudioPipeline>(sp =>
-            new AudioPipeline(
-                sp.GetRequiredService<IMicrophoneSource>(),
-                sp.GetRequiredService<IHeadsetSink>(),
-                AudioFormat.Mono16Bit48k,
-                stages:
-                [
-                    sp.GetRequiredService<AmbientClassifierStage>(),
-                    sp.GetRequiredService<EqualizerStage>(),
-                    sp.GetRequiredService<CompressorStage>(),
-                    sp.GetRequiredService<GainStage>(),
-                    sp.GetRequiredService<SoftLimiterStage>(),
-                ]));
+        // Phase 5.3: the second input — Windows WASAPI loopback. Keyed, because
+        // the mic stays the default IMicrophoneSource the latency probe drives.
+        services.AddKeyedSingleton<IMicrophoneSource>("systemAudio",
+            (sp, _) => new WasapiLoopbackSource(AudioFormat.Mono16Bit48k));
 
-        // Same instance, exposed under the port the ViewModel consumes.
-        services.AddSingleton<IAudioEngine>(sp => sp.GetRequiredService<AudioPipeline>());
+        // One shared stage array: both pipelines run the identical chain on the
+        // same singletons (they never run simultaneously — the selector stops
+        // one before starting the other), and the selector resets the filter
+        // state on a switch. Order matters: Classifier → EQ → Compressor →
+        // Gain → Limiter (Phase 5.1/4.x/5.2 ordering notes on each stage).
+        services.AddSingleton<IAudioStage[]>(sp =>
+        {
+            var classifier = sp.GetRequiredService<AmbientClassifierStage>();
+            var eq = sp.GetRequiredService<EqualizerStage>();
+            var compressor = sp.GetRequiredService<CompressorStage>();
+            var gain = sp.GetRequiredService<GainStage>();
+            var limiter = sp.GetRequiredService<SoftLimiterStage>();
+            return new IAudioStage[] { classifier, eq, compressor, gain, limiter };
+        });
+
+        // Two pipelines over the same sink and stages: microphone capture, and
+        // (Phase 5.3) the system-audio loopback. Pace lines go to the console —
+        // the desktop head runs from a terminal, and the trial report needs them.
+        services.AddKeyedSingleton<AudioPipeline>("microphone", (sp, _) => new AudioPipeline(
+            sp.GetRequiredService<IMicrophoneSource>(),
+            sp.GetRequiredService<IHeadsetSink>(),
+            AudioFormat.Mono16Bit48k,
+            stages: sp.GetRequiredService<IAudioStage[]>(),
+            diagnosticLog: Console.WriteLine));
+
+        services.AddKeyedSingleton<AudioPipeline>("systemAudio", (sp, _) => new AudioPipeline(
+            sp.GetRequiredKeyedService<IMicrophoneSource>("systemAudio"),
+            sp.GetRequiredService<IHeadsetSink>(),
+            AudioFormat.Mono16Bit48k,
+            stages: sp.GetRequiredService<IAudioStage[]>(),
+            diagnosticLog: Console.WriteLine));
+
+        // Phase 5.3: the input selector is the IAudioEngine the UI talks to —
+        // it makes the two pipelines mutually exclusive, resets the shared
+        // stages' filter state on a switch, and forwards engine state to the
+        // ViewModels unchanged.
+        services.AddSingleton<AudioInputSelector>(sp => new AudioInputSelector(
+            sp.GetRequiredKeyedService<AudioPipeline>("microphone"),
+            sp.GetRequiredKeyedService<AudioPipeline>("systemAudio"),
+            sp.GetRequiredService<IAudioStage[]>()));
+
+        services.AddSingleton<IAudioEngine>(sp => sp.GetRequiredService<AudioInputSelector>());
 
         // Phase 4.4: mic → speaker round-trip measurement (Settings page).
         services.AddSingleton<ILatencyProbe>(sp => new LatencyProbe(

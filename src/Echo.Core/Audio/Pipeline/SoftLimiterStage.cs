@@ -11,12 +11,16 @@ namespace Echo.Core.Audio.Pipeline;
 /// the fast path leaves the original short untouched, so quiet passages pass
 /// without even a PCM16 rounding step.
 /// </summary>
-public sealed class SoftLimiterStage : IAudioStage
+public sealed class SoftLimiterStage : IAudioStage, IResettableStage
 {
     public SoftLimiterStage(int sampleRate) => Limiter = new SoftLimiter(sampleRate);
 
     /// <summary>The engine behind this stage — diagnostics read GainReductionDb here.</summary>
     public SoftLimiter Limiter { get; }
+
+    /// <summary>Clears envelope and gain-recovery state (input switch). The
+    /// threshold is a constant; nothing else to preserve.</summary>
+    public void ResetState() => Limiter.Reset();
 
     public int Process(short[] buffer, int frames)
     {

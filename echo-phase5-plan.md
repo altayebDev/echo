@@ -82,6 +82,27 @@ by an on-device trial before the next one starts.
 > bytes exactly, after a warmed-up burst helper; the engine itself is
 > untouched. Test-only change; suite 219/219. Next: 5.3 desktop loopback
 > EQ.
+>
+> **Status update (patch 23, plan's 5.3 as designed).** 5.3 shipped with
+> one deliberate deviation from the design below: no native shim. The
+> desktop head's `WasapiLoopbackSource` declares the smallest WASAPI
+> surface by hand with `[ComImport]` COM interop — vtable-order commented,
+> all COM on one dedicated capture thread — so there is no native build
+> step on the Windows machine. The architecture is as planned: two
+> `AudioPipeline` instances (mic, WASAPI loopback) share the stage
+> singletons and the sink under an `AudioInputSelector` that *is* the
+> `IAudioEngine` the UI already talks to; switching stops the active
+> pipeline, resets filter state via the new `IResettableStage`
+> (parameters — band gains, thresholds — survive), and starts the other.
+> Stereo → mono is the (L+R)/2 downmix in Echo.Core, sample-exactly
+> tested; format negotiation requests 48 kHz float via AUTOCONVERTPCM
+> with a mix-format fallback that logs what it got. System audio is
+> gated on a headset; the howl warning applies to mic mode only (no open
+> mic in the loopback path). Android registers the selector with a null
+> loopback pipeline — hidden card, safe no-op, behavior unchanged. The
+> WASAPI path is compile-verified in the sandbox and Windows-gated for
+> the user's trial. Suite 241/241 (+22). Next: 5.4 settings persistence &
+> safety limits.
 
 ---
 

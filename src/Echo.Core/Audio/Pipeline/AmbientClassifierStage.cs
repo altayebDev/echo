@@ -28,7 +28,7 @@ namespace Echo.Core.Audio.Pipeline;
 /// readers of CurrentScene/LevelDb may see one-chunk-old values, which is
 /// fine for a status chip. Zero steady-state allocation otherwise.
 /// </summary>
-public sealed class AmbientClassifierStage : IAudioStage
+public sealed class AmbientClassifierStage : IAudioStage, IResettableStage
 {
     /// <summary>Scene level enters "loud" at or above this window mean (dBFS).</summary>
     public const double EnterLoudDb = -24;
@@ -98,9 +98,11 @@ public sealed class AmbientClassifierStage : IAudioStage
     /// <summary>True once the rolling window is full (decisions start now).</summary>
     public bool IsWarmedUp => _windowCount >= _window.Length;
 
-    /// <summary>Clears window, streaks and scene memory (used by tests; also a
-    /// natural hook for engine restarts — stale chunks age out on their own
-    /// within one window anyway).</summary>
+    /// <summary>Clears window, streaks and scene memory — the input switch's
+    /// hook (via <see cref="IResettableStage"/>) and a test helper; stale
+    /// chunks age out on their own within one window anyway.</summary>
+    void IResettableStage.ResetState() => Reset();
+
     public void Reset()
     {
         Array.Clear(_window);

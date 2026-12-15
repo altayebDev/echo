@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch22-phase5-2-allocation-test-thread-scoped.patch   # silent when OK
-git apply echo-patch22-phase5-2-allocation-test-thread-scoped.patch
-dotnet test          # expect 219 passed locally too
+git apply --check echo-patch23-phase5-3-desktop-loopback-eq.patch   # silent when OK
+git apply echo-patch23-phase5-3-desktop-loopback-eq.patch
+dotnet test          # expect 241 passed locally too
 git add -A
-git commit -m "phase 5.2: the zero-allocation test counts only its own thread — parallel suites stop counting each other's garbage"
+git commit -m "phase 5.3: desktop loopback EQ — WASAPI system-audio input, one selector, two pipelines over the same stages"
 git push
 ```
 
@@ -300,3 +300,86 @@ No production code changed — `CompressorStage.Process` →
 float math end to end, and now the suite *proves* that on the audio
 thread's own ledger instead of borrowing the heap's. Suite stays **219**:
 the test got better, not more numerous.
+
+## Patch 23 — Phase 5.3: desktop loopback EQ (system audio as the second input)
+
+The microphone pipeline amplifies the room. The other big thing Echo can
+amplify is *what the computer plays* — a video call's dialogue, music, a
+talk — through your own EQ, your per-band compression and your volume.
+Patch 23 adds that second input on the desktop head: an **Input** card on
+Home — **Microphone / System audio** — backed by Windows WASAPI loopback.
+
+- **One selector, two pipelines, same stages.** `AudioInputSelector`
+  (Echo.Core) is now the `IAudioEngine` the UI already talks to — the
+  ViewModels did not change shape. It owns two `AudioPipeline` instances
+  (mic capture, WASAPI loopback) that share the stage singletons and the
+  sink, and makes them mutually exclusive: switching while running stops
+  the active pipeline first (same guard pattern the latency probe uses),
+  clears the stages' **filter memory** — biquad state, envelopes, the
+  classifier's scene window, the guard's notches, via the new
+  `IResettableStage` — and starts the other one immediately, so the
+  amplified sound follows the selector without a manual stop/start. While
+  stopped the switch only steers the next Start. Parameters survive the
+  switch: the prescription's band gains, the compression threshold and the
+  limiter ceiling are deliberate state, not filter memory.
+- **No native shim — pure C# COM interop.** The plan expected a native
+  WASAPI shim like the PortAudio runtime; the built-in COM hosting of
+  modern .NET made it unnecessary: `WasapiLoopbackSource` declares the
+  smallest WASAPI surface by hand (`[ComImport]`, vtable order commented)
+  and compiles on every platform while activating only on Windows. No MSVC,
+  no extra build step on your machine. The capture thread owns all COM
+  (CoInitializeEx → device → client → capture client), signals readiness —
+  or the failure — back to `Start()`, so a bad device becomes
+  `EngineState.Failed` with the real message in the red banner.
+- **Format handling.** We request 48 kHz stereo IEEE float with
+  `AUTOCONVERTPCM | SRC_DEFAULT_QUALITY`, so the engine converts whatever
+  the endpoint really runs; if it refuses the flag we take the mix format
+  as-is and log exactly what we got. The first console line of every
+  loopback session names it:
+  `[echo] loopback: capturing the default output · 48000 Hz, 2 ch float32 → mono 48 kHz`
+  (and, if the engine refused 48 kHz, a line that says so with the fix).
+- **Downmix at the boundary.** N channels → mono by plain average — stereo
+  is exactly (L+R)/2, which cannot clip. The math lives in Echo.Core
+  (`Downmix`) next to the WAVEFORMATEX/EXTENSIBLE parser (`PcmFormat`), so
+  the suite pins the conversion and the byte layouts sample-exactly while
+  only the pointer passing stays desktop-side.
+- **Safety carried over.** System audio is gated on a connected headset —
+  the loopback signal is already at listening level, so open speakers
+  would take the whole boost directly; the VM enforces the gate (disabled
+  radio + refused switch), the 2 s poll re-checks it live, and the howl
+  warning now only applies to microphone mode: loopback has no open mic in
+  the path, so there is no acoustic loop. The EQ, compression, master
+  volume and limiter apply identically in both modes — that is the point.
+- **Android untouched by behavior.** The Android head registers the same
+  selector with a null loopback pipeline: `HasSystemAudio` false, the Home
+  card hides itself, `SwitchTo(SystemAudio)` is a safe no-op. Registration
+  change only — the phone's chain, behavior and pace lines are byte-for-byte
+  what patch 22 shipped.
+- **Tests +22 → 241**: downmix math (stereo average, mono identity, 5.1,
+  clamping), native format parsing (float tag, EXTENSIBLE-with-subformat
+  — what mix formats really are — int16, unknown tags), the selector's
+  mutual exclusion with exact stop-before-start ordering, filter-state
+  reset with surviving parameters, error forwarding, the head-without-
+  loopback no-op, and the VM's card visibility, gating, description and
+  warning changes.
+
+## On-device trial for 5.3 (your Windows machine)
+
+The sandbox compiles the WASAPI path everywhere but can only *run* it on
+Windows — so this trial is yours:
+
+1. `dotnet run` the Desktop head (or `dotnet build src/Echo.Desktop -c
+   Release` and run it). Home should show the Input card.
+2. Mic mode: normal listening as before. Then switch to **System audio**
+   (headphones on) while running — the sound should cross over without a
+   manual stop/start, and the console shows the `loopback: capturing…`
+   line.
+3. Play a video with quiet dialogue: the Everyday curve should raise it,
+   the volume slider rides it, and no echo of the output should leak in
+   (loopback latency ≈ one device period).
+4. Pull the headphones and check the System-audio radio disables itself;
+   switch back to Microphone and confirm the howl warning still appears
+   there when running without headphones.
+5. The phone build is unchanged in behavior — a quick smoke test that the
+   Home card is *absent* on Android and listening works as before is
+   enough.

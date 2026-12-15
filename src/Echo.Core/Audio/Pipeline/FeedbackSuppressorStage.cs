@@ -35,7 +35,7 @@ namespace Echo.Core.Audio.Pipeline;
 /// nothing. Threading: all state lives on the echo-process thread; the UI can
 /// read <see cref="ActiveNotchCount"/>/frequencies and may lag one burst.
 /// </summary>
-public sealed class FeedbackSuppressorStage : IAudioStage
+public sealed class FeedbackSuppressorStage : IAudioStage, IResettableStage
 {
     /// <summary>FFT length in samples (~21.3 ms at 48 kHz). Power of two.</summary>
     public const int FrameSize = 1024;
@@ -225,8 +225,11 @@ public sealed class FeedbackSuppressorStage : IAudioStage
         return freqs;
     }
 
-    /// <summary>Clears history, streaks and all notches (used by tests; also the
-    /// natural hook if a host ever wants to reset after a device switch).</summary>
+    /// <summary>Clears history, streaks and all notches — the input switch's
+    /// hook (via <see cref="IResettableStage"/>) and a test helper; a device
+    /// switch is exactly when stale notch memory must not survive.</summary>
+    void IResettableStage.ResetState() => Reset();
+
     public void Reset()
     {
         Array.Clear(_hist);

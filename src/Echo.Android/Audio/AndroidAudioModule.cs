@@ -64,26 +64,39 @@ public static class AndroidAudioModule
         services.AddSingleton<IHeadsetSink>(sp =>
             new AndroidAudioSink(AudioFormat.Mono16Bit48k, AudioPipeline.DefaultPrimeFrames));
 
-        services.AddSingleton<AudioPipeline>(sp =>
+        services.AddKeyedSingleton<AudioPipeline>("microphone", sp =>
             new AudioPipeline(
                 sp.GetRequiredService<IMicrophoneSource>(),
                 sp.GetRequiredService<IHeadsetSink>(),
                 AudioFormat.Mono16Bit48k,
-                stages:
-                [
-                    sp.GetRequiredService<AmbientClassifierStage>(),
-                    sp.GetRequiredService<EqualizerStage>(),
-                    sp.GetRequiredService<CompressorStage>(),
-                    sp.GetRequiredService<GainStage>(),
-                    sp.GetRequiredService<FeedbackSuppressorStage>(),
-                    sp.GetRequiredService<SoftLimiterStage>(),
-                ],
+                stages: sp.GetRequiredService<IAudioStage[]>(),
                 // Patch 12: pace lines and stop-time metrics in logcat — without
                 // them a starved sink is indistinguishable from a slow stage.
                 diagnosticLog: msg => Log.Info(Tag, msg)));
 
-        // Same instance, exposed under the port the ViewModel consumes.
-        services.AddSingleton<IAudioEngine>(sp => sp.GetRequiredService<AudioPipeline>());
+        // Phase 5.3: the input selector is the IAudioEngine the UI talks to on
+        // both heads. Android has no system-audio capture (WASAPI is Windows-
+        // only), so the selector is built without a loopback pipeline:
+        // HasSystemAudio stays false, the Home input card hides itself, and
+        // SwitchTo(SystemAudio) is a safe no-op — the microphone remains the
+        // one and only input.
+        services.AddSingleton<IAudioStage[]>(sp =>
+        {
+            var classifier = sp.GetRequiredService<AmbientClassifierStage>();
+            var eq = sp.GetRequiredService<EqualizerStage>();
+            var compressor = sp.GetRequiredService<CompressorStage>();
+            var gain = sp.GetRequiredService<GainStage>();
+            var guard = sp.GetRequiredService<FeedbackSuppressorStage>();
+            var limiter = sp.GetRequiredService<SoftLimiterStage>();
+            return new IAudioStage[] { classifier, eq, compressor, gain, guard, limiter };
+        });
+
+        services.AddSingleton<AudioInputSelector>(sp => new AudioInputSelector(
+            sp.GetRequiredKeyedService<AudioPipeline>("microphone"),
+            systemAudio: null,
+            sp.GetRequiredService<IAudioStage[]>()));
+
+        services.AddSingleton<IAudioEngine>(sp => sp.GetRequiredService<AudioInputSelector>());
 
         // Phase 4.4: mic → speaker round-trip measurement (Settings page). The
         // probe owns a dedicated sink instance (patch 13): it drives its Write

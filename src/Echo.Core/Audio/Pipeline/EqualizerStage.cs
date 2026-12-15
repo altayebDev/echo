@@ -11,12 +11,16 @@ namespace Echo.Core.Audio.Pipeline;
 /// Band gains are driven by the audiogram prescription (Phase 4.2) through
 /// Equalizer.SetBandGain; a PCM16 round-trip costs at most ±1 LSB.
 /// </summary>
-public sealed class EqualizerStage : IAudioStage
+public sealed class EqualizerStage : IAudioStage, IResettableStage
 {
     public EqualizerStage(int sampleRate) => Equalizer = new Equalizer(sampleRate);
 
     /// <summary>The engine behind this stage — prescription updates call SetBandGain here.</summary>
     public Equalizer Equalizer { get; }
+
+    /// <summary>Clears biquad filter memory (input switch). Band gains are
+    /// parameters and survive — the prescription is not the filter's memory.</summary>
+    public void ResetState() => Equalizer.Reset();
 
     public int Process(short[] buffer, int frames)
     {

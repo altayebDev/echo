@@ -61,6 +61,15 @@ public sealed class SoftLimiter
     /// <summary>Current gain reduction in dB (0 = untouched). Diagnostics only.</summary>
     public float GainReductionDb => 20f * MathF.Log10(MathF.Max(_gain, MinEnv));
 
+    /// <summary>Clears envelope and gain state (Phase 5.3 input switch, engine
+    /// restart): the next sample is treated as a fresh attack, not a recovery
+    /// from a duck the new input never produced.</summary>
+    public void Reset()
+    {
+        _env = 0f;
+        _gain = 1f;
+    }
+
     public float ProcessSample(float x)
     {
         float a = MathF.Abs(x);

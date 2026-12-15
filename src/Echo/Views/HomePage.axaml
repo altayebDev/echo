@@ -28,6 +28,29 @@
                 Content="Stop listening" />
       </StackPanel>
 
+      <!-- Phase 5.3 input selector: desktop heads only — Android never
+           registers a system-audio pipeline, so ShowInputSelector is false
+           there and the whole card hides. System audio is gated on a headset
+           being connected (the loopback signal is already at listening
+           level; open speakers would take the whole boost directly). -->
+      <StackPanel Spacing="6" IsVisible="{Binding ShowInputSelector}">
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <TextBlock Text="Input" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <RadioButton Content="Microphone"
+                       GroupName="EchoInput"
+                       IsChecked="{Binding IsMicrophoneInput}"
+                       VerticalAlignment="Center"/>
+          <RadioButton Content="System audio"
+                       GroupName="EchoInput"
+                       IsChecked="{Binding IsSystemAudioInput}"
+                       IsEnabled="{Binding CanSelectSystemAudio}"
+                       VerticalAlignment="Center"
+                       ToolTip.Tip="Amplify what the computer plays — video calls, music, videos. Needs headphones."/>
+        </StackPanel>
+        <TextBlock Text="System audio amplifies what the computer plays itself — video calls, music, videos. Headphones required: the signal is already at listening level, so open speakers would take the whole boost directly."
+                   FontSize="11" Opacity="0.5" TextWrapping="Wrap"/>
+      </StackPanel>
+
       <TextBlock Text="{Binding EngineStatus}" FontSize="16" />
 
       <!-- Feedback guard (Patch 10): while amplification runs with no

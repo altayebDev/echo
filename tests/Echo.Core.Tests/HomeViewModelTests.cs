@@ -303,4 +303,121 @@ public sealed class HomeViewModelTests
         vm.VolumeStepDownCommand.Execute(null);
         Assert.Equal(0, vm.VolumePercent);
     }
+
+    // ---- Phase 5.3 input selector ------------------------------------------
+
+    /// <summary>A real selector over two pipelines on recording fakes — the
+    /// same shape the desktop head registers. Source is a local duplicate of
+    /// the selector tests' fake (that class lives in a different namespace's
+    /// file and is private there).</summary>
+    private static AudioInputSelector BuildSelector(List<string> log)
+    {
+        RecordingLoopbackSource mic = new("mic", log);
+        RecordingLoopbackSource sys = new("sys", log);
+        RecordingLoopbackSink sink = new("sink", log);
+        return new AudioInputSelector(
+            new AudioPipeline(mic, sink, AudioFormat.Mono16Bit48k, stages: []),
+            new AudioPipeline(sys, sink, AudioFormat.Mono16Bit48k, stages: []),
+            []);
+    }
+
+    private sealed class RecordingLoopbackSource(string name, List<string> log) : IMicrophoneSource
+    {
+        public AudioFormat Format => AudioFormat.Mono16Bit48k;
+        public void Start() => log.Add($"{name}.Start");
+        public void Stop() => log.Add($"{name}.Stop");
+        public int Read(short[] buffer, int frames, int timeoutMs)
+        {
+            Array.Clear(buffer, 0, frames);
+            return frames;
+        }
+    }
+
+    private sealed class RecordingLoopbackSink(string name, List<string> log) : IHeadsetSink
+    {
+        public AudioFormat Format => AudioFormat.Mono16Bit48k;
+        public void Start() => log.Add($"{name}.Start");
+        public void Stop() => log.Add($"{name}.Stop");
+        public void Write(short[] buffer, int frames) { }
+    }
+
+    [Fact]
+    public void The_input_card_hides_without_a_loopback_pipeline()
+    {
+        var (vm, _, _) = Build();                              // no selector at all
+        Assert.False(vm.ShowInputSelector);
+        Assert.False(vm.IsSystemAudioInput);
+        Assert.True(vm.CanSelectSystemAudio);                  // no monitor → no gate
+
+        var log = new List<string>();
+        var micOnly = new AudioInputSelector(
+            new AudioPipeline(new RecordingLoopbackSource("mic", log),
+                new RecordingLoopbackSink("sink", log), AudioFormat.Mono16Bit48k, stages: []),
+            systemAudio: null, stages: []);                    // the Android shape
+        var vmNoLoopback = new HomeViewModel(micOnly, inputSelector: micOnly);
+        Assert.False(vmNoLoopback.ShowInputSelector);          // hidden on Android
+    }
+
+    [Fact]
+    public void Selecting_system_audio_switches_the_engine_and_the_description()
+    {
+        var log = new List<string>();
+        var selector = BuildSelector(log);
+        var vm = new HomeViewModel(selector, inputSelector: selector);
+
+        Assert.True(vm.ShowInputSelector);
+        Assert.True(vm.IsMicrophoneInput);
+        Assert.StartsWith("Microphone", vm.PipelineDescription);
+
+        vm.IsSystemAudioInput = true;                          // the radio click
+
+        Assert.True(vm.IsSystemAudioInput);
+        Assert.False(vm.IsMicrophoneInput);
+        Assert.Equal(AudioInputMode.SystemAudio, selector.Mode);
+        Assert.StartsWith("System audio", vm.PipelineDescription);
+        Assert.DoesNotContain("sys.Start", log);             // engine was stopped: the switch only steers the next Start
+
+        vm.IsMicrophoneInput = true;
+        Assert.Equal(AudioInputMode.Microphone, selector.Mode);
+        Assert.StartsWith("Microphone", vm.PipelineDescription);
+    }
+
+    [Fact]
+    public void System_audio_is_gated_on_a_connected_headset()
+    {
+        var selector = BuildSelector([]);
+        var headset = new FakeHeadset { Connected = false };
+        var vm = new HomeViewModel(selector, headset: headset, inputSelector: selector);
+
+        Assert.False(vm.CanSelectSystemAudio);                 // radio disabled
+        vm.IsSystemAudioInput = true;
+        Assert.True(vm.IsMicrophoneInput);                     // the gate holds the switch
+        Assert.Equal(AudioInputMode.Microphone, selector.Mode);
+
+        headset.Connected = true;
+        vm.RefreshFeedbackWarning();                           // the 2 s poll tick
+        Assert.True(vm.CanSelectSystemAudio);
+        vm.IsSystemAudioInput = true;
+        Assert.True(vm.IsSystemAudioInput);
+        Assert.Equal(AudioInputMode.SystemAudio, selector.Mode);
+    }
+
+    [Fact]
+    public void The_feedback_warning_spares_loopback_mode()
+    {
+        var selector = BuildSelector([]);
+        var headset = new FakeHeadset { Connected = false };
+        var vm = new HomeViewModel(selector, headset: headset, inputSelector: selector);
+
+        vm.ToggleEngineCommand.Execute(null);                  // mic mode, no headset
+        Assert.Contains("howl", vm.FeedbackWarning);
+
+        headset.Connected = true;
+        vm.IsSystemAudioInput = true;                          // live switch to loopback
+        Assert.Equal("", vm.FeedbackWarning);                  // no mic in that loop
+
+        headset.Connected = false;
+        vm.RefreshFeedbackWarning();                           // pull the plug mid-loopback
+        Assert.Equal("", vm.FeedbackWarning);                  // still no acoustic loop
+    }
 }
