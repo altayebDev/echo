@@ -162,7 +162,7 @@ public sealed class JsonAppSettingsStoreTests
 
             Assert.Equal(100, store.LastVolumePercent);       // restore starts at unity…
             Assert.Equal(1500, store.MaxVolumePercent);       // …with the full range allowed
-            Assert.Equal(40f, store.MaxEqBoostDb);            // EQ ceiling = the equalizer's own
+            Assert.Equal(15f, store.MaxEqBoostDb);            // EQ ceiling = the measured whistle line (patch 30)
             Assert.True(store.CompressionEnabled);            // 5.2's sound stays the default
             Assert.Equal(0f, store.AmbientSensitivityOffsetDb);
             Assert.Equal(AudioInputMode.Microphone, store.LastInputMode);

@@ -69,8 +69,11 @@ public interface IAppSettings
     int MaxVolumePercent { get; set; }
 
     /// <summary>Phase 5.4 safety limit: the loudest EQ boost the active
-    /// profile may ask for, in dB (0…40; default 40 = the equalizer's own
-    /// ceiling). Clamped in EqProfileService.ApplyActiveToEngine — negative
+    /// profile may ask for, in dB (0–40). Default 15 — the device report
+    /// round measured the whistle line (at 1500 % master volume a boost of
+    /// about a third of the scale stayed clean, the full scale howled), and
+    /// Patch 30 holds the generated profiles under it at generation time
+    /// too. Clamped in EqProfileService.ApplyActiveToEngine — negative
     /// band gains (dips) are never touched.</summary>
     float MaxEqBoostDb { get; set; }
 

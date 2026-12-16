@@ -182,6 +182,24 @@ public sealed class PrescriptionTests
     }
 
     [Fact]
+    public void The_boost_ceiling_caps_boosts_but_never_the_dips()
+    {
+        // Patch 30: the generated profiles must stay under the measured
+        // whistle line. The worked-example worst curve reaches +38 dB; under
+        // a 14 dB ceiling every boost lands there, while gains below it —
+        // and every negative gain, the corrective dips — pass through.
+        float[] gains = Prescription.Everyday(Patient, boostCeilingDb: 14f);
+
+        Assert.Equal(new[] { 13f, 14f, 14f, 14f, 14f, 14f, 14f, 14f, 14f }, gains);
+
+        // Party Left: the −4 dB low-dip bands (2/7/5) and the 12 dB band ride
+        // through; only the five boosts above 14 dB land on the ceiling.
+        float[] party = Prescription.Party(Patient, PrescriptionEar.Left, 14f);
+
+        Assert.Equal(new[] { 2f, 7f, 5f, 12f, 14f, 14f, 14f, 14f, 14f }, party);
+    }
+
+    [Fact]
     public void Better_than_average_thresholds_attenuate_instead_of_amplifying()
     {
         // −10 dB HL (the stepper's floor, better than audiometric zero)

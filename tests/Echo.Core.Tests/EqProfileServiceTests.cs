@@ -360,4 +360,29 @@ public sealed class EqProfileServiceTests
         service.ApplyActiveToEngine();   // Settings' slider re-applies right away
         Assert.Equal(12f, eqStage.Equalizer.GetBandGain(0));
     }
+
+    [Fact]
+    public void The_autos_regenerate_under_the_boost_ceiling()
+    {
+        // Patch 30: generation-time clamping. The stored autos must never
+        // carry a boost the engine would clamp away — what the editor shows
+        // is what plays. The worked-example worst curve reaches +38 dB; under
+        // a 14 dB ceiling every boost lands there, dips ride through, and the
+        // ceiling is read live the same way the engine clamp reads it.
+        var audiograms = new FakeAudiogramStore
+        {
+            Patient = Make(PatientLeftDb, PatientRightDb),
+        };
+        var profiles = new FakeEqProfileStore();
+        var settings = new FakeSettings { MaxEqBoostDb = 14f };
+        var service = new EqProfileService(audiograms, profiles, settings: settings);
+
+        service.RegenerateAutos();
+
+        EqProfile everyday = profiles.Profiles.Single(p => p.Name == EqProfileService.EverydayAutoName);
+        Assert.Equal(new[] { 13, 14, 14, 14, 14, 14, 14, 14, 14 }, everyday.LeftBandGainDb);
+        Assert.Equal(new[] { 13, 14, 14, 14, 14, 14, 14, 14, 14 }, everyday.RightBandGainDb);
+        Assert.Equal(new[] { 4, 7, 7, 14, 14, 14, 14, 14, 14 },
+                     profiles.Profiles.Single(p => p.Name == EqProfileService.PartyAutoName).LeftBandGainDb);
+    }
 }

@@ -103,7 +103,7 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Text="Safety limits" FontWeight="SemiBold"/>
-          <TextBlock Text="Hard ceilings on how loud Echo can ever play. They persist across launches, apply to the live sound the moment you change them, and a hand-edited settings file can never widen them. Master volume: 100–1500 % (lowering it clamps the current volume too). EQ boost: caps how far any profile may boost a band above its flat level — cuts are never limited."
+          <TextBlock Text="Hard ceilings on how loud Echo can ever play. They persist across launches, apply to the live sound the moment you change them, and a hand-edited settings file can never widen them. Master volume: 100–1500 % (lowering it clamps the current volume too). EQ boost: caps how far any profile may boost a band above its flat level — cuts are never limited. The boost ceiling ships at 15 dB, the point the device report measured as the whistle line at full volume; raise it only while your headset stays quiet, and lower volume buys back headroom for higher boosts."
                      Opacity="0.7" TextWrapping="Wrap"/>
           <StackPanel Spacing="4">
             <TextBlock FontSize="12" FontWeight="SemiBold" Opacity="0.8"
@@ -118,8 +118,8 @@
                        Text="EQ boost ceiling"/>
             <Slider Minimum="0" Maximum="40" TickFrequency="5"
                     Value="{Binding MaxEqBoostDb}"/>
-            <TextBlock FontSize="11" Opacity="0.6"
-                       Text="The loudest boost any profile may ask from a band, in dB above flat."/>
+            <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                       Text="The loudest boost any profile may ask from a band, in dB above flat. Default 15 dB — the measured whistle line at full master volume; the generated profiles are rebuilt under it, and lowering it here re-caps the live sound right away."/>
           </StackPanel>
         </StackPanel>
       </Border>

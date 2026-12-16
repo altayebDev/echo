@@ -21,15 +21,21 @@ Apply only the latest patch (it builds on every earlier one).
 | 27 | device report — SCO capture at the link's native rate + delivery probe |
 | 28 | device report — the SCO candidate matrix + mic delivery telemetry |
 | 29 | device report — settle re-probe for the cold link · Bandwidth explainer · README reorganized |
+| 30 | device report — the prescription stays under the whistle line · the band row takes its owner's values |
 
 ## Apply the latest patch (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch29-device-report-sco-settle-reprobe.patch   # silent when OK
-git apply echo-patch29-device-report-sco-settle-reprobe.patch
-dotnet test          # expect 289 passed locally too
+# one-time this round: the band-row values were hand-tried locally between
+# reports — discard that file so patch 30's version of it applies cleanly
+# (patch 30 carries exactly those values anyway)
+git checkout -- src/Echo/Views/EqEditorPage.axaml
+
+git apply --check echo-patch30-device-report-whistle-line-prescription.patch   # silent when OK
+git apply echo-patch30-device-report-whistle-line-prescription.patch
+dotnet test          # expect 291 passed locally too
 git add -A
-git commit -m "patch 29: the SCO matrix learned the link settles late — on total failure the best candidate is re-measured after bounded settle pauses before any 'audio will gap' verdict (the round-two report's cold session measured ×4.0+ on every candidate and then ran 100%); the winner hint is cleared on failure as its documentation always claimed; the EQ editor's Bandwidth card explains Q; the README reads oldest-first with one apply block"
+git commit -m "patch 30: the prescription stays under the whistle line — the autos regenerate under the settings' EQ boost ceiling (read live), whose default finally is a limit (15 dB, the device report's measured clean point at full volume) instead of the equalizer's own 40; the editor's band row takes the hand-tried 50/50/0 values"
 git push
 ```
 
@@ -815,3 +821,73 @@ link.
    explanation under the slider.
 4. Nothing else moves: wired sessions, pace lines, underruns, the About
    page — all byte-for-byte patch 28.
+
+## Patch 30 — device report round: the prescription stays under the whistle line, and the band row takes its owner's values
+
+The new report's wired session is the cleanest data the project has had —
+95–100 % pace, **zero** underruns, and the howl guard planting notches at
+2953–6047 Hz the whole time (with the SCO session still labouring at
+~72 %, noted below). That notch list is the whistle's address. The auto
+profiles' half-gain prescription boosts the worst-hearing bands hardest,
+the worst-hearing bands are exactly the high ones, and so the generated
+"Everyday -auto" asks for up to +40 dB in the 3–6 kHz region where a
+headset loop howls. The guard keeps up — reactively, one notch at a time.
+The round's own measurements already drew the line: at 1500 % master
+volume a boost of about 35 % of the scale stays clean while the full
+scale howls — call it 14 dB. This patch moves the generated profiles
+under that line instead of letting the guard chase them.
+
+- **The prescription respects the EQ boost ceiling at generation time.**
+  `RegenerateAutos` now reads the settings' `MaxEqBoostDb` (live, the same
+  way the engine clamp already does) and hands it to `Prescription`, so
+  the stored "Everyday -auto" / "Party -auto" curves never carry a boost
+  the engine would clamp away — what the EQ editor shows is exactly what
+  plays. Dips are never touched (a ceiling limits how loud, never how
+  corrective), the equalizer's own ±range stays the outer bound, and
+  `ApplyActiveToEngine`'s apply-time clamp remains the runtime backstop
+  for hand-made profiles.
+- **The ceiling's default is finally a limit.** `MaxEqBoostDb` shipped in
+  patch 25 defaulting to 40 dB — the equalizer's own ceiling, i.e. no
+  ceiling at all, which is precisely why the noises "still followed" the
+  generated profiles. The default is now **15 dB**: the measured-clean
+  territory at full volume. Installs that never touched the Settings
+  slider get it silently (the file only gains the key when the slider
+  moves, so a missing key is a never-touched slider — the new default
+  reads on the next launch); anyone who set the ceiling deliberately
+  keeps their value. Raising it past 15 is now a conscious choice, and
+  the Settings card says so: raise only while the headset stays quiet,
+  lower volume buys back headroom for higher boosts.
+- **The band row takes its owner's values.** The editor's band sliders
+  went to `ColumnDefinitions="50,Auto,*,Auto,50"` / `ColumnSpacing="0"` —
+  the values hand-tried locally between reports. And the promised answer
+  to why the try "did not take effect": it did, but the middle column is
+  `*` — the leftover of a total width the card has already fixed — so
+  shrinking the label/value columns and closing the gaps only feeds the
+  slider a few more pixels of the same row, while the row's outer size
+  cannot change at all. Subtle redistribution reads as "no effect". To
+  reshape the row for real, reshape the card (the StackPanel's MaxWidth,
+  the card Padding) or un-star the slider column. With the values now in
+  the patch, a clean `git apply` + rebuild makes the new baseline
+  unambiguous — and if the row still does not match afterwards, the build
+  itself is stale and worth a separate hunt.
+- **Verified.** 291/291 — two new tests (the ceiling caps prescribed
+  boosts and never the dips; the autos regenerate under a 14 dB ceiling,
+  everyday and party alike) plus the store default updated (missing key
+  → 15 dB, hand-written 60 → 40 hard bound unchanged).
+
+### On-device trial for patch 30
+
+1. Apply, `dotnet test` (291), Release build. Settings → Safety limits:
+   the EQ boost ceiling slider now opens at 15 dB (was 40) unless you
+   moved it yourself.
+2. EQ page → Edit "Everyday -auto": the band sliders sit visibly lower
+   in the high bands — capped at the ceiling instead of the prescription's
+   +28…+38. The sound through the headset should lose the whistle at
+   full volume; the howl guard line in logcat should stay quiet (no
+   `notch planted` parade at 3–6 kHz).
+3. Listen-test wired at 1500 %: quiet means the ceiling works; if you
+   want more gain, raise the ceiling 5 dB at a time while it stays clean.
+4. The SCO session in this report still ran ~72 % pace with climbing
+   sink underruns — the settle re-probe helped the cold case but the
+   steady link on this headset still delivers ~11.5k/16k fps. Unchanged
+   by this patch; it owns the next device round if it still bites.

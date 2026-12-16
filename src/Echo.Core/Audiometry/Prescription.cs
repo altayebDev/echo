@@ -43,6 +43,14 @@ public enum PrescriptionEar { Left, Right, Worst }
 /// Gains are rounded to whole dB (midpoint away from zero, e.g. 22.5 → 23)
 /// and clamped to the Equalizer band limits, so any value can be handed to
 /// Equalizer.SetBandGain verbatim.
+///
+/// Patch 30 adds a boost ceiling the caller passes in (the settings'
+/// MaxEqBoostDb): the device report round measured where the whistle starts —
+/// at 1500 % master volume a boost of about a third of the scale stayed clean
+/// while the full scale howled — and the generated profiles must stay under
+/// that line. The ceiling caps only boosts; negative gains (the corrective
+/// dips) pass through untouched, and the equalizer's own band limits stay the
+/// outer bound.
 /// </summary>
 public static class Prescription
 {
@@ -58,26 +66,32 @@ public static class Prescription
     /// <summary>Highest frequency the Party low dip applies to.</summary>
     public const int PartyLowDipMaxHz = 500;
 
-    /// <summary>Everyday (half-gain) band gains in dB, one per audiogram frequency.</summary>
-    public static float[] Everyday(Audiogram patient, PrescriptionEar ear = PrescriptionEar.Worst) =>
-        Curve(patient, ear, party: false);
+    /// <summary>Everyday (half-gain) band gains in dB, one per audiogram frequency.
+    /// <paramref name="boostCeilingDb"/> caps how far any band may be boosted above
+    /// flat — the settings' EQ boost ceiling at generation time (Patch 30); dips
+    /// pass through, and the equalizer's own band limits stay the outer bound.</summary>
+    public static float[] Everyday(Audiogram patient, PrescriptionEar ear = PrescriptionEar.Worst,
+        float boostCeilingDb = Equalizer.MaxBandGainDb) =>
+        Curve(patient, ear, party: false, boostCeilingDb);
 
-    /// <summary>Party band gains in dB (scaled Everyday + low dip), one per audiogram frequency.</summary>
-    public static float[] Party(Audiogram patient, PrescriptionEar ear = PrescriptionEar.Worst) =>
-        Curve(patient, ear, party: true);
+    /// <summary>Party band gains in dB (scaled Everyday + low dip), one per audiogram frequency.
+    /// The same <paramref name="boostCeilingDb"/> applies after the scaling and dip.</summary>
+    public static float[] Party(Audiogram patient, PrescriptionEar ear = PrescriptionEar.Worst,
+        float boostCeilingDb = Equalizer.MaxBandGainDb) =>
+        Curve(patient, ear, party: true, boostCeilingDb);
 
-    private static float[] Curve(Audiogram patient, PrescriptionEar ear, bool party)
+    private static float[] Curve(Audiogram patient, PrescriptionEar ear, bool party, float boostCeilingDb)
     {
         int[] left = EffectiveThresholds(patient, r => r.LeftDb);
         int[] right = EffectiveThresholds(patient, r => r.RightDb);
 
         return ear switch
         {
-            PrescriptionEar.Left => BandGains(left, party),
-            PrescriptionEar.Right => BandGains(right, party),
-            _ => ElementwiseMax(BandGains(left, party), BandGains(right, party)),
-            // Worst: never under-amplify a band. Rounding and clamping are both
-            // monotonic, so max-after-round equals round-after-max.
+            PrescriptionEar.Left => BandGains(left, party, boostCeilingDb),
+            PrescriptionEar.Right => BandGains(right, party, boostCeilingDb),
+            _ => ElementwiseMax(BandGains(left, party, boostCeilingDb), BandGains(right, party, boostCeilingDb)),
+            // Worst: never under-amplify a band. Rounding, clamping and capping
+            // are all monotonic, so max-after-cap equals cap-after-max.
         };
     }
 
@@ -139,9 +153,13 @@ public static class Prescription
     }
 
     /// <summary>Half-gain from the (already interpolated) thresholds, with the
-    /// Party scaling and low dip when asked. Rounded and clamped in one step.</summary>
-    private static float[] BandGains(int[] thresholds, bool party)
+    /// Party scaling and low dip when asked. Rounded, clamped to the equalizer's
+    /// range, then capped at the boost ceiling — positive gains only: a ceiling
+    /// limits how loud the curve may ask, never how corrective its dips are.
+    /// A ceiling of 0 flattens every boost (0…40 dB is the settings' range).</summary>
+    private static float[] BandGains(int[] thresholds, bool party, float boostCeilingDb)
     {
+        float boostCap = Math.Min(boostCeilingDb, Equalizer.MaxBandGainDb);
         var gains = new float[Audiogram.Frequencies.Length];
         for (int i = 0; i < thresholds.Length; i++)
         {
@@ -153,8 +171,9 @@ public static class Prescription
                      - (hz <= PartyLowDipMaxHz ? PartyLowDipDb : 0);
             }
 
-            gains[i] = Math.Clamp((float)Math.Round(gain, MidpointRounding.AwayFromZero),
+            float clamped = Math.Clamp((float)Math.Round(gain, MidpointRounding.AwayFromZero),
                 Equalizer.MinBandGainDb, Equalizer.MaxBandGainDb);
+            gains[i] = clamped > boostCap ? boostCap : clamped;
         }
 
         return gains;

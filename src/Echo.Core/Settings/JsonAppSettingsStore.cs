@@ -10,8 +10,9 @@ namespace Echo.Core.Settings;
 /// viewoptions.json filename the app has always used).
 ///
 /// Read failures fall back to the defaults (extended frequencies hidden,
-/// auto-switch off, no scene assignments, unity volume, both safety ceilings
-/// at their widest, compression on, microphone input) — a corrupt preferences
+/// auto-switch off, no scene assignments, unity volume, the volume ceiling at
+/// its widest and the EQ boost ceiling at its whistle-line default of 15 dB,
+/// compression on, microphone input) — a corrupt preferences
 /// file must never block the app. The DTO carries only the keys it knows;
 /// each missing key falls back to its default independently, so older files
 /// keep loading unchanged (the file grew three times: the scene-assignment
@@ -124,7 +125,13 @@ public sealed class JsonAppSettingsStore : IAppSettings
 
     public float MaxEqBoostDb
     {
-        get => Math.Clamp(_cache.MaxEqBoostDb ?? 40f, 0f, 40f);
+        // Default 15 dB, not the equalizer's own 40: the device report round
+        // measured where the whistle starts — at 1500 % master volume a boost
+        // of about a third of the scale stayed clean, the full scale howled.
+        // A missing key means the user never touched the Settings slider, so
+        // they get the measured-safe ceiling instead of "unlimited"; raising
+        // it stays a deliberate act (Patch 30).
+        get => Math.Clamp(_cache.MaxEqBoostDb ?? 15f, 0f, 40f);
         set => Write(dto => dto with { MaxEqBoostDb = Math.Clamp(value, 0f, 40f) });
     }
 

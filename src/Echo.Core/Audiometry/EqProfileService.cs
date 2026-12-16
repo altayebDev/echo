@@ -11,7 +11,10 @@ namespace Echo.Core.Audiometry;
 /// profiles and the live engine. Phase 4.3 responsibilities:
 ///
 /// 1. Seed — a fresh install gets two generated profiles:
-///      "Everyday -auto" (active) = the plain half-gain prescription.
+///      "Everyday -auto" (active) = the plain half-gain prescription,
+///      capped at the settings' EQ boost ceiling (Patch 30 — the device
+///      report measured where the whistle starts; the stored autos must
+///      stay under that line, so what the editor shows is what plays).
 ///      "Party -auto"             = Everyday ×0.6 with the −4 dB low dip.
 ///    Auto profiles regenerate whenever the audiogram changes and can be
 ///    recreated from Settings; they are derived data, never hand-edited.
@@ -96,15 +99,22 @@ public sealed class EqProfileService : IDisposable
     }
 
     /// <summary>Recomputes the auto profiles from the current patient audiogram.
-    /// Preserves each auto's identity and active flag; recreates deleted ones.</summary>
+    /// Preserves each auto's identity and active flag; recreates deleted ones.
+    /// Patch 30: the settings' EQ boost ceiling rides along (read live, the
+    /// same way <see cref="ApplyActiveToEngine"/> reads it) — the stored autos
+    /// never carry a boost the engine would clamp away.</summary>
     public void RegenerateAutos()
     {
         Audiogram patient = _audiograms.Load();
 
         // Prescription.Everyday/Party default to PrescriptionEar.Worst — the
-        // mono pipeline's never-under-amplify curve.
-        int[] everyday = WholeDb(Prescription.Everyday(patient));
-        int[] party = WholeDb(Prescription.Party(patient));
+        // mono pipeline's never-under-amplify curve. The ceiling caps boosts
+        // only: dips (Party's low dip, corrective cuts) are never touched.
+        float boostCeiling = Math.Min(
+            _settings?.MaxEqBoostDb ?? Equalizer.MaxBandGainDb,
+            Equalizer.MaxBandGainDb);
+        int[] everyday = WholeDb(Prescription.Everyday(patient, boostCeilingDb: boostCeiling));
+        int[] party = WholeDb(Prescription.Party(patient, boostCeilingDb: boostCeiling));
 
         IReadOnlyList<EqProfile> all = _profiles.LoadAll();
         List<EqProfile> autos = all.Where(p => p.IsAuto).ToList();
