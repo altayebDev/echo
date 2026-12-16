@@ -1,4 +1,53 @@
-# echo-patch15-phase5-1-burst-profile-and-release-aot.patch
+# Echo — patch notes
+
+This README doubles as the delivery log. Every patch gets a section here,
+**oldest first**, so the notes read in the order the work actually happened —
+patch 26 now sits before patch 27, and the newest patch is at the bottom.
+Apply only the latest patch (it builds on every earlier one).
+
+| Patch | One line |
+| --- | --- |
+| 15 | Phase 5.1 — burst-profile instrumentation + Release AOT (the 78 % → 100 % turn) |
+| 17 | scene pickers stacked (UI-only) |
+| 18 | overflow menu drops "Set active" (UI-only) |
+| 19 | volume nudge buttons + tick-snapped sliders |
+| 20 | the About page tells the story |
+| 21 | Phase 5.2 — per-band compression (WDRC) |
+| 22 | Phase 5.2 — the zero-allocation test counts only its own thread |
+| 23 | Phase 5.3 — desktop loopback EQ (system audio as the second input) |
+| 24 | Phase 5.3 — the Android head fills the keyed factory's second slot |
+| 25 | Phase 5.4 — settings persistence & safety limits |
+| 26 | device report — the headset mic, finally + EQ overflow-menu fix |
+| 27 | device report — SCO capture at the link's native rate + delivery probe |
+| 28 | device report — the SCO candidate matrix + mic delivery telemetry |
+| 29 | device report — settle re-probe for the cold link · Bandwidth explainer · README reorganized |
+
+## Apply the latest patch (repo root, next to the patch file)
+
+```bash
+git apply --check echo-patch29-device-report-sco-settle-reprobe.patch   # silent when OK
+git apply echo-patch29-device-report-sco-settle-reprobe.patch
+dotnet test          # expect 289 passed locally too
+git add -A
+git commit -m "patch 29: the SCO matrix learned the link settles late — on total failure the best candidate is re-measured after bounded settle pauses before any 'audio will gap' verdict (the round-two report's cold session measured ×4.0+ on every candidate and then ran 100%); the winner hint is cleared on failure as its documentation always claimed; the EQ editor's Bandwidth card explains Q; the README reads oldest-first with one apply block"
+git push
+```
+
+## Build and listen-test in Release
+
+```bash
+dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
+```
+
+or in Rider: switch the run configuration from Debug to **Release**, then
+Run. The first Release build is slower (the AOT step compiles ahead of
+time); every launch after that is normal. Then the usual session — wired
+headset, `adb logcat -s echo`, raise gain into the howl, stop after ~30 s —
+and replace `logcat.txt`.
+
+---
+
+## Patch 15 — Phase 5.1: burst-profile instrumentation & Release AOT
 
 Patches 12 and 13 each removed real per-Write work — and your new logcat
 shows the pace moved from 74 % to 78 %. Four percent. When two structural
@@ -8,7 +57,7 @@ that: it instruments the loop so the next logcat attributes the deficit
 exactly, and it makes Release builds compile the whole DSP chain to native
 code — which is the fix.
 
-## What your logcat proved
+### What your logcat proved
 
 The good news first: patch 14 is verified. `dotnet test` → **188/188**, the
 prescription is live, and the guard is fighting where your audiogram said it
@@ -33,7 +82,7 @@ The bad news is the same story as patch 12, only slightly less of it:
 - Pace lines 73 → 76 → 77 → 78 → 78 → 78 %: it is pinned below 100 %, not
   oscillating. A CPU-bound loop, not a pacing bug.
 
-## Why patches 12–13 could not fix this
+### Why patches 12–13 could not fix this
 
 Patch 13 removed the per-Write `UnderrunCount` poll and the per-change log
 lines — genuinely wasteful work — and the pace rose 74.25 % → 77.8 %. So the
@@ -47,7 +96,7 @@ additionally kept every Release build off profiled AOT. The DSP chain has
 been running on the softest possible runtime the whole time, and a ~10 ms
 per-burst budget cannot absorb that.
 
-## What the patch does
+### What the patch does
 
 1. **`Echo.Android.csproj` — Release builds AOT the DSP.**
    `AndroidEnableProfiledAot` → `true`. A Release build pre-compiles the
@@ -81,7 +130,7 @@ per-burst budget cannot absorb that.
 5. **Tests: 190/190 green** (188 before: two new — a 125 Hz howl gets a
    notch, and that notch eats it by ≥ 6 dB despite parking a bin away).
 
-## What you should see and hear
+### What you should see and hear
 
 In a **Release** build: `pipeline pace: 48000 frames/s (100%)` on every 5 s
 line, `sink underruns` standing still, `headset stopped · underruns: 0` (or
@@ -96,30 +145,7 @@ batches writes), or a stage name dominating (we optimize that stage), or all
 numbers tiny with pace still low (a scheduler problem — a different fix, and
 we will know it is one).
 
-## Apply (repo root, next to the patch file)
-
-```bash
-git apply --check echo-patch28-device-report-sco-candidate-matrix.patch   # silent when OK
-git apply echo-patch28-device-report-sco-candidate-matrix.patch
-dotnet test          # expect 289 passed locally too
-git add -A
-git commit -m "device report round: the SCO session at real time, round two — the capture probe became a candidate matrix (16k/8k/48k pinned, 48k unpinned Phase-4 routing), settled measurements kept-best not kept-last, and the pace line carries the mic's own delivery verdict"
-git push
-```
-
-## Build and listen-test in Release
-
-```bash
-dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
-```
-
-or in Rider: switch the run configuration from Debug to **Release**, then
-Run. The first Release build is slower (the AOT step compiles ahead of
-time); every launch after that is normal. Then the usual session — wired
-headset, `adb logcat -s echo`, raise gain into the howl, stop after ~30 s —
-and replace `logcat.txt`.
-
-## What to capture next
+### What to capture next
 
 One wired Release session, ~30 s, gain raised into the howl:
 
@@ -255,7 +281,7 @@ every hearing aid runs, exactly as planned in 5.2:
   and release inside 600 ms, limiter relief, bit-exact silence, frame
   count, zero-allocation steady state.
 
-## On-device trial for 5.2 (after apply)
+### On-device trial for 5.2 (after apply)
 
 Speech in quiet should feel unchanged. Then the same speech against a loud
 fan or in traffic: loud consonants should duck less harshly (the loud band
@@ -363,7 +389,7 @@ Home — **Microphone / System audio** — backed by Windows WASAPI loopback.
   loopback no-op, and the VM's card visibility, gating, description and
   warning changes.
 
-## On-device trial for 5.3 (your Windows machine)
+### On-device trial for 5.3 (your Windows machine)
 
 The sandbox compiles the WASAPI path everywhere but can only *run* it on
 Windows — so this trial is yours:
@@ -460,7 +486,7 @@ knobs 5.1/5.2/5.3 introduced into one place.
   offset both directions + clamp, the one-tap recalibrate, and the
   composition-root startup path now mirrors App's Phase 5.4 restore block.
 
-## On-device trial for 5.4
+### On-device trial for 5.4
 
 1. Set the volume to something non-default (say 320 %), switch auto-switch
    on, then force-stop the app (or reboot the phone) and relaunch: Home
@@ -483,69 +509,6 @@ knobs 5.1/5.2/5.3 introduced into one place.
    it should come back on the microphone, with the persisted mode intact.
 7. The latency card and the pace lines must be unchanged — this patch
    touches no steady-state audio path except the compressor bypass.
-
-## Patch 27 — device report round: the Bluetooth session at real time
-
-The report was two verdicts in one. The wired sessions vindicated patch 26
-end to end — `route: wired headphones · phone mic (no headset mic on the
-cable)` + `mic pinned to BuiltinMic`, pace 98–101 %, sink underruns 0 — and
-then the Bluetooth session named the next bug by itself: `mic pinned to
-BluetoothSco · soundcore Q11i` started fine and immediately settled at
-**71 % pace** (34.4 k of 48 k frames/s), 2508 ring starves and **3112 sink
-underruns** by stop. Choppy audio over Bluetooth is exactly what that looks
-like.
-
-- **Why.** The HFP/SCO link carries 8 kHz CVSD or 16 kHz mSBC — never
-  48 kHz. Patch 26 pins the SCO input device (correct), but the record was
-  still opened at 48 kHz, which asks the phone's HAL to resample 16k→48k in
-  real time. Your DRA-LX2's HAL can't: every 10 ms of audio took ~14 ms to
-  deliver, so the mic thread fell permanently behind, the pipeline starved,
-  the sink drained.
-- **The fix moves the resampling onto our side.** The SCO route now opens
-  the capture at the link's **native rate** — 16 kHz first, 8 kHz if that
-  cannot be constructed — and a ~100 ms **probe** right after
-  StartRecording times the actual delivery; a rate that cannot sustain real
-  time (the failure the report caught ran at 1.4× real time) is demoted to
-  the next native rate *before the pipeline ever reads*. The adapter then
-  resamples capture-domain frames to the 48 kHz contract itself with a new
-  Core `LinearUpsampler` (exact integer-ratio linear interpolation) — a few
-  multiplies per frame on a thread with 10 ms of slack per burst, replacing
-  a real-time HAL dependency with code we control and can test. The probe
-  logs its verdict, so the next report says in one line which rate won and
-  how fast it delivered.
-- **The wired and built-in routes are untouched**: full-band 48 kHz
-  capture, byte-identical log lines. The probe and reopen machinery only
-  runs on the SCO route.
-- **One honest trade-off, inherent to Bluetooth.** A SCO mic is an 8/16 kHz
-  device — the capture path over Bluetooth carries voice-band audio no
-  matter who resamples. That is the same bandwidth every phone call uses,
-  and it is what your headset's mic physically sends; the wired headset mic
-  path remains full-band. If you ever want full-band capture on the
-  Bluetooth headset, the A2DP-direction is a different product decision —
-  say the word and it gets scoped.
-- **Tests +9 → 279**: the upsampler's ratio contract, ramp exactness,
-  constant-signal pass-through, chunk-vs-whole identity (the feed is per
-  10 ms read), the priming offset, Reset semantics and the rejected-rate
-  guards. The shim harness now compiles the **real** `AndroidAudioSource.cs`
-  against stubbed Android.Media surfaces — Android-head edits get a compile
-  gate before they reach your machine, not only on it.
-
-## On-device trial for patch 27
-
-1. Wired headset session, Release, `adb logcat -s echo`: identical to the
-   report's healthy sessions — no `sco probe` lines, pace 98–101 %,
-   underruns 0.
-2. Bluetooth headset (soundcore Q11i), Stop → Start: expect
-   `sco probe · 16000 Hz: 1600 frames in ~100 ms · nominal 100 ms · ok`
-   then `mic started · AudioRecord 16000 Hz mono PCM16 → 48000 Hz (×3) ·
-   route BluetoothSco`, and then the real verdict: **pace 98–101 % on every
-   5 s line, sink underruns standing still, audio smooth at high volume**.
-3. If the probe demotes: `sco probe · 16000 Hz … slow` → reopen at 8 kHz →
-   `AudioRecord 8000 Hz mono PCM16 → 48000 Hz (×6)`. Either end state is a
-   working session; paste the probe lines and the pace lines either way —
-   they decide whether the HAL needed the fallback and whether the SCO
-   *output* path (still 48 kHz, sink-side) shows any residual cost in the
-   burst profile's `write` field.
 
 ## Patch 26 — device report round: the headset mic, finally
 
@@ -605,7 +568,7 @@ audible in the headset.
   changes compile-checked against the real Mono.Android API surface
   (`SetPreferredDevice`, `GetDevicesTargets.Inputs`, `BuiltinMic`).
 
-## On-device trial for patch 26
+### On-device trial for patch 26
 
 1. Wired headset attached, `adb logcat -s echo`, Start: the route line must
    say which mic was chosen and the very next line must name the pinned
@@ -629,6 +592,69 @@ audible in the headset.
 6. The whistle check: max volume + the active profile at full boost howls
    (unchanged physics); drag the EQ boost ceiling to +12 dB in Settings and
    the howl margin should widen at the same volume.
+
+## Patch 27 — device report round: the Bluetooth session at real time
+
+The report was two verdicts in one. The wired sessions vindicated patch 26
+end to end — `route: wired headphones · phone mic (no headset mic on the
+cable)` + `mic pinned to BuiltinMic`, pace 98–101 %, sink underruns 0 — and
+then the Bluetooth session named the next bug by itself: `mic pinned to
+BluetoothSco · soundcore Q11i` started fine and immediately settled at
+**71 % pace** (34.4 k of 48 k frames/s), 2508 ring starves and **3112 sink
+underruns** by stop. Choppy audio over Bluetooth is exactly what that looks
+like.
+
+- **Why.** The HFP/SCO link carries 8 kHz CVSD or 16 kHz mSBC — never
+  48 kHz. Patch 26 pins the SCO input device (correct), but the record was
+  still opened at 48 kHz, which asks the phone's HAL to resample 16k→48k in
+  real time. Your DRA-LX2's HAL can't: every 10 ms of audio took ~14 ms to
+  deliver, so the mic thread fell permanently behind, the pipeline starved,
+  the sink drained.
+- **The fix moves the resampling onto our side.** The SCO route now opens
+  the capture at the link's **native rate** — 16 kHz first, 8 kHz if that
+  cannot be constructed — and a ~100 ms **probe** right after
+  StartRecording times the actual delivery; a rate that cannot sustain real
+  time (the failure the report caught ran at 1.4× real time) is demoted to
+  the next native rate *before the pipeline ever reads*. The adapter then
+  resamples capture-domain frames to the 48 kHz contract itself with a new
+  Core `LinearUpsampler` (exact integer-ratio linear interpolation) — a few
+  multiplies per frame on a thread with 10 ms of slack per burst, replacing
+  a real-time HAL dependency with code we control and can test. The probe
+  logs its verdict, so the next report says in one line which rate won and
+  how fast it delivered.
+- **The wired and built-in routes are untouched**: full-band 48 kHz
+  capture, byte-identical log lines. The probe and reopen machinery only
+  runs on the SCO route.
+- **One honest trade-off, inherent to Bluetooth.** A SCO mic is an 8/16 kHz
+  device — the capture path over Bluetooth carries voice-band audio no
+  matter who resamples. That is the same bandwidth every phone call uses,
+  and it is what your headset's mic physically sends; the wired headset mic
+  path remains full-band. If you ever want full-band capture on the
+  Bluetooth headset, the A2DP-direction is a different product decision —
+  say the word and it gets scoped.
+- **Tests +9 → 279**: the upsampler's ratio contract, ramp exactness,
+  constant-signal pass-through, chunk-vs-whole identity (the feed is per
+  10 ms read), the priming offset, Reset semantics and the rejected-rate
+  guards. The shim harness now compiles the **real** `AndroidAudioSource.cs`
+  against stubbed Android.Media surfaces — Android-head edits get a compile
+  gate before they reach your machine, not only on it.
+
+### On-device trial for patch 27
+
+1. Wired headset session, Release, `adb logcat -s echo`: identical to the
+   report's healthy sessions — no `sco probe` lines, pace 98–101 %,
+   underruns 0.
+2. Bluetooth headset (soundcore Q11i), Stop → Start: expect
+   `sco probe · 16000 Hz: 1600 frames in ~100 ms · nominal 100 ms · ok`
+   then `mic started · AudioRecord 16000 Hz mono PCM16 → 48000 Hz (×3) ·
+   route BluetoothSco`, and then the real verdict: **pace 98–101 % on every
+   5 s line, sink underruns standing still, audio smooth at high volume**.
+3. If the probe demotes: `sco probe · 16000 Hz … slow` → reopen at 8 kHz →
+   `AudioRecord 8000 Hz mono PCM16 → 48000 Hz (×6)`. Either end state is a
+   working session; paste the probe lines and the pace lines either way —
+   they decide whether the HAL needed the fallback and whether the SCO
+   *output* path (still 48 kHz, sink-side) shows any residual cost in the
+   burst profile's `write` field.
 
 ## Patch 28 — device report round: the Bluetooth session at real time, round two
 
@@ -699,7 +725,7 @@ interface, so their pace lines stay byte-identical.
   definite-assignment subtlety (CS0165 across `yield`) was caught by it —
   exactly what that harness is for.
 
-## On-device trial for patch 28
+### On-device trial for patch 28
 
 1. Wired headset session, Release, `adb logcat -s echo`: unchanged — no
    `sco probe` lines, pace 98-101 %, underruns 0. The pace line now ends
@@ -717,3 +743,75 @@ interface, so their pace lines stay byte-identical.
 4. Start Bluetooth a second time: the log must open with
    `trying last session's winner first` and reach audio in about the link's
    own setup time, without the full tour.
+
+## Patch 29 — device report round: the cold link settles, the editor explains Q, the README reads in order
+
+This round's report carries two Bluetooth sessions that finally disagree
+with each other usefully. **Session one** (13:50, the app's first start):
+the matrix measured every candidate at ×4.0+ — 16000 Hz pinned ×4.00,
+8000 Hz ×4.08, 48000 Hz pinned ×4.12, and the unpinned Phase-4 shape
+×4.12 — and concluded `no candidate sustained real time … audio will gap`.
+Then the same session, left running, climbed from `pace 80 % · mic 86 %` to
+`pace 100 % · mic 16004/16000 fps` within ten seconds and stayed clean
+until Stop. **Session two** (13:54, same headset): `sco probe · 16000 Hz
+pinned · ×0.85 · ok` on the first candidate, no tour, and — after one
+47 % settling window that still caught the tail of the warm-up — 98–101 %
+throughout. Same device, same headset, same code — the only difference was
+the link's temperature. The tour had measured the eSCO negotiation, not the
+link.
+
+- **The settle re-probe.** On total matrix failure the open no longer
+  declares defeat immediately. The best-measured candidate is reopened (as
+  before), then the link gets a bounded settle window: up to two pauses of
+  1.5 s, one re-measurement of the live record after each — no reopen and
+  no new candidates (the tour already proved the record constructible), and
+  the delivery meter is not constructed yet, so probe audio cannot pollute
+  the pace line. The first re-measurement that sustains real time is kept
+  and logged as such — `sco capture · settle re-probe 1/2 · … · ok`, then
+  `kept 16000 Hz pinned after settle · delivery ×0.90 — the tour's ×4.00
+  was the link still negotiating, not its steady state` — and the winner is
+  remembered, so later starts stay fast. Only a best candidate still slow
+  after both attempts earns the gap warning, now worded `no candidate
+  sustained real time, settled or not`. Worst-case Start cost: about
+  +3.6 s, on the total-failure path only — and it replaces the choppy
+  first seconds session one actually delivered: continuous audio a moment
+  later beats audio now that starves.
+- **The winner hint honors its own documentation.** `_lastWorking`'s
+  comment has claimed since patch 28 that "a hint that fails its probe is
+  cleared and the full matrix runs again" — no code did that. A stale hint
+  now hands the tour to the full matrix on failure, exactly as written.
+- **Bandwidth, explained.** The Edit-EQ card keeps its Wide→Narrow slider
+  and gains the sentence it never had: every band's gain is a bell centered
+  on its frequency, Q sets how wide every bell is, wide (Q 1) is the
+  blending end an audiogram prescription wants, narrow (Q 4) is the
+  surgical end for one spot — and the default Q 2 leaves each bell about
+  half its center frequency wide (the engine's own documented claim,
+  now visible where the slider is).
+- **README, organized.** This file had grown from the top: the title still
+  announced patch 15, the apply block pointed at patch 28, and the notes
+  ran … 25, 27, 26, 28. The title/intro are now a proper header with a
+  contents table, the apply block and the Release build instructions live
+  at the top as the only "current" sections, and the notes read strictly
+  oldest-first — patch 26 before patch 27, as requested. No historical
+  text was lost; patch 15's story is now just the oldest section.
+- **Verified the honest way.** The suite stays **289/289** (no Core surface
+  changed — the settle logic lives in the Android head, which has no test
+  target), and the real `AndroidAudioSource.cs` compiles clean through the
+  shim harness against stubbed Android.Media surfaces. A concurrent Stop
+  during the settle pause is guarded: the loop bails out instead of
+  measuring a released record.
+
+### On-device trial for patch 29
+
+1. Bluetooth headset, Stop → Start after a fresh app launch (the cold
+   case): expect the four probe lines, then — if all report slow — one or
+   two `settle re-probe` lines and either the `kept … after settle` line
+   (and a session running 98–101 % from the first pace line) or the
+   `settled or not` warning. Paste either ending; the re-probe lines are
+   the experiment.
+2. Start Bluetooth a second time in the same app run: `trying last
+   session's winner first` and a fast start, unchanged from patch 28.
+3. EQ page → Edit a profile: the Bandwidth card now carries the
+   explanation under the slider.
+4. Nothing else moves: wired sessions, pace lines, underruns, the About
+   page — all byte-for-byte patch 28.

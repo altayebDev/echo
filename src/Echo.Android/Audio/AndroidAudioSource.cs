@@ -74,6 +74,19 @@ namespace Echo.Android.Audio;
 /// line now carries the source's own delivery verdict
 /// (<c>IMicDeliveryTelemetry</c> via <see cref="MicDeliveryMeter"/>):
 /// `mic 5874/8000 fps (73%)` — the next report diagnoses itself.
+///
+/// Probe, round three (Patch 29, twelfth device report): the round-two
+/// report's two Bluetooth sessions finally disagree usefully. Session one
+/// (the app's first start) measured every candidate at ×4.0+ — 16 kHz pinned
+/// ×4.00, 8 kHz ×4.08, 48 kHz ×4.12, the unpinned Phase-4 shape ×4.12 —
+/// concluded "audio will gap", and then settled to 100 % pace within ten
+/// seconds and stayed there until Stop. Session two, on a warm link, passed
+/// ×0.85 on the first candidate. Same device, same headset, same code: the
+/// tour had measured the eSCO negotiation, not the link. On total failure
+/// the open now re-measures the best candidate after bounded settle pauses
+/// (no reopen, up to <see cref="ScoSettleAttempts"/> times) before any gap
+/// warning, and the per-process winner hint is cleared when it fails — as
+/// its documentation always claimed.
 /// </summary>
 internal sealed class AndroidAudioSource : IMicrophoneSource, IMicDeliveryTelemetry, IDisposable
 {
@@ -101,6 +114,8 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IMicDeliveryTeleme
     private const double ScoAbortFactor = 2.0; // cumulative delivery beyond ×2.0 nominal can no longer win
     private const double ScoSlowFactor = 1.30; // > 1.30× nominal wall time = under ~77 % real time
     private const int ScoProbeBudgetMs = 6000; // total probe wall time per Start; the ~1 s SCO sink buffer and the pre-roll absorb the wait
+    private const int ScoSettleAttempts = 2;   // patch 29: re-measurements of the best candidate after the settle delay, before the gap verdict
+    private const int ScoSettleDelayMs = 1500; // per attempt — eSCO negotiation finishes a few seconds after activation; the round-two report's cold session reached 100 % within ~10 s of routing
 
     /// <summary>One probe candidate: capture rate + whether the record is
     /// pinned to the SCO input device. Pin true is patch 26's belt-and-braces
@@ -111,7 +126,8 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IMicDeliveryTeleme
     /// <summary>Per-process memory of the winning candidate: the first SCO
     /// start probes everything (a few seconds), later starts try the winner
     /// first and skip the tour. A hint that fails its probe is cleared and
-    /// the full matrix runs again.</summary>
+    /// the full matrix runs again — documented since patch 28, actual code
+    /// since patch 29.</summary>
     private static ScoCandidate? _lastWorking;
 
     private readonly SpscRingBuffer _bridge = new(BridgeCapacity);
@@ -338,7 +354,13 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IMicDeliveryTeleme
     /// log. A candidate that cannot even be constructed is skipped, not
     /// fatal; the probe's wall-time budget caps how long a pathological
     /// device can delay Start. Format.SampleRate only when no candidate is
-    /// constructible at all: the old behavior, with a warning.</summary>
+    /// constructible at all: the old behavior, with a warning. Patch 29: a
+    /// total-failure verdict no longer lands immediately — the reopened best
+    /// candidate gets up to <see cref="ScoSettleAttempts"/> settle
+    /// re-measurements (a bounded pause before each) first, because a cold
+    /// link fails the whole matrix and then settles to real time on its own;
+    /// only a best candidate still slow after the settle window earns the
+    /// gap warning.</summary>
     private void OpenScoCapture(CaptureRoute route)
     {
         long budgetStart = Environment.TickCount64;
@@ -375,6 +397,8 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IMicDeliveryTeleme
             }
 
             tried.Add((candidate, factor));
+            if (_lastWorking == candidate)
+                _lastWorking = null;   // the documented contract, honored since patch 29: a hint that fails is cleared
             CloseRecord();
         }
 
@@ -394,9 +418,46 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IMicDeliveryTeleme
             // failing loudly is the established contract for a dead route.
             Log.Warn(Tag, "[echo] sco capture · best candidate failed to reopen — falling back to 48000 Hz pinned");
             OpenRecord(Format.SampleRate, route);
+            return;
         }
+
+        // Patch 29, settle re-probe: a cold SCO link fails the whole matrix.
+        // The round-two report's first Bluetooth session measured ×4.0+ on
+        // every candidate while the eSCO link negotiated, warned "audio will
+        // gap", and the same session ran 100 % pace ten seconds later — the
+        // second session, on a warm link, passed ×0.85 immediately. The
+        // verdict that matters is the link after its settle window, so
+        // before declaring defeat the reopened best candidate is re-measured
+        // where it stands: no reopen (the tour already proved it
+        // constructible) and no new candidates, and the delivery meter is
+        // not constructed yet, so probe audio cannot pollute the pace line.
+        // The wait replaces the choppy first seconds that session actually
+        // delivered: continuous audio a moment later beats audio now that
+        // starves. Bounded: at most ScoSettleAttempts × (ScoSettleDelayMs +
+        // one probe window) of extra Start time, on this path only.
+        for (int attempt = 1; attempt <= ScoSettleAttempts; attempt++)
+        {
+            Thread.Sleep(ScoSettleDelayMs);
+            if (_stopping || _record is null)
+                return;   // a concurrent Stop tore the route down mid-settle — nothing to measure, nothing to warn about
+
+            double settled = ProbeDeliveryFactor(best.Rate, out int frames, out double actualMs, out double nominalMs);
+            bool pass = settled <= ScoSlowFactor;
+            Log.Info(Tag,
+                $"[echo] sco capture · settle re-probe {attempt}/{ScoSettleAttempts} · " +
+                $"{frames} frames in {actualMs:F0} ms · nominal {nominalMs:F0} ms · ×{settled:F2} · {(pass ? "ok" : "slow")}");
+
+            if (!pass) continue;
+
+            _lastWorking = best;
+            Log.Info(Tag,
+                $"[echo] sco capture · kept {best.Rate} Hz {(best.Pin ? "pinned" : "voice-chain routing")} after settle · delivery ×{settled:F2} — " +
+                $"the tour's ×{bestFactor:F2} was the link still negotiating, not its steady state");
+            return;
+        }
+
         Log.Warn(Tag,
-            $"[echo] sco capture · no candidate sustained real time — keeping {best.Rate} Hz {(best.Pin ? "pinned" : "voice-chain routing")} · " +
+            $"[echo] sco capture · no candidate sustained real time, settled or not — keeping {best.Rate} Hz {(best.Pin ? "pinned" : "voice-chain routing")} · " +
             $"best delivery ×{bestFactor:F2} ({(int)Math.Round(100 / bestFactor)}% of real time) — audio will gap; " +
             "a wired headset, or the phone mic in Settings, avoids this");
     }

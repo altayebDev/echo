@@ -115,6 +115,8 @@
             <TextBlock Grid.Column="0" Text="Wide" FontSize="11" Opacity="0.5"/>
             <TextBlock Grid.Column="2" Text="Narrow" FontSize="11" Opacity="0.5"/>
           </Grid>
+          <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                     Text="Every band's gain is a bell centered on its frequency, and Q sets how wide each bell is — one shared width for all nine bands. Wide (Q 1) is the blending end: the bells overlap heavily and sum into one smooth correction curve, which is what an audiogram prescription wants. Narrow (Q 4) is the surgical end: a bell barely wider than its own center nudges one spot — a whistle, a howl the guard keeps naming — with little spill onto its neighbours, while the curve between bands turns lumpier. The default Q 2 leaves each bell about half its center frequency wide: smooth overall, neighbours still distinct."/>
         </StackPanel>
       </Border>
 
