@@ -309,4 +309,31 @@ public sealed class PerBandCompressionTests
             for (int burst = 0; burst < bursts; burst++) stage.Process(noise, noise.Length);
         }
     }
+
+    // ---- Phase 5.4: the compression toggle ------------------------------------
+
+    [Fact]
+    public void Compression_is_enabled_by_default()
+    {
+        var stage = new CompressorStage(SampleRate);
+
+        Assert.True(stage.Enabled);
+    }
+
+    [Fact]
+    public void Disabled_stage_passes_through_bit_exactly()
+    {
+        var stage = new CompressorStage(SampleRate) { Enabled = false };
+        // Loud, high-frequency material the WDRC engine would plainly compress:
+        // with the stage ON this lands far from identity (bands give back gain).
+        short[] buffer = new short[480];
+        var rng = new Random(2026);
+        for (int i = 0; i < buffer.Length; i++) buffer[i] = (short)(rng.Next(-22000, 22000));
+        short[] expected = (short[])buffer.Clone();
+
+        int frames = stage.Process(buffer, buffer.Length);
+
+        Assert.Equal(buffer.Length, frames);
+        Assert.Equal(expected, buffer);   // untouched, not even the PCM16 round trip
+    }
 }

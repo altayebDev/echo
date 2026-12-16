@@ -31,12 +31,19 @@ public sealed class EqProfilesViewModelTests
         public void Stop() { }
     }
 
-    private sealed class FakeViewOptions : IViewOptions
+    private sealed class FakeViewOptions : IAppSettings
     {
         public bool ShowExtendedFrequencies { get; set; }
         public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
         public Guid? EverydaySceneProfileId { get; set; }   // interface member; tests default to null
         public Guid? PartySceneProfileId { get; set; }
+        // Phase 5.4 members — plain settable properties; defaults match the store.
+        public float AmbientSensitivityOffsetDb { get; set; }
+        public int LastVolumePercent { get; set; } = 100;
+        public int MaxVolumePercent { get; set; } = 1500;
+        public float MaxEqBoostDb { get; set; } = 40f;
+        public bool CompressionEnabled { get; set; } = true;
+        public AudioInputMode LastInputMode { get; set; }
     }
 
     private sealed class Fixture
@@ -56,7 +63,9 @@ public sealed class EqProfilesViewModelTests
             Service = new EqProfileService(Audiograms, Profiles);
             Editor = new EqEditorViewModel(Profiles, Nav, Service,
                 new SettingsViewModel(new FakeViewOptions()));
-            Page = new EqProfilesViewModel(Profiles, Editor, Nav);
+            // The real service wired in: the one-tap recalibration (Phase 5.4)
+            // runs the same RegenerateAutos path Settings' button always used.
+            Page = new EqProfilesViewModel(Profiles, Editor, Nav, Service);
         }
 
         /// <summary>Creates the two auto profiles via the real service path.</summary>
@@ -227,5 +236,47 @@ public sealed class EqProfilesViewModelTests
         var service = new EqProfileService(fx.Audiograms, fx.Profiles, eqStage);
         service.ApplyActiveToEngine();
         Assert.All(Enumerable.Range(0, 9), band => Assert.Equal(0f, eqStage.Equalizer.GetBandGain(band)));
+    }
+
+    // ---- Phase 5.4: the one-tap recalibration ----------------------------------
+
+    [Fact]
+    public void Recalibrate_recreates_the_deleted_autos_and_says_so()
+    {
+        var f = new Fixture();
+        f.SeedAutos();
+        f.Service.DeleteAutos();
+        Assert.Empty(f.Profiles.LoadAll());
+
+        f.Page.RecalibrateFromAudiogramCommand.Execute(null);
+
+        Assert.Equal(2, f.Profiles.LoadAll().Count(p => p.IsAuto));
+        Assert.NotNull(f.Page.RecalibrateNote);
+    }
+
+    [Fact]
+    public void Recalibrate_is_not_offered_without_the_service()
+    {
+        var f = new Fixture();
+        Assert.True(f.Page.CanRecalibrate);   // the fixture wires the real service
+
+        var nav = new NavigationService();
+        string dir = Path.Combine(Path.GetTempPath(), $"echo-eq-page-{Guid.NewGuid():N}");
+        try
+        {
+            var audiograms = new JsonAudiogramStore(dir);
+            var profiles = new JsonEqProfileStore(dir);
+            var service = new EqProfileService(audiograms, profiles);
+            var editor = new EqEditorViewModel(profiles, nav, service,
+                new SettingsViewModel(new FakeViewOptions()));
+            var bare = new EqProfilesViewModel(profiles, editor, nav);   // tests' old shape
+
+            Assert.False(bare.CanRecalibrate);
+            bare.RecalibrateFromAudiogramCommand.Execute(null);   // safe no-op
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
     }
 }

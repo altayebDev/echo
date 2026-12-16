@@ -44,6 +44,18 @@
         </Button>
       </Grid>
 
+      <!-- Recalibrate one-tap (Phase 5.4): the action Settings used to bury,
+           right where the presets live -->
+      <Border Classes="card" IsVisible="{Binding CanRecalibrate}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Recalibrate from audiogram" FontWeight="SemiBold"/>
+          <TextBlock Text="Recomputes the two generated profiles (&quot;Everyday -auto&quot;, &quot;Party -auto&quot;) from your current audiogram — also the way back after deleting them. Every accepted audiogram edit already does this automatically; this button applies it right now."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <Button Content="Recalibrate from audiogram" Command="{Binding RecalibrateFromAudiogramCommand}"/>
+          <TextBlock Text="{Binding RecalibrateNote}" Opacity="0.6" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
       <!-- Delete confirmation (inline, same pattern as the audiogram gate) -->
       <Border Classes="card" BorderThickness="1" BorderBrush="#66D32F2F"
               IsVisible="{Binding DeleteCandidate, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -118,7 +130,7 @@
       </ItemsControl>
 
       <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
-                 Text="Auto profiles (Everyday -auto / Party -auto) regenerate from the audiograms — edit them by duplicating first. Delete or regenerate them from Settings."/>
+                 Text="Auto profiles (Everyday -auto / Party -auto) regenerate from the audiograms — edit them by duplicating first."/>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

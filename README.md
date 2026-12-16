@@ -99,18 +99,12 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch24-phase5-3-android-keyed-factory-lambda.patch   # silent when OK
-git apply echo-patch24-phase5-3-android-keyed-factory-lambda.patch
-dotnet test          # expect 241 passed locally too
+git apply --check echo-patch25-phase5-4-settings-persistence-safety-limits.patch   # silent when OK
+git apply echo-patch25-phase5-4-settings-persistence-safety-limits.patch
+dotnet test          # expect 268 passed locally too
 git add -A
-git commit -m "phase 5.3: the Android head fills the keyed factory's second slot — (sp, _) like the desktop, CS1593 gone from the device build"
+git commit -m "phase 5.4: settings persistence and safety limits — volume survives a restart, ceilings cap the engine live, recalibrate moves next to the presets"
 git push
-```
-
-then rebuild for the phone — the command that failed in the last report:
-
-```bash
-dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
 ```
 
 ## Build and listen-test in Release
@@ -417,3 +411,75 @@ hardware adapters stubbed. The old lambda reproduces your error exactly
 (same line, same column, same message); the fixed lambda builds clean.
 Desktop and shared-UI heads still build; the suite stays **241/241** —
 a compile error is pinned by the compiler itself, not by tests.
+
+## Patch 25 — Phase 5.4: settings persistence & safety limits
+
+The Settings page's old hint promised "persistence, amplification presets
+and safety limits arrive in Phase 5" — this closes it, and collects the
+knobs 5.1/5.2/5.3 introduced into one place.
+
+- **The full settings surface (`IAppSettings`).** `IViewOptions` grew up and
+  was renamed — same `viewoptions.json` file, same per-key defaults, so
+  every older file keeps loading unchanged, and the DTO now carries a
+  `Version` (2 from here on). New keys: last-used volume percent, master-
+  volume ceiling, EQ boost ceiling, compression on/off (default on), ambient
+  sensitivity offset, last-used desktop input mode. The store also caches
+  the file in memory now — the old one re-read the disk on every property
+  get, which the volume slider (a write per drag tick) would have paid
+  read-plus-write for. Safety limits are re-clamped defensively on load: a
+  hand-edited file can never widen a ceiling (100–1500 %, 0–40 dB, ±12 dB).
+- **Volume survives a restart.** Home restores the persisted percent (and
+  ceiling) at construction and writes through on every change. No more
+  "everything reset to 100 % on every launch".
+- **Safety limits card.** The master-volume ceiling (100–1500 %) narrows
+  `GainStage.Ceiling` at runtime — and lowering it clamps the *current*
+  gain down in the same setter, so live audio obeys before you leave the
+  page. The EQ boost ceiling (+0…+40 dB) clamps boosts in
+  `ApplyActiveToEngine`, read live: drop the ceiling and touch any profile
+  and the boosts drop with it. Cuts are never limited — a ceiling limits
+  how loud, never how corrective.
+- **Per-band compression on/off.** Default on; off bypasses the stage
+  bit-exactly (a straight passthrough, not the below-knee identity). The
+  limiter stays last either way.
+- **Ambient sensitivity.** A −12…+12 dB offset slides *both* classifier
+  thresholds together — the hysteresis gap that prevents flapping never
+  changes — so you can make auto-switching eager or conservative without
+  touching its stability.
+- **Last input mode restores on start.** Desktop only, and gated exactly
+  like a manual switch: system audio restores only with a headset connected
+  (the persisted mode is kept for the next plugged-in launch otherwise).
+- **Recalibrate from audiogram** now lives on the EQ page, right above the
+  profile list — the one-tap regenerate that Settings used to bury.
+- **The plan's pipeline-housekeeping item needs no code**: the
+  `Thread.Sleep(2)` poll and its TODO were already replaced by the semaphore
+  wake-up in the patch 13/15 era — the design note below predates that.
+- **Tests +27 → 268**: store round-trip/defaults/defensive clamps/version,
+  gain ceiling behavior (including the live retro-clamp and saturation),
+  compressor bypass bit-exactness, volume restore/persist/ceiling clamps,
+  persisted input mode, EQ ceiling clamps-boosts-not-cuts, classifier
+  offset both directions + clamp, the one-tap recalibrate, and the
+  composition-root startup path now mirrors App's Phase 5.4 restore block.
+
+## On-device trial for 5.4
+
+1. Set the volume to something non-default (say 320 %), switch auto-switch
+   on, then force-stop the app (or reboot the phone) and relaunch: Home
+   should come back at 320 % — not 100 %.
+2. Settings → Safety limits: drag the master-volume ceiling to 600 % —
+   the current volume (and the sound) drops immediately; the +10 button
+   refuses to go past 600 %; after another restart Home's third slider
+   never reaches beyond 600 %.
+3. Drag the EQ boost ceiling to +12 dB and open the EQ page: the active
+   profile's boosts collapse to +12; band cuts keep their depth.
+4. Toggle per-band compression off while listening to speech in noise: the
+   sound relaxes to the pre-5.2 EQ-and-volume chain; toggle back on and
+   quiet consonants lift again. The choice survives a restart.
+5. Ambient sensitivity: +6 should make auto-switch reach "loud" in a
+   moderately noisy room noticeably sooner; −6 should need a genuinely
+   loud place. Passing noise must still never flap the EQ (the dwell and
+   the hysteresis gap are untouched).
+6. Desktop: switch to System audio, quit, relaunch with headphones on — it
+   should come back in system-audio mode; relaunch with headphones off —
+   it should come back on the microphone, with the persisted mode intact.
+7. The latency card and the pace lines must be unchanged — this patch
+   touches no steady-state audio path except the compressor bypass.

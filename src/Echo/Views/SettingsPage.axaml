@@ -40,6 +40,16 @@
           <ToggleSwitch Content="Follow the listening environment"
                         IsChecked="{Binding AmbientAutoSwitch, Mode=OneWay}"
                         Command="{Binding ToggleAmbientAutoCommand}"/>
+          <!-- Sensitivity (Phase 5.4): shifts both scene thresholds together;
+               the hysteresis gap that prevents flapping never changes -->
+          <StackPanel Spacing="4" IsVisible="{Binding HasAmbientSensitivity}">
+            <TextBlock FontSize="12" FontWeight="SemiBold" Opacity="0.8"
+                       Text="Sensitivity"/>
+            <Slider Minimum="-12" Maximum="12" TickFrequency="3"
+                    Value="{Binding AmbientSensitivityDb}"/>
+            <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                       Text="How eagerly a room counts as loud. 0 is the shipped threshold (−24 dBFS); positive values switch to the loud profile in quieter surroundings, negative ones wait for genuinely loud places."/>
+          </StackPanel>
           <!-- Scene assignments (Patch 17): one picker per line — the two
                side-by-side 280 px columns overflowed narrow phone screens and
                pushed the loud-scene picker off the edge -->
@@ -73,6 +83,40 @@
                      IsVisible="{Binding HasScenePickers}"
                      Text="Pick any two profiles as the everyday/party pair — for example two you tuned yourself. Leaving them on the generated &quot;-auto&quot; profiles keeps following your audiogram."/>
           <TextBlock Text="{Binding AmbientNote}" Opacity="0.6" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Safety limits" FontWeight="SemiBold"/>
+          <TextBlock Text="Hard ceilings on how loud Echo can ever play. They persist across launches, apply to the live sound the moment you change them, and a hand-edited settings file can never widen them. Master volume: 100–1500 % (lowering it clamps the current volume too). EQ boost: caps how far any profile may boost a band above its flat level — cuts are never limited."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <StackPanel Spacing="4">
+            <TextBlock FontSize="12" FontWeight="SemiBold" Opacity="0.8"
+                       Text="Master volume ceiling"/>
+            <Slider Minimum="100" Maximum="1500" TickFrequency="100"
+                    Value="{Binding VolumeCeilingPercent}"/>
+            <TextBlock FontSize="11" Opacity="0.6"
+                       Text="The volume slider and its +10 buttons stop here."/>
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock FontSize="12" FontWeight="SemiBold" Opacity="0.8"
+                       Text="EQ boost ceiling"/>
+            <Slider Minimum="0" Maximum="40" TickFrequency="5"
+                    Value="{Binding MaxEqBoostDb}"/>
+            <TextBlock FontSize="11" Opacity="0.6"
+                       Text="The loudest boost any profile may ask from a band, in dB above flat."/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding HasCompression}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Per-band compression" FontWeight="SemiBold"/>
+          <TextBlock Text="Quiet sounds get boosted more than loud ones (Phase 5.2): speech stays comfortable in noise, and loud passages give some loudness back instead of blaring. Off returns the chain to the plain EQ-and-volume sound. The safety limiter stays on either way."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <ToggleSwitch Content="Compress per band"
+                        IsChecked="{Binding CompressionEnabled}"/>
         </StackPanel>
       </Border>
 

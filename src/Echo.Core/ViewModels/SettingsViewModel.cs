@@ -7,29 +7,37 @@ using Echo.Core.Settings;
 
 namespace Echo.Core.ViewModels;
 
-/// <summary>Settings. Phase 5 brings full persistence and presets; for now the
-/// page hosts the extended-frequency visibility preference (125 Hz / 3 kHz),
-/// the auto EQ profile controls and the Phase 5.1 ambient auto-switch toggle
-/// with its quiet/loud scene-profile assignments (Patch 16 — any two profiles
-/// can be the everyday/party pair the auto-switch uses; the generated
-/// "-auto" profiles remain the default).
-/// SettingsViewModel owns the IViewOptions-backed preferences so every card
-/// and the pages that mirror them share one source of truth.</summary>
+/// <summary>Settings. The page hosts the extended-frequency visibility
+/// preference (125 Hz / 3 kHz), the auto EQ profile controls, the Phase 5.1
+/// ambient auto-switch toggle with its quiet/loud scene-profile assignments
+/// and sensitivity, and — closing the old hint's Phase 5 promise (5.4) —
+/// the safety-limits card (master-volume ceiling, EQ boost ceiling) and the
+/// compression toggle.
+/// SettingsViewModel owns the IAppSettings-backed preferences so every card
+/// and the pages that mirror them share one source of truth. The audio-stage
+/// singletons are optional (unit tests pass null): when present, a ceiling
+/// change is applied to the live engine immediately, not just persisted.</summary>
 public sealed partial class SettingsViewModel : ViewModelBase
 {
-    private readonly IViewOptions _viewOptions;
+    private readonly IAppSettings _viewOptions;
     private readonly EqProfileService? _eqService;
     private readonly ILatencyProbe? _latencyProbe;
     private readonly IAudioEngine? _engine;
     private readonly AmbientAutoSwitchService? _ambient;
     private readonly IEqProfileStore? _profileStore;
+    private readonly GainStage? _gainStage;
+    private readonly CompressorStage? _compressor;
+    private readonly AmbientClassifierStage? _classifier;
 
-    public SettingsViewModel(IViewOptions viewOptions,
+    public SettingsViewModel(IAppSettings viewOptions,
         EqProfileService? eqService = null,
         ILatencyProbe? latencyProbe = null,
         IAudioEngine? engine = null,
         AmbientAutoSwitchService? ambient = null,
-        IEqProfileStore? profileStore = null)
+        IEqProfileStore? profileStore = null,
+        GainStage? gainStage = null,
+        CompressorStage? compressor = null,
+        AmbientClassifierStage? classifier = null)
     {
         _viewOptions = viewOptions;
         _eqService = eqService;
@@ -37,7 +45,20 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _engine = engine;
         _ambient = ambient;
         _profileStore = profileStore;
+        _gainStage = gainStage;
+        _compressor = compressor;
+        _classifier = classifier;
         ShowExtended = _viewOptions.ShowExtendedFrequencies;
+
+        // Field writes, not property writes: the ctor mirrors persisted state
+        // and must not fire the change hooks (which write settings and touch
+        // the live engine back).
+        _volumeCeilingPercent = Math.Clamp(viewOptions.MaxVolumePercent, 100, HomeViewModel.MaxVolumePercent);
+        _maxEqBoostDb = (int)Math.Clamp(viewOptions.MaxEqBoostDb, 0f, 40f);
+        _ambientSensitivityDb = (int)Math.Clamp(viewOptions.AmbientSensitivityOffsetDb,
+            -AmbientClassifierStage.MaxSensitivityOffsetDb, AmbientClassifierStage.MaxSensitivityOffsetDb);
+        _compressionEnabled = viewOptions.CompressionEnabled;
+
         if (ambient is not null)
         {
             AmbientAutoSwitch = ambient.IsEnabled;
@@ -54,10 +75,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public override string Title => "Settings";
 
-    public string Hint => "Persistence, amplification presets and safety limits arrive in Phase 5.";
+    public string Hint => "Your preferences persist across launches — volume, input, profiles, limits. " +
+                          "The safety limits below cap how loud Echo can ever go.";
 
     /// <summary>Whether the audiogram chart/table also show the extended
-    /// frequencies (125 Hz and 3 kHz). Persisted via IViewOptions; the
+    /// frequencies (125 Hz and 3 kHz). Persisted via IAppSettings; the
     /// audiogram page's menu and the toggle below both flip it.</summary>
     [ObservableProperty]
     public partial bool ShowExtended { get; set; }
@@ -98,6 +120,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// head — false in unit tests / heads without a classifier stage.</summary>
     public bool HasAmbient => _ambient is not null;
 
+    /// <summary>Whether the sensitivity slider is functional — needs the
+    /// classifier stage (Phase 5.4).</summary>
+    public bool HasAmbientSensitivity => _classifier is not null;
+
     /// <summary>Toggle state mirror of the service's persisted flag.</summary>
     [ObservableProperty]
     public partial bool AmbientAutoSwitch { get; set; }
@@ -110,7 +136,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         if (_ambient is null) return;
         AmbientAutoSwitch = !AmbientAutoSwitch;
-        _ambient.IsEnabled = AmbientAutoSwitch;   // persists via IViewOptions
+        _ambient.IsEnabled = AmbientAutoSwitch;   // persists via IAppSettings
         RefreshAmbientNote();
     }
 
@@ -190,7 +216,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             : null;
         if (id != _ambient.QuietProfileId)
         {
-            _ambient.QuietProfileId = id;   // persists via IViewOptions
+            _ambient.QuietProfileId = id;   // persists via IAppSettings
         }
     }
 
@@ -202,11 +228,68 @@ public sealed partial class SettingsViewModel : ViewModelBase
             : null;
         if (id != _ambient.LoudProfileId)
         {
-            _ambient.LoudProfileId = id;   // persists via IViewOptions
+            _ambient.LoudProfileId = id;   // persists via IAppSettings
         }
     }
 
     private void OnProfileStoreChanged(object? sender, EventArgs e) => RefreshScenePickers();
+
+    // ---- Safety limits (Phase 5.4) -------------------------------------------
+
+    /// <summary>Master-volume ceiling, percent (100–1500). Persisted; also
+    /// narrows the gain stage immediately, so live audio obeys before the
+    /// user ever leaves this page. Home re-reads the ceiling per clamp.</summary>
+    [ObservableProperty]
+    private int _volumeCeilingPercent;
+
+    partial void OnVolumeCeilingPercentChanged(int value)
+    {
+        int clamped = Math.Clamp(value, 100, HomeViewModel.MaxVolumePercent);
+        _viewOptions.MaxVolumePercent = clamped;
+        if (_gainStage is not null) _gainStage.Ceiling = clamped / 100f;
+    }
+
+    /// <summary>EQ boost ceiling, whole dB (0–40). Persisted and re-applied
+    /// to the engine right away — the active profile's boosts drop to the
+    /// new ceiling without waiting for the next profile change.</summary>
+    [ObservableProperty]
+    private int _maxEqBoostDb;
+
+    partial void OnMaxEqBoostDbChanged(int value)
+    {
+        _viewOptions.MaxEqBoostDb = Math.Clamp(value, 0f, 40f);
+        _eqService?.ApplyActiveToEngine();
+    }
+
+    // ---- Processing preferences (Phase 5.4) ----------------------------------
+
+    /// <summary>Whether the compression toggle is functional — needs the
+    /// compressor stage (unit tests / heads without it hide the card).</summary>
+    public bool HasCompression => _compressor is not null;
+
+    /// <summary>Per-band compression (Phase 5.2's WDRC) on/off. Persisted;
+    /// flips the live stage immediately so the change is audible at once.</summary>
+    [ObservableProperty]
+    private bool _compressionEnabled;
+
+    partial void OnCompressionEnabledChanged(bool value)
+    {
+        _viewOptions.CompressionEnabled = value;
+        if (_compressor is not null) _compressor.Enabled = value;
+    }
+
+    /// <summary>Ambient sensitivity, whole dB (−12…+12; 0 = the shipped
+    /// thresholds). Persisted; slides the live classifier's thresholds too.</summary>
+    [ObservableProperty]
+    private int _ambientSensitivityDb;
+
+    partial void OnAmbientSensitivityDbChanged(int value)
+    {
+        float clamped = Math.Clamp(value,
+            -AmbientClassifierStage.MaxSensitivityOffsetDb, AmbientClassifierStage.MaxSensitivityOffsetDb);
+        _viewOptions.AmbientSensitivityOffsetDb = clamped;
+        if (_classifier is not null) _classifier.SensitivityOffsetDb = clamped;
+    }
 
     // ---- Latency diagnostics (Phase 4.4) -------------------------------------
 

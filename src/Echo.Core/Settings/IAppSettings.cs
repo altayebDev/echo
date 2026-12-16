@@ -1,0 +1,81 @@
+// src/Echo.Core/Settings/IAppSettings.cs
+using Echo.Core.Audio.Pipeline;
+
+namespace Echo.Core.Settings;
+
+/// <summary>User preferences that must survive an app restart — the full
+/// Phase 5.4 settings surface, grown out of the two-field view options of
+/// Phase 4.3/5.1 (same viewoptions.json file, per-key defaults, so every
+/// older file keeps loading). Grouped by card:
+///
+/// <list type="bullet">
+/// <item>Display: the audiogram's extended-frequency visibility
+/// (125 Hz / 3 kHz).</item>
+/// <item>Ambient auto-switch: the flag, the two scene profile assignments
+/// (null = the generated "-auto" pair) and the sensitivity offset that
+/// shifts the classifier's loud/quiet thresholds.</item>
+/// <item>Comfort: the last-used master volume percent, restored on start —
+/// the old 100 % default reset everyone's volume on every launch.</item>
+/// <item>Safety limits: the master-volume ceiling (wired into
+/// <see cref="GainStage.Ceiling"/> at runtime) and the EQ boost ceiling
+/// (clamped in EqProfileService.ApplyActiveToEngine). Both re-clamped
+/// defensively on load, so a hand-edited file can never widen the limits.</item>
+/// <item>Processing: per-band compression on/off (default on — 5.2's WDRC
+/// is part of the sound unless the user turns it off).</item>
+/// <item>Input: the last-used desktop input mode, restored on start
+/// (Android has no loopback; the value is written but never applied).</item>
+/// </list></summary>
+public interface IAppSettings
+{
+    bool ShowExtendedFrequencies { get; set; }
+
+    /// <summary>Phase 5.1: follow the listening scene and switch between the
+    /// scene's quiet/loud EQ profiles. Activation of an unassigned user
+    /// profile clears this — a sound the user chose by hand is never
+    /// overridden; activating one of the two assigned scene profiles is
+    /// exactly what the switch itself would do and keeps it running.</summary>
+    bool AmbientAutoSwitchEnabled { get; set; }
+
+    /// <summary>The profile auto-switch activates in quiet scenes (the
+    /// "everyday" sound). Null = the generated "Everyday -auto". Persisted.</summary>
+    Guid? EverydaySceneProfileId { get; set; }
+
+    /// <summary>The profile auto-switch activates in loud scenes (the
+    /// "party" sound). Null = the generated "Party -auto". Persisted.</summary>
+    Guid? PartySceneProfileId { get; set; }
+
+    /// <summary>Phase 5.4: how eagerly the classifier calls a room loud — a
+    /// whole-dB offset subtracted from the loud-enter and loud-exit
+    /// thresholds (the hysteresis gap between them never changes). Positive
+    /// = more sensitive (a quieter room already counts as loud), negative =
+    /// more conservative. Clamped to ±12 dB; 0 = the shipped thresholds.</summary>
+    float AmbientSensitivityOffsetDb { get; set; }
+
+    /// <summary>Phase 5.4: the master volume the user last set (percent;
+    /// 100 = unity). Restored on start instead of resetting every launch to
+    /// 100 %. Clamped to 0…1500 on load.</summary>
+    int LastVolumePercent { get; set; }
+
+    /// <summary>Phase 5.4 safety limit: the loudest master volume the UI and
+    /// the engine allow, in percent (100–1500; default 1500 = the three-stage
+    /// slider's full range). Lowering it clamps the live gain immediately via
+    /// <see cref="GainStage.Ceiling"/> and shrinks the volume slider's reach
+    /// on the next launch.</summary>
+    int MaxVolumePercent { get; set; }
+
+    /// <summary>Phase 5.4 safety limit: the loudest EQ boost the active
+    /// profile may ask for, in dB (0…40; default 40 = the equalizer's own
+    /// ceiling). Clamped in EqProfileService.ApplyActiveToEngine — negative
+    /// band gains (dips) are never touched.</summary>
+    float MaxEqBoostDb { get; set; }
+
+    /// <summary>Phase 5.4: per-band compression (Phase 5.2's WDRC) on/off.
+    /// Default on — turning it off returns the chain to the pre-5.2 sound
+    /// (EQ → master gain), bypassing the stage bit-exactly.</summary>
+    bool CompressionEnabled { get; set; }
+
+    /// <summary>Phase 5.4: the input the desktop last listened to. Restored
+    /// on start — gated on a connected headset, like every manual switch to
+    /// system audio. Android always stays on the microphone.</summary>
+    AudioInputMode LastInputMode { get; set; }
+}

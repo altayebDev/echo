@@ -76,7 +76,7 @@ public sealed partial class AudiogramViewModel : ViewModelBase
     // that re-enters the item being built and recurses forever (StackOverflow at
     // startup, invisible to logcat). Injecting the Settings page directly keeps
     // the dependency chain finite: AudiogramViewModel → SettingsViewModel →
-    // IViewOptions.
+    // IAppSettings.
     public AudiogramViewModel(IAudiogramStore store, SettingsViewModel settingsPage)
     {
         _store = store;

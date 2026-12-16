@@ -51,6 +51,12 @@ public sealed class AmbientClassifierStage : IAudioStage, IResettableStage
     /// <summary>Level reported for digital silence, and the floor for window means.</summary>
     public const double SilenceDb = -100;
 
+    /// <summary>Phase 5.4: how far the sensitivity offset may shift the
+    /// loud/quiet thresholds, in dB. Positive offsets make the classifier
+    /// call rooms loud more eagerly (a quieter room already counts), negative
+    /// ones more conservatively; the hysteresis gap itself never changes.</summary>
+    public const float MaxSensitivityOffsetDb = 12f;
+
     private readonly double _chunkMs;
     private readonly double _dwellMs;
     private readonly double _enterLoudDb;
@@ -67,6 +73,7 @@ public sealed class AmbientClassifierStage : IAudioStage, IResettableStage
     private double _quietStreakMs;
 
     private volatile float _levelDb = (float)SilenceDb;
+    private volatile float _sensitivityOffsetDb;
     private AmbientScene _scene = AmbientScene.Quiet;
 
     public AmbientClassifierStage(int sampleRate,
@@ -91,6 +98,19 @@ public sealed class AmbientClassifierStage : IAudioStage, IResettableStage
 
     /// <summary>The scene decided so far (starts Quiet until proven loud).</summary>
     public AmbientScene CurrentScene => _scene;
+
+    /// <summary>Phase 5.4: whole-dB sensitivity offset subtracted from the
+    /// loud-enter and loud-exit thresholds at decision time — positive means
+    /// a quieter room already counts as loud. The constructor thresholds and
+    /// the hysteresis gap between them are untouched; clamped to
+    /// ±<see cref="MaxSensitivityOffsetDb"/>. Written from Settings (UI
+    /// thread), read per chunk (audio thread) — a one-chunk stale value is
+    /// harmless.</summary>
+    public float SensitivityOffsetDb
+    {
+        get => _sensitivityOffsetDb;
+        set => _sensitivityOffsetDb = Math.Clamp(value, -MaxSensitivityOffsetDb, MaxSensitivityOffsetDb);
+    }
 
     /// <summary>Current window-mean level in dBFS — the number the decisions use.</summary>
     public float LevelDb => _levelDb;
@@ -164,13 +184,17 @@ public sealed class AmbientClassifierStage : IAudioStage, IResettableStage
         }
 
         // Hysteresis + dwell: only the outer regions accumulate streak time;
-        // the gap between them resets both.
-        if (_levelDb >= _enterLoudDb)
+        // the gap between them resets both. The sensitivity offset slides BOTH
+        // thresholds by the same amount, so the gap — the anti-flap margin —
+        // is preserved for any offset.
+        double enterLoudDb = _enterLoudDb - _sensitivityOffsetDb;
+        double exitLoudDb = _exitLoudDb - _sensitivityOffsetDb;
+        if (_levelDb >= enterLoudDb)
         {
             _loudStreakMs += _chunkMs;
             _quietStreakMs = 0;
         }
-        else if (_levelDb <= _exitLoudDb)
+        else if (_levelDb <= exitLoudDb)
         {
             _quietStreakMs += _chunkMs;
             _loudStreakMs = 0;

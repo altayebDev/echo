@@ -16,7 +16,7 @@ public static class DesktopStorageModule
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Echo", "audiogram");
         services.AddSingleton<IAudiogramStore>(new JsonAudiogramStore(dir));
-        services.AddSingleton<IViewOptions>(new JsonViewOptionsStore(dir));
+        services.AddSingleton<IAppSettings>(new JsonAppSettingsStore(dir));
         services.AddSingleton<IEqProfileStore>(new JsonEqProfileStore(dir));
     }
 }

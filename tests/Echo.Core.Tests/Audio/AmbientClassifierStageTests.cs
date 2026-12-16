@@ -210,4 +210,57 @@ public sealed class AmbientClassifierStageTests
         Assert.Throws<ArgumentException>(
             () => new AmbientClassifierStage(SampleRate, enterLoudDb: -30, exitLoudDb: -24));
     }
+
+    // ---- Phase 5.4: the sensitivity offset -------------------------------------
+
+    /// <summary>−28 dBFS sits inside the shipped hysteresis gap (enter −24,
+    /// exit −32): with offset 0 the scene can never decide.</summary>
+    private const double GapLevelDb = -28;
+
+    [Fact]
+    public void Zero_offset_leaves_a_gap_level_undecided()
+    {
+        var stage = NewStage();
+
+        Feed(stage, GapLevelDb, 2.5);
+
+        Assert.Equal(AmbientScene.Quiet, stage.CurrentScene);   // hysteresis did its job
+    }
+
+    [Fact]
+    public void Positive_offset_calls_a_quieter_room_loud()
+    {
+        var stage = NewStage();
+        stage.SensitivityOffsetDb = 12f;   // enter becomes −36 dBFS
+
+        Feed(stage, GapLevelDb, 2.5);
+
+        Assert.Equal(AmbientScene.Loud, stage.CurrentScene);
+    }
+
+    [Fact]
+    public void Negative_offset_makes_the_classifier_more_conservative()
+    {
+        // −20 dBFS enters loud at the shipped threshold but is still 8 dB
+        // below the offset-shifted one (−24 + 12 = −12 dBFS).
+        var conservative = NewStage();
+        conservative.SensitivityOffsetDb = -12f;
+        Feed(conservative, -20, 2.5);
+        Assert.Equal(AmbientScene.Quiet, conservative.CurrentScene);
+
+        var eager = NewStage();   // offset 0: the same level is a loud room
+        Feed(eager, -20, 2.5);
+        Assert.Equal(AmbientScene.Loud, eager.CurrentScene);
+    }
+
+    [Fact]
+    public void The_offset_clamps_at_the_limit()
+    {
+        var stage = NewStage();
+        stage.SensitivityOffsetDb = 99f;
+        Assert.Equal(AmbientClassifierStage.MaxSensitivityOffsetDb, stage.SensitivityOffsetDb);
+
+        stage.SensitivityOffsetDb = -99f;
+        Assert.Equal(-AmbientClassifierStage.MaxSensitivityOffsetDb, stage.SensitivityOffsetDb);
+    }
 }

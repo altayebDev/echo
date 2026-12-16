@@ -29,7 +29,7 @@ namespace Echo.Core.Audiometry;
 ///    would pick.
 /// 2. The editor's live preview is never stomped — while it holds the engine
 ///    the pending scene is parked and applied the moment the preview ends.
-/// 3. Off by default; the flag lives on <see cref="IViewOptions"/> so it
+/// 3. Off by default; the flag lives on <see cref="IAppSettings"/> so it
 ///    survives a restart. At startup the service never switches — it only
 ///    follows scene changes once enabled.
 ///
@@ -47,7 +47,7 @@ namespace Echo.Core.Audiometry;
 public sealed class AmbientAutoSwitchService : IDisposable
 {
     private readonly IEqProfileStore _store;
-    private readonly IViewOptions _viewOptions;
+    private readonly IAppSettings _viewOptions;
     private readonly EqProfileService _eqService;
     private readonly AmbientClassifierStage? _classifier;
     private readonly EqPreviewGate? _previewGate;
@@ -60,7 +60,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
 
     public AmbientAutoSwitchService(
         IEqProfileStore store,
-        IViewOptions viewOptions,
+        IAppSettings viewOptions,
         EqProfileService eqService,
         AmbientClassifierStage? classifier = null,
         EqPreviewGate? previewGate = null,
@@ -106,7 +106,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
 
     /// <summary>The profile auto-switch activates in quiet scenes. Null (the
     /// default) = the generated "Everyday -auto". Writes through to
-    /// <see cref="IViewOptions.EverydaySceneProfileId"/> so it survives a
+    /// <see cref="IAppSettings.EverydaySceneProfileId"/> so it survives a
     /// restart.</summary>
     public Guid? QuietProfileId
     {
@@ -121,7 +121,7 @@ public sealed class AmbientAutoSwitchService : IDisposable
 
     /// <summary>The profile auto-switch activates in loud scenes. Null (the
     /// default) = the generated "Party -auto". Writes through to
-    /// <see cref="IViewOptions.PartySceneProfileId"/> so it survives a
+    /// <see cref="IAppSettings.PartySceneProfileId"/> so it survives a
     /// restart.</summary>
     public Guid? LoudProfileId
     {

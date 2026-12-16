@@ -117,6 +117,23 @@ by an on-device trial before the next one starts.
 > the desktop head already used); behavior byte-for-byte unchanged. Suite
 > stays 241/241 — a compile error is pinned by the compiler, not by
 > tests. Next: 5.4 settings persistence & safety limits.
+>
+> **Status update (patch 25, plan's 5.4 as designed, minus one item).**
+> The settings surface grew exactly as planned — `IViewOptions` is now
+> `IAppSettings` (same viewoptions.json, versioned DTO, per-key defaults,
+> legacy files untouched) with the last volume, both safety ceilings,
+> compression on/off (default on), ambient sensitivity and the last desktop
+> input; the store caches the file in memory so the volume slider pays no
+> disk read per drag tick, and the limits are re-clamped defensively on
+> load. Safety limits are live, not cosmetic: the volume ceiling narrows
+> GainStage.Ceiling and lowering it clamps the *current* gain in the same
+> setter; the EQ ceiling clamps boosts in ApplyActiveToEngine (cuts
+> untouched) and re-reads settings per apply. Recalibrate-from-audiogram
+> sits on the EQ page above the presets. The one planned item that needed
+> no code: the ProcessLoop semaphore wake-up already shipped in the patch
+> 13/15 era — the design note below predates it. Suite 268/268 (+27). The
+> whole Phase 5 list is now shipped; next: field trials of 5.2–5.4, then
+> the user's own profiles against the real noise and howl.
 
 ---
 

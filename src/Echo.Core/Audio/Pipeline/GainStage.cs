@@ -7,6 +7,12 @@ namespace Echo.Core.Audio.Pipeline;
 /// one-burst (~10 ms) stale gain is inaudible.
 /// Phase 4 ordering note: keep this stage LAST in the chain (after EQ bands),
 /// so boost is applied after filtering and band math never clips the short domain.
+/// Phase 5.4 safety ceiling: the instance <see cref="Ceiling"/> narrows the
+/// hard-coded 15.0× bound for a session (Settings' master-volume ceiling
+/// writes it at runtime; it defaults to the full range and can never exceed
+/// it). The ceiling uses the same volatile-float contract as the gain: a
+/// one-burst stale value is inaudible, and the clamp can only ever be
+/// conservative while the write lands.
 /// </summary>
 public sealed class GainStage : IAudioStage
 {
@@ -17,11 +23,29 @@ public sealed class GainStage : IAudioStage
     public const float MaxGain = 15f;
 
     private volatile float _gain = 1f;
+    private volatile float _ceiling = MaxGain;
+
+    /// <summary>This instance's loudest allowed gain. Defaults to (and can
+    /// never exceed) <see cref="MaxGain"/>; Settings' volume ceiling lowers
+    /// it. Writes clamp into [MinGain, MaxGain]; reads are atomic. Lowering
+    /// the ceiling also clamps the CURRENT gain down immediately — a lowered
+    /// limit must reach the live audio in the same setter, not wait for the
+    /// next slider move (Phase 5.4: "lowering it clamps the current volume
+    /// too").</summary>
+    public float Ceiling
+    {
+        get => _ceiling;
+        set
+        {
+            _ceiling = Math.Clamp(value, MinGain, MaxGain);
+            if (_gain > _ceiling) _gain = _ceiling;
+        }
+    }
 
     public float Gain
     {
         get => _gain;
-        set => _gain = Math.Clamp(value, MinGain, MaxGain);
+        set => _gain = Math.Clamp(value, MinGain, _ceiling);
     }
 
     public int Process(short[] buffer, int frames)

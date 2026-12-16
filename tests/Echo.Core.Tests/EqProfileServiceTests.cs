@@ -5,6 +5,7 @@ using System.Linq;
 using Echo.Core.Audiometry;
 using Echo.Core.Audio.Dsp;
 using Echo.Core.Audio.Pipeline;
+using Echo.Core.Settings;
 using Xunit;
 
 namespace Echo.Core.Tests;
@@ -283,5 +284,79 @@ public sealed class EqProfileServiceTests
         Assert.Equal(10f, eqStage.Equalizer.GetBandGain(2));    // left louder there
         Assert.Equal(20f, eqStage.Equalizer.GetBandGain(8));    // right louder there
         Assert.Equal(0f, eqStage.Equalizer.GetBandGain(1));
+    }
+
+    // ---- Phase 5.4: the EQ boost ceiling --------------------------------------
+
+    private sealed class FakeSettings : IAppSettings
+    {
+        public bool ShowExtendedFrequencies { get; set; }
+        public bool AmbientAutoSwitchEnabled { get; set; }
+        public Guid? EverydaySceneProfileId { get; set; }
+        public Guid? PartySceneProfileId { get; set; }
+        public float AmbientSensitivityOffsetDb { get; set; }
+        public int LastVolumePercent { get; set; } = 100;
+        public int MaxVolumePercent { get; set; } = 1500;
+        public float MaxEqBoostDb { get; set; } = 40f;
+        public bool CompressionEnabled { get; set; } = true;
+        public AudioInputMode LastInputMode { get; set; }
+    }
+
+    private static EqProfile BoostProfile() => new()
+    {
+        Name = "Boosty",
+        IsActive = true,
+        Source = EqProfileSource.User,
+        LeftBandGainDb = [30, -10, 0, 0, 0, 0, 0, 0, 0],
+        RightBandGainDb = [30, -10, 0, 0, 0, 0, 0, 0, 0],
+    };
+
+    [Fact]
+    public void The_boost_ceiling_clamps_boosts_but_never_cuts()
+    {
+        var audiograms = new FakeAudiogramStore();
+        var profiles = new FakeEqProfileStore();
+        var eqStage = new EqualizerStage(48_000);
+        var settings = new FakeSettings { MaxEqBoostDb = 12f };
+        var service = new EqProfileService(audiograms, profiles, eqStage, settings);
+        profiles.Save(BoostProfile());
+
+        service.ApplyActiveToEngine();
+
+        Assert.Equal(12f, eqStage.Equalizer.GetBandGain(0));   // +30 asked, +12 delivered
+        Assert.Equal(-10f, eqStage.Equalizer.GetBandGain(1));  // the dip is untouched
+        Assert.Equal(0f, eqStage.Equalizer.GetBandGain(2));    // flat stays flat
+    }
+
+    [Fact]
+    public void Without_settings_the_profile_reaches_the_engine_verbatim()
+    {
+        var audiograms = new FakeAudiogramStore();
+        var profiles = new FakeEqProfileStore();
+        var eqStage = new EqualizerStage(48_000);
+        var service = new EqProfileService(audiograms, profiles, eqStage);
+        profiles.Save(BoostProfile());
+
+        service.ApplyActiveToEngine();
+
+        Assert.Equal(30f, eqStage.Equalizer.GetBandGain(0));   // tests / headless keep full range
+    }
+
+    [Fact]
+    public void The_ceiling_is_read_live_so_lowering_it_reapplies_on_the_next_push()
+    {
+        var audiograms = new FakeAudiogramStore();
+        var profiles = new FakeEqProfileStore();
+        var eqStage = new EqualizerStage(48_000);
+        var settings = new FakeSettings();
+        var service = new EqProfileService(audiograms, profiles, eqStage, settings);
+        profiles.Save(BoostProfile());
+
+        service.ApplyActiveToEngine();
+        Assert.Equal(30f, eqStage.Equalizer.GetBandGain(0));   // default ceiling: full boost
+
+        settings.MaxEqBoostDb = 12f;
+        service.ApplyActiveToEngine();   // Settings' slider re-applies right away
+        Assert.Equal(12f, eqStage.Equalizer.GetBandGain(0));
     }
 }

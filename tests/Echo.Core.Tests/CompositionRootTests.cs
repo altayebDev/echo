@@ -75,17 +75,45 @@ public sealed class CompositionRootTests
         public void Delete(Guid id) => Profiles.RemoveAll(p => p.Id == id);
     }
 
-    private sealed class FakeViewOptions : IViewOptions
+    private sealed class FakeViewOptions : IAppSettings
     {
         public bool ShowExtendedFrequencies { get; set; }
         public bool AmbientAutoSwitchEnabled { get; set; }   // interface member; tests default to false
         public Guid? EverydaySceneProfileId { get; set; }   // interface member; tests default to null
         public Guid? PartySceneProfileId { get; set; }
+
+        // Phase 5.4 members — plain settable properties; defaults match the store.
+        public float AmbientSensitivityOffsetDb { get; set; }
+        public int LastVolumePercent { get; set; } = 100;
+        public int MaxVolumePercent { get; set; } = 1500;
+        public float MaxEqBoostDb { get; set; } = 40f;
+        public bool CompressionEnabled { get; set; } = true;
+        public AudioInputMode LastInputMode { get; set; }
     }
 
     private sealed class FakeHeadset : IHeadsetMonitor
     {
         public bool IsHeadsetConnected => true;
+    }
+
+    private sealed class FakeSource : IMicrophoneSource
+    {
+        public AudioFormat Format => AudioFormat.Mono16Bit48k;
+        public void Start() { }
+        public void Stop() { }
+        public int Read(short[] buffer, int frames, int timeoutMs)
+        {
+            Array.Clear(buffer, 0, frames);
+            return frames;
+        }
+    }
+
+    private sealed class FakeSink : IHeadsetSink
+    {
+        public AudioFormat Format => AudioFormat.Mono16Bit48k;
+        public void Start() { }
+        public void Stop() { }
+        public void Write(short[] buffer, int frames) { }
     }
 
     /// <summary>Stands in for the heads' platform modules (AndroidAudioModule
@@ -97,10 +125,21 @@ public sealed class CompositionRootTests
         {
             services.AddSingleton<IAudioEngine>(new FakeEngine());
             services.AddSingleton<IAudiogramStore>(new FakeStore());
-            services.AddSingleton<IViewOptions>(new FakeViewOptions());
+            services.AddSingleton<IAppSettings>(new FakeViewOptions());
             services.AddSingleton<IEqProfileStore>(new FakeEqProfileStore());
             services.AddSingleton<IHeadsetMonitor>(new FakeHeadset());
             services.AddSingleton(new AmbientClassifierStage(48_000));   // as AndroidAudioModule does
+            services.AddSingleton<IMicrophoneSource>(new FakeSource());
+            services.AddSingleton<IHeadsetSink>(new FakeSink());
+            services.AddSingleton<GainStage>();
+            services.AddSingleton<CompressorStage>(new CompressorStage(48_000));
+            // The Android shape: a selector over one real pipeline, no loopback
+            // (the desktop head adds the second pipeline; the graph below only
+            // needs the selector to exist for App's input-mode restore).
+            services.AddSingleton<AudioInputSelector>(sp => new AudioInputSelector(
+                new AudioPipeline(sp.GetRequiredService<IMicrophoneSource>(),
+                    sp.GetRequiredService<IHeadsetSink>(), AudioFormat.Mono16Bit48k, stages: []),
+                systemAudio: null, stages: []));
         };
 
         try
@@ -119,6 +158,21 @@ public sealed class CompositionRootTests
     private static void RunStartupPath(IServiceProvider provider)
     {
         provider.GetRequiredService<AmbientAutoSwitchService>().Initialize();
+
+        // Phase 5.4 restore block, mirroring App.OnFrameworkInitializationCompleted
+        // (compression + sensitivity + last input). A missing registration here
+        // is exactly the splash-crash class of bug these tests exist to catch.
+        IAppSettings settings = provider.GetRequiredService<IAppSettings>();
+        provider.GetRequiredService<CompressorStage>().Enabled = settings.CompressionEnabled;
+        provider.GetRequiredService<AmbientClassifierStage>().SensitivityOffsetDb =
+            settings.AmbientSensitivityOffsetDb;
+        if (settings.LastInputMode == AudioInputMode.SystemAudio)
+        {
+            IHeadsetMonitor? headset = provider.GetService<IHeadsetMonitor>();
+            if (headset?.IsHeadsetConnected ?? true)
+                provider.GetRequiredService<AudioInputSelector>().SwitchTo(AudioInputMode.SystemAudio);
+        }
+
         provider.GetRequiredService<ShellViewModel>();
     }
 

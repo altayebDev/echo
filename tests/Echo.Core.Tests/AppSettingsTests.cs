@@ -1,0 +1,220 @@
+// tests/Echo.Core.Tests/AppSettingsTests.cs
+using System;
+using System.IO;
+using Echo.Core.Audio.Pipeline;
+using Echo.Core.Settings;
+using Xunit;
+
+namespace Echo.Core.Tests;
+
+/// <summary>The view-options store: display preferences survive a restart and
+/// a corrupt file degrades to the default instead of throwing.</summary>
+public sealed class JsonAppSettingsStoreTests
+{
+    private static string FreshDir() =>
+        Path.Combine(Path.GetTempPath(), "echo-tests-" + Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void Defaults_to_hidden_when_no_file_exists()
+    {
+        string dir = FreshDir();
+        try
+        {
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.False(store.ShowExtendedFrequencies);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Set_persists_across_instances()
+    {
+        string dir = FreshDir();
+        try
+        {
+            var first = new JsonAppSettingsStore(dir);
+            first.ShowExtendedFrequencies = true;
+
+            var second = new JsonAppSettingsStore(dir);   // simulates an app restart
+
+            Assert.True(second.ShowExtendedFrequencies);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Corrupt_file_falls_back_to_hidden()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"), "{ not json");
+
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.False(store.ShowExtendedFrequencies);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Scene_assignments_persist_across_instances()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Guid quiet = Guid.NewGuid();
+            Guid loud = Guid.NewGuid();
+
+            var first = new JsonAppSettingsStore(dir);
+            first.EverydaySceneProfileId = quiet;
+            first.PartySceneProfileId = loud;
+
+            var second = new JsonAppSettingsStore(dir);   // simulates an app restart
+
+            Assert.Equal(quiet, second.EverydaySceneProfileId);
+            Assert.Equal(loud, second.PartySceneProfileId);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_legacy_file_without_assignment_keys_loads_with_nulls()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            // exactly what the pre-Patch-16 app wrote — two keys only
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"ShowExtendedFrequencies\":true,\"AmbientAutoSwitchEnabled\":true}");
+
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.True(store.ShowExtendedFrequencies);       // old keys still load
+            Assert.True(store.AmbientAutoSwitchEnabled);
+            Assert.Null(store.EverydaySceneProfileId);        // new keys default to null…
+            Assert.Null(store.PartySceneProfileId);           // …= the generated "-auto" pair
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // ---- Phase 5.4: the full settings surface --------------------------------
+
+    [Fact]
+    public void Phase_5_4_settings_round_trip_across_instances()
+    {
+        string dir = FreshDir();
+        try
+        {
+            var first = new JsonAppSettingsStore(dir);
+            first.LastVolumePercent = 800;
+            first.MaxVolumePercent = 1200;
+            first.MaxEqBoostDb = 25f;
+            first.CompressionEnabled = false;
+            first.AmbientSensitivityOffsetDb = -6f;
+            first.LastInputMode = AudioInputMode.SystemAudio;
+
+            var second = new JsonAppSettingsStore(dir);   // simulates an app restart
+
+            Assert.Equal(800, second.LastVolumePercent);
+            Assert.Equal(1200, second.MaxVolumePercent);
+            Assert.Equal(25f, second.MaxEqBoostDb);
+            Assert.False(second.CompressionEnabled);
+            Assert.Equal(-6f, second.AmbientSensitivityOffsetDb);
+            Assert.Equal(AudioInputMode.SystemAudio, second.LastInputMode);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Phase_5_4_defaults_apply_when_the_keys_are_missing()
+    {
+        string dir = FreshDir();
+        try
+        {
+            // exactly what the pre-5.4 app wrote — four keys only
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"ShowExtendedFrequencies\":false,\"AmbientAutoSwitchEnabled\":true}");
+
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.Equal(100, store.LastVolumePercent);       // restore starts at unity…
+            Assert.Equal(1500, store.MaxVolumePercent);       // …with the full range allowed
+            Assert.Equal(40f, store.MaxEqBoostDb);            // EQ ceiling = the equalizer's own
+            Assert.True(store.CompressionEnabled);            // 5.2's sound stays the default
+            Assert.Equal(0f, store.AmbientSensitivityOffsetDb);
+            Assert.Equal(AudioInputMode.Microphone, store.LastInputMode);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Safety_limits_are_reclamped_defensively_on_load()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            // a hand-edited file trying to widen every limit
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"MaxVolumePercent\":5000,\"MaxEqBoostDb\":60,\"AmbientSensitivityOffsetDb\":99," +
+                "\"LastVolumePercent\":-20,\"LastInputMode\":7}");
+
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.Equal(1500, store.MaxVolumePercent);       // ceiling narrowed to the hard bound
+            Assert.Equal(40f, store.MaxEqBoostDb);            // boost ceiling at the equalizer's own
+            Assert.Equal(12f, store.AmbientSensitivityOffsetDb);
+            Assert.Equal(0, store.LastVolumePercent);         // last volume clamped into range
+            Assert.Equal(AudioInputMode.Microphone, store.LastInputMode);  // unknown mode → mic
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_written_file_is_versioned()
+    {
+        string dir = FreshDir();
+        try
+        {
+            var store = new JsonAppSettingsStore(dir);
+            store.CompressionEnabled = false;   // any write stamps the version
+
+            string json = File.ReadAllText(Path.Combine(dir, "viewoptions.json"));
+
+            Assert.Contains("\"Version\": 2", json);   // JsonOptions.WriteIndented → "key": value
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}

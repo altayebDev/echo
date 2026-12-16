@@ -55,12 +55,19 @@ public sealed class SettingsScenePickerTests
         }
     }
 
-    private sealed class FakeViewOptions : IViewOptions
+    private sealed class FakeViewOptions : IAppSettings
     {
         public bool ShowExtendedFrequencies { get; set; }
         public bool AmbientAutoSwitchEnabled { get; set; }
         public Guid? EverydaySceneProfileId { get; set; }
         public Guid? PartySceneProfileId { get; set; }
+        // Phase 5.4 members — plain settable properties; defaults match the store.
+        public float AmbientSensitivityOffsetDb { get; set; }
+        public int LastVolumePercent { get; set; } = 100;
+        public int MaxVolumePercent { get; set; } = 1500;
+        public float MaxEqBoostDb { get; set; } = 40f;
+        public bool CompressionEnabled { get; set; } = true;
+        public AudioInputMode LastInputMode { get; set; }
     }
 
     private sealed class Harness

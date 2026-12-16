@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
+using Echo.Core.Settings;
 
 namespace Echo.Core.ViewModels;
 
@@ -20,22 +21,31 @@ public partial class HomeViewModel : ViewModelBase
     private readonly AmbientAutoSwitchService? _ambient;
     private readonly IHeadsetMonitor? _headset;
     private readonly AudioInputSelector? _inputSelector;
+    private readonly IAppSettings? _settings;
     private readonly SynchronizationContext? _uiContext;
     private readonly Timer? _headsetPoll;
 
     public HomeViewModel(IAudioEngine engine, GainStage? gainStage = null,
         AmbientAutoSwitchService? ambient = null, IHeadsetMonitor? headset = null,
-        AudioInputSelector? inputSelector = null)
+        AudioInputSelector? inputSelector = null, IAppSettings? settings = null)
     {
         _engine = engine;
         _gainStage = gainStage;
         _ambient = ambient;
         _headset = headset;
         _inputSelector = inputSelector;
+        _settings = settings;
         _uiContext = SynchronizationContext.Current;   // captured on the UI thread
         _engine.StateChanged += OnEngineStateChanged;
         if (ambient is not null) ambient.StateChanged += OnAmbientStateChanged;
         if (inputSelector is not null) inputSelector.ModeChanged += OnInputModeChanged;
+
+        // Phase 5.4: the persisted volume ceiling narrows the gain stage's
+        // range BEFORE the last volume is restored, so a ceiling lowered while
+        // the user was away clamps the restored volume in the same breath.
+        if (_gainStage is not null) _gainStage.Ceiling = VolumeCeilingPercent / 100f;
+        VolumePercent = Math.Clamp(settings?.LastVolumePercent ?? 100, 0, VolumeCeilingPercent);
+
         Refresh();
         SyncProxies();
         ListeningControls.ToggleListening = () => ToggleEngineCommand.Execute(null);
@@ -93,6 +103,12 @@ public partial class HomeViewModel : ViewModelBase
 
     private void OnInputModeChanged(object? sender, AudioInputMode mode)
     {
+        // Phase 5.4: the last-used input survives a restart (desktop). The
+        // write is its own gate — restoring SystemAudio happens only from the
+        // startup glue, which checks the headset first, exactly like the
+        // radio button below.
+        if (_settings is not null) _settings.LastInputMode = mode;
+
         void Apply()
         {
             OnPropertyChanged(nameof(IsMicrophoneInput));
@@ -125,6 +141,20 @@ public partial class HomeViewModel : ViewModelBase
     [ObservableProperty]
     private string _feedbackWarning = "";
 
+    /// <summary>Phase 5.4 safety limit: the loudest volume the UI and the
+    /// engine allow (100–1500 %; persisted in settings, re-clamped there on
+    /// load). Read live from settings, so a ceiling lowered in this session
+    /// clamps the very next slider move or step button — and the gain stage
+    /// obeys immediately via its Ceiling, while the slider's reach updates on
+    /// the next Home visit.</summary>
+    public int VolumeCeilingPercent =>
+        Math.Clamp(_settings?.MaxVolumePercent ?? MaxVolumePercent, 100, MaxVolumePercent);
+
+    /// <summary>The stage-3 slider's reach follows the ceiling (stage 1 and 2
+    /// keep their fixed 500/1000 ranges — the ceiling can only shrink the
+    /// top end, and ShowStage2/3 already hide stages the volume can't reach).</summary>
+    public int Stage3Max => VolumeCeilingPercent;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowStage2))]
     [NotifyPropertyChangedFor(nameof(ShowStage3))]
@@ -151,10 +181,13 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>The third slider appears once the second reaches its 1000 % end.</summary>
     public bool ShowStage3 => VolumePercent >= 2 * StageSpanPercent;
 
-    // Slider → GainStage. 0 = mute, 100 = unity (no change), 1500 = 15.0× ceiling.
+    // Slider → GainStage. 0 = mute, 100 = unity (no change), ceiling = the
+    // persisted safety limit (default 1500 = 15.0×).
     partial void OnVolumePercentChanged(int value)
     {
-        _gainStage?.Gain = Math.Clamp(value, 0, MaxVolumePercent) / 100f;
+        int clamped = Math.Clamp(value, 0, VolumeCeilingPercent);
+        _gainStage?.Gain = clamped / 100f;
+        if (_settings is not null) _settings.LastVolumePercent = clamped;
         SyncProxies();
     }
 
@@ -165,7 +198,7 @@ public partial class HomeViewModel : ViewModelBase
     private void SetVolumeFromSlider(int value)
     {
         if (_syncingProxies || value == VolumePercent) return;
-        VolumePercent = Math.Clamp(value, 0, MaxVolumePercent);
+        VolumePercent = Math.Clamp(value, 0, VolumeCeilingPercent);
     }
 
     private void SyncProxies()
@@ -189,10 +222,10 @@ public partial class HomeViewModel : ViewModelBase
     /// mark — the same grid the slider now snaps to.</summary>
     public const int VolumeStepPercent = 10;
 
-    /// <summary>One step louder. Clamped at the 1500 % ceiling.</summary>
+    /// <summary>One step louder. Clamped at the persisted ceiling.</summary>
     [RelayCommand]
     private void VolumeStepUp() =>
-        VolumePercent = Math.Clamp(VolumePercent + VolumeStepPercent, 0, MaxVolumePercent);
+        VolumePercent = Math.Clamp(VolumePercent + VolumeStepPercent, 0, VolumeCeilingPercent);
 
     /// <summary>One step quieter. Clamped at mute.</summary>
     [RelayCommand]

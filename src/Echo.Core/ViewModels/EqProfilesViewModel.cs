@@ -48,16 +48,19 @@ public sealed partial class EqProfilesViewModel : ViewModelBase
     private readonly IEqProfileStore _store;
     private readonly EqEditorViewModel _editor;
     private readonly INavigationService _navigation;
+    private readonly EqProfileService? _eqService;
     private readonly SynchronizationContext? _uiContext;
 
     public EqProfilesViewModel(
         IEqProfileStore store,
         EqEditorViewModel editor,
-        INavigationService navigation)
+        INavigationService navigation,
+        EqProfileService? eqService = null)
     {
         _store = store;
         _editor = editor;
         _navigation = navigation;
+        _eqService = eqService;
         _uiContext = SynchronizationContext.Current;   // captured on the UI thread
 
         _store.Changed += OnStoreChanged;
@@ -125,6 +128,26 @@ public sealed partial class EqProfilesViewModel : ViewModelBase
 
     [RelayCommand]
     private void CancelDelete() => DeleteCandidate = null;
+
+    /// <summary>Whether the one-tap recalibration is functional — needs the
+    /// profile service (unit tests without it hide the button).</summary>
+    public bool CanRecalibrate => _eqService is not null;
+
+    [ObservableProperty]
+    public partial string? RecalibrateNote { get; set; }
+
+    /// <summary>Phase 5.4: the one-tap "Recalibrate from audiogram" that
+    /// Settings used to bury — right where the presets live. Recomputes both
+    /// "-auto" profiles from the current patient audiogram (identity and
+    /// active flag preserved, deleted ones recreated) and pushes the active
+    /// profile into the engine through the normal store path.</summary>
+    [RelayCommand]
+    private void RecalibrateFromAudiogram()
+    {
+        if (_eqService is null) return;
+        _eqService.RegenerateAutos();
+        RecalibrateNote = "Auto profiles recalibrated from the current audiogram — Everyday -auto is active unless another profile is.";
+    }
 
     private void OnStoreChanged(object? sender, EventArgs e)
     {

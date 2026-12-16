@@ -1,5 +1,6 @@
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
+using Echo.Core.Settings;
 using Echo.Core.ViewModels;
 using Xunit;
 
@@ -419,5 +420,98 @@ public sealed class HomeViewModelTests
         headset.Connected = false;
         vm.RefreshFeedbackWarning();                           // pull the plug mid-loopback
         Assert.Equal("", vm.FeedbackWarning);                  // still no acoustic loop
+    }
+
+    // ---- Phase 5.4: persisted volume, safety ceiling, persisted input mode ----
+
+    private sealed class FakeSettings : IAppSettings
+    {
+        public bool ShowExtendedFrequencies { get; set; }
+        public bool AmbientAutoSwitchEnabled { get; set; }
+        public Guid? EverydaySceneProfileId { get; set; }
+        public Guid? PartySceneProfileId { get; set; }
+        public float AmbientSensitivityOffsetDb { get; set; }
+        public int LastVolumePercent { get; set; } = 100;
+        public int MaxVolumePercent { get; set; } = 1500;
+        public float MaxEqBoostDb { get; set; } = 40f;
+        public bool CompressionEnabled { get; set; } = true;
+        public AudioInputMode LastInputMode { get; set; }
+    }
+
+    [Fact]
+    public void The_persisted_volume_and_ceiling_restore_on_construction()
+    {
+        var engine = new FakeEngine();
+        var gain = new GainStage();
+        var settings = new FakeSettings { LastVolumePercent = 800, MaxVolumePercent = 1200 };
+
+        var vm = new HomeViewModel(engine, gain, settings: settings);
+
+        Assert.Equal(800, vm.VolumePercent);          // not the 100 % default
+        Assert.Equal(8f, gain.Gain);                  // …and it reaches the engine
+        Assert.Equal(1200, vm.VolumeCeilingPercent);  // the slider's reach
+        Assert.Equal(12f, gain.Ceiling);              // …and the engine obeys the ceiling too
+        Assert.Equal(1200, vm.Stage3Max);
+    }
+
+    [Fact]
+    public void A_persisted_volume_above_the_ceiling_clamps_on_restore()
+    {
+        var engine = new FakeEngine();
+        var gain = new GainStage();
+        // The ceiling was lowered to 800 % after the user last set 1300 %.
+        var settings = new FakeSettings { LastVolumePercent = 1300, MaxVolumePercent = 800 };
+
+        var vm = new HomeViewModel(engine, gain, settings: settings);
+
+        Assert.Equal(800, vm.VolumePercent);
+        Assert.Equal(8f, gain.Gain);
+    }
+
+    [Fact]
+    public void Volume_changes_persist_for_the_next_launch()
+    {
+        var engine = new FakeEngine();
+        var gain = new GainStage();
+        var settings = new FakeSettings();
+        var vm = new HomeViewModel(engine, gain, settings: settings);
+
+        vm.VolumePercent = 500;
+
+        Assert.Equal(500, settings.LastVolumePercent);
+    }
+
+    [Fact]
+    public void Sliders_and_steps_stop_at_the_persisted_ceiling()
+    {
+        var engine = new FakeEngine();
+        var gain = new GainStage();
+        var settings = new FakeSettings { MaxVolumePercent = 600 };
+        var vm = new HomeViewModel(engine, gain, settings: settings);
+
+        vm.VolumePercent = 590;
+        vm.VolumeStepUpCommand.Execute(null);
+        Assert.Equal(600, vm.VolumePercent);          // +10 stops at the ceiling…
+        vm.VolumeStepUpCommand.Execute(null);
+        Assert.Equal(600, vm.VolumePercent);          // …and stays there
+        Assert.Equal(6f, gain.Gain);
+
+        vm.VolumePercent = 600;                       // a slider drag past the ceiling
+        vm.Stage3 = 1500;                             // (the stage-3 slider can be dragged high)
+        Assert.Equal(600, vm.VolumePercent);
+    }
+
+    [Fact]
+    public void The_input_mode_persists_for_the_next_launch()
+    {
+        var log = new List<string>();
+        var selector = BuildSelector(log);
+        var settings = new FakeSettings();
+        var vm = new HomeViewModel(new FakeEngine(), inputSelector: selector, settings: settings);
+
+        selector.SwitchTo(AudioInputMode.SystemAudio);
+
+        Assert.Equal(AudioInputMode.SystemAudio, settings.LastInputMode);
+        Assert.Equal(AudioInputMode.SystemAudio, vm.InputMode);
     }
 }

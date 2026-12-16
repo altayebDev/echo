@@ -2,6 +2,7 @@
 using Echo.Core.Audio;
 using Echo.Core.Audio.Dsp;
 using Echo.Core.Audio.Pipeline;
+using Echo.Core.Settings;
 
 namespace Echo.Core.Audiometry;
 
@@ -37,17 +38,20 @@ public sealed class EqProfileService : IDisposable
     private readonly IAudiogramStore _audiograms;
     private readonly IEqProfileStore _profiles;
     private readonly EqualizerStage? _eqStage;
+    private readonly IAppSettings? _settings;
     private readonly SynchronizationContext? _uiContext;
 
     public EqProfileService(
         IAudiogramStore audiograms,
         IEqProfileStore profiles,
         EqualizerStage? eqStage = null,
+        IAppSettings? settings = null,
         SynchronizationContext? uiContext = null)
     {
         _audiograms = audiograms;
         _profiles = profiles;
         _eqStage = eqStage;
+        _settings = settings;
         _uiContext = uiContext;
 
         // Any accepted audiogram edit regenerates the auto profiles (the
@@ -124,7 +128,11 @@ public sealed class EqProfileService : IDisposable
     /// <summary>Pushes the active profile into the pipeline EQ (Q + worst-ear
     /// gains). A no-op on heads without an EqualizerStage (unit tests). Called
     /// after every profile-store change and whenever the editor releases the
-    /// sound back.</summary>
+    /// sound back. Phase 5.4 safety ceiling: boosts clamp at the settings'
+    /// MaxEqBoostDb (read live, so lowering the ceiling in Settings and then
+    /// touching any profile re-applies it immediately); the equalizer's own
+    /// +40 dB bound stays the outer limit, and negative band gains (dips) are
+    /// never touched — a ceiling limits how loud, never how corrective.</summary>
     public void ApplyActiveToEngine()
     {
         if (_eqStage is null) return;
@@ -132,11 +140,15 @@ public sealed class EqProfileService : IDisposable
         EqProfile? active = _profiles.LoadAll().FirstOrDefault(p => p.IsActive);
         float[] gains = active?.WorstBandGainDb() ?? new float[Equalizer.BandCount];
 
+        float boostCeiling = Math.Min(
+            _settings?.MaxEqBoostDb ?? Equalizer.MaxBandGainDb,
+            Equalizer.MaxBandGainDb);
+
         Equalizer eq = _eqStage.Equalizer;
         eq.SetQ(active?.Q ?? Equalizer.DefaultQ);
         for (int band = 0; band < gains.Length; band++)
         {
-            eq.SetBandGain(band, gains[band]);
+            eq.SetBandGain(band, Math.Clamp(gains[band], Equalizer.MinBandGainDb, boostCeiling));
         }
     }
 

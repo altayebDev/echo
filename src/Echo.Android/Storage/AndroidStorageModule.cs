@@ -14,7 +14,7 @@ public static class AndroidStorageModule
     {
         var dir = Path.Combine(Application.Context.FilesDir!.AbsolutePath, "audiogram");
         services.AddSingleton<IAudiogramStore>(new JsonAudiogramStore(dir));
-        services.AddSingleton<IViewOptions>(new JsonViewOptionsStore(dir));
+        services.AddSingleton<IAppSettings>(new JsonAppSettingsStore(dir));
         services.AddSingleton<IEqProfileStore>(new JsonEqProfileStore(dir));
     }
 }
