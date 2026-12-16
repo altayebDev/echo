@@ -223,6 +223,91 @@ public sealed class SettingsViewModelTests
 
         Assert.True(vm.ShowExtended);
     }
+
+    // ---- Patch 31: the ceiling sliders read out ------------------------------
+
+    [Fact]
+    public void The_ceiling_readouts_name_their_value_and_unit()
+    {
+        // 600 % / +15 dB: the round's example — "ceiling at 15" must say dB.
+        var options = new FakeViewOptions { MaxVolumePercent = 600, MaxEqBoostDb = 15f };
+
+        var vm = new SettingsViewModel(options);
+
+        Assert.Equal("600 %", vm.VolumeCeilingText);
+        Assert.Equal("+15 dB", vm.EqBoostCeilingText);   // the whistle-line default
+    }
+
+    [Fact]
+    public void Dragging_the_eq_ceiling_updates_its_readout_live()
+    {
+        var vm = new SettingsViewModel(new FakeViewOptions { MaxEqBoostDb = 40f });
+        string? shown = null;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.EqBoostCeilingText)) shown = vm.EqBoostCeilingText;
+        };
+
+        vm.MaxEqBoostDb = 15;   // one slider move, no rebinding
+
+        Assert.Equal("+15 dB", shown);
+    }
+
+    [Fact]
+    public void Dragging_the_volume_ceiling_updates_its_readout_live()
+    {
+        var vm = new SettingsViewModel(new FakeViewOptions { MaxVolumePercent = 1500 });
+        string? shown = null;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.VolumeCeilingText)) shown = vm.VolumeCeilingText;
+        };
+
+        vm.VolumeCeilingPercent = 600;
+
+        Assert.Equal("600 %", shown);
+    }
+
+    [Fact]
+    public void The_sensitivity_readout_is_signed()
+    {
+        var vm = new SettingsViewModel(new FakeViewOptions());
+
+        vm.AmbientSensitivityDb = 6;    // eager — switches to loud sooner
+        Assert.Equal("+6 dB", vm.AmbientSensitivityText);
+
+        vm.AmbientSensitivityDb = -3;   // waits for genuinely loud rooms
+        Assert.Equal("-3 dB", vm.AmbientSensitivityText);
+
+        vm.AmbientSensitivityDb = 0;    // the shipped threshold, unsigned
+        Assert.Equal("0 dB", vm.AmbientSensitivityText);
+    }
+
+    [Fact]
+    public void The_readouts_stay_western_on_an_arabic_locale()
+    {
+        // An Arabic-locale device must read "1500 %" / "+15 dB" — never
+        // Arabic-Indic digits, the same contract as the audiogram labels.
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("ar-EG");
+
+            var vm = new SettingsViewModel(new FakeViewOptions
+            {
+                MaxVolumePercent = 1500,
+                MaxEqBoostDb = 15f,
+            });
+
+            Assert.Equal("1500 %", vm.VolumeCeilingText);
+            Assert.Equal("+15 dB", vm.EqBoostCeilingText);
+            Assert.Equal("0 dB", vm.AmbientSensitivityText);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
 }
 
 public sealed class AudiogramLabelTests

@@ -22,20 +22,16 @@ Apply only the latest patch (it builds on every earlier one).
 | 28 | device report — the SCO candidate matrix + mic delivery telemetry |
 | 29 | device report — settle re-probe for the cold link · Bandwidth explainer · README reorganized |
 | 30 | device report — the prescription stays under the whistle line · the band row takes its owner's values |
+| 31 | device report — the ceiling sliders read out (dB / % next to their labels) |
 
 ## Apply the latest patch (repo root, next to the patch file)
 
 ```bash
-# one-time this round: the band-row values were hand-tried locally between
-# reports — discard that file so patch 30's version of it applies cleanly
-# (patch 30 carries exactly those values anyway)
-git checkout -- src/Echo/Views/EqEditorPage.axaml
-
-git apply --check echo-patch30-device-report-whistle-line-prescription.patch   # silent when OK
-git apply echo-patch30-device-report-whistle-line-prescription.patch
-dotnet test          # expect 291 passed locally too
+git apply --check echo-patch31-device-report-ceiling-readouts.patch   # silent when OK
+git apply echo-patch31-device-report-ceiling-readouts.patch
+dotnet test          # expect 296 passed locally too
 git add -A
-git commit -m "patch 30: the prescription stays under the whistle line — the autos regenerate under the settings' EQ boost ceiling (read live), whose default finally is a limit (15 dB, the device report's measured clean point at full volume) instead of the equalizer's own 40; the editor's band row takes the hand-tried 50/50/0 values"
+git commit -m "patch 31: the ceiling sliders read out — +15 dB rides the EQ boost ceiling's thumb, 600 % the master volume's, signed dB the sensitivity's; Western digits on every locale"
 git push
 ```
 
@@ -891,3 +887,51 @@ under that line instead of letting the guard chase them.
    sink underruns — the settle re-probe helped the cold case but the
    steady link on this headset still delivers ~11.5k/16k fps. Unchanged
    by this patch; it owns the next device round if it still bites.
+
+## Patch 31 — device report round: the ceiling sliders read out
+
+The patch 30 trial came back as the cleanest wired session yet — 291/291,
+98–100 % pace, zero sink underruns end to end, and the guard's business
+moved to 141 Hz: planted, released, replanted within seconds each time —
+handling noise, not the prescription — while the 3–6 kHz region that
+paraded notches in earlier reports got only brief single-frequency visits
+(4547 / 6000 / 6047 Hz, each released quickly). The 15 dB default is doing
+its job. What the round asked for next is small: Settings → Safety limits
+names its numbers only in prose — "The boost ceiling ships at 15 dB" —
+while the sliders themselves show no value, so "ceiling at 15" was a
+reading of thumb position, not a readout.
+
+- **Every ceiling slider now carries its value next to its label.** The
+  EQ boost ceiling shows **+15 dB** at the default — the "+" because the
+  ceiling measures boosts above flat, and 0 dB means no band may boost at
+  all. The master-volume ceiling shows **600 %** / **1500 %**, and the
+  ambient card's Sensitivity shows signed dB: **+6 dB** eager, **-3 dB**
+  waiting for genuinely loud rooms, **0 dB** the shipped threshold. The
+  readout rides the thumb — one PropertyChanged per slider move, no
+  rebinding, the same derived-text pattern as the EQ editor's band
+  ValueText.
+- **Western digits on every locale.** All three readouts format through
+  `CultureInfo.InvariantCulture`: an Arabic-locale device must read
+  "1500 %" / "+15 dB", never Arabic-Indic digits — the same contract the
+  audiogram labels already hold, now enforced by a test that constructs
+  the view model under ar-EG.
+- **Readouts only.** No audio-path change, no persisted-file change, no
+  new setting: the strings are derived from the values the sliders
+  already write, so a downgrade to patch 30 loses nothing but the text.
+- **Verified.** 296/296 — five new tests (value+unit for both ceilings,
+  live PropertyChanged updates, the signed sensitivity format's +/−/0
+  sections, invariant digits under ar-EG). The shared Echo project
+  builds clean with the new XAML, and the Android shim harness still
+  compiles the real audio module untouched.
+
+### On-device trial for patch 31
+
+1. Apply, `dotnet test` (296), Release build. Settings → Safety limits:
+   "EQ boost ceiling" now shows **+15 dB** at the default — drag the
+   slider and the number follows the thumb.
+2. The master-volume ceiling reads out in percent the same way; with the
+   ambient auto-switch on, the Sensitivity slider reads signed dB.
+3. Nothing else moves: pace lines, underruns, the guard's notch line —
+   all byte-for-byte patch 30. If the wired session stays this quiet,
+   the SCO steady link (~11.5k/16k fps from the patch 28/29 rounds) still
+   owns the next device round.

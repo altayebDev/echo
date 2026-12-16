@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
@@ -248,7 +249,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         int clamped = Math.Clamp(value, 100, HomeViewModel.MaxVolumePercent);
         _viewOptions.MaxVolumePercent = clamped;
         if (_gainStage is not null) _gainStage.Ceiling = clamped / 100f;
+        OnPropertyChanged(nameof(VolumeCeilingText));
     }
+
+    /// <summary>Live readout riding the master-volume ceiling's thumb —
+    /// "1500 %" at the shipped top. Western digits on every locale (CA1305,
+    /// the same invariant-digits contract as the audiogram labels).</summary>
+    public string VolumeCeilingText =>
+        VolumeCeilingPercent.ToString(CultureInfo.InvariantCulture) + " %";
 
     /// <summary>EQ boost ceiling, whole dB (0–40). Persisted and re-applied
     /// to the engine right away — the active profile's boosts drop to the
@@ -260,7 +268,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         _viewOptions.MaxEqBoostDb = Math.Clamp(value, 0f, 40f);
         _eqService?.ApplyActiveToEngine();
+        OnPropertyChanged(nameof(EqBoostCeilingText));
     }
+
+    /// <summary>Live readout riding the EQ boost ceiling's thumb — the
+    /// missing number this round asked for: "+15 dB" at the whistle-line
+    /// default, the "+" because the ceiling measures boosts above flat
+    /// (0 dB = no band may boost at all). Western digits on every locale.</summary>
+    public string EqBoostCeilingText =>
+        "+" + MaxEqBoostDb.ToString(CultureInfo.InvariantCulture) + " dB";
 
     // ---- Processing preferences (Phase 5.4) ----------------------------------
 
@@ -290,7 +306,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
             -AmbientClassifierStage.MaxSensitivityOffsetDb, AmbientClassifierStage.MaxSensitivityOffsetDb);
         _viewOptions.AmbientSensitivityOffsetDb = clamped;
         if (_classifier is not null) _classifier.SensitivityOffsetDb = clamped;
+        OnPropertyChanged(nameof(AmbientSensitivityText));
     }
+
+    /// <summary>Live readout riding the sensitivity's thumb, signed: "+6 dB"
+    /// is eager, "-3 dB" waits for genuinely loud rooms, "0 dB" the shipped
+    /// threshold. Western digits on every locale.</summary>
+    public string AmbientSensitivityText =>
+        AmbientSensitivityDb.ToString("+0;-0;0", CultureInfo.InvariantCulture) + " dB";
 
     // ---- Microphone routing (Patch 26, device report round) -------------------
 

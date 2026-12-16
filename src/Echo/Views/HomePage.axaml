@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Echo.Core.ViewModels;assembly=Echo.Core"
              x:Class="Echo.Views.HomePage" x:DataType="vm:HomeViewModel">
-  <ScrollViewer Padding="20,16">
+  <ScrollViewer Padding="16,16">
     <!--<StackPanel Spacing="16" MaxWidth="560" HorizontalAlignment="Left">
       <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold"/>
       <Border Classes="card">
