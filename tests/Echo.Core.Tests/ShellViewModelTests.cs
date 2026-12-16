@@ -58,6 +58,7 @@ public sealed class ShellViewModelTests
         public float MaxEqBoostDb { get; set; } = 40f;
         public bool CompressionEnabled { get; set; } = true;
         public AudioInputMode LastInputMode { get; set; }
+        public bool AllowPhoneMic { get; set; }   // interface member; tests default to off
     }
 
     private static (ShellViewModel Shell, NavigationService Nav, HomeViewModel Home) Build()

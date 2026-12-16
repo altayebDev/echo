@@ -44,6 +44,7 @@ public sealed class EqProfilesViewModelTests
         public float MaxEqBoostDb { get; set; } = 40f;
         public bool CompressionEnabled { get; set; } = true;
         public AudioInputMode LastInputMode { get; set; }
+        public bool AllowPhoneMic { get; set; }   // interface member; tests default to off
     }
 
     private sealed class Fixture
@@ -219,6 +220,29 @@ public sealed class EqProfilesViewModelTests
         fx.Profiles.Save(Profile("late"));
 
         Assert.Equal("late", Assert.Single(fx.Page.Profiles).Name);
+    }
+
+    // ---- Patch 26: the overflow menu's binding contract -----------------------
+
+    /// <summary>The per-row MenuFlyout hosts its items in a popup OUTSIDE the
+    /// ItemsControl's visual tree, so its command bindings must travel through
+    /// the row's DataContext (Owner), not ancestor lookups — the previous
+    /// $parent[ItemsControl] shape resolved to null and none of Edit/Duplicate/
+    /// Delete ever fired. This test locks the handle the flyout binds to.</summary>
+    [Fact]
+    public void Every_row_carries_its_owner_so_flyout_commands_can_bind()
+    {
+        var fx = new Fixture();
+        fx.Profiles.Save(Profile("UserA"));
+        fx.SeedAutos();
+
+        Assert.NotEmpty(fx.Page.Profiles);
+        Assert.All(fx.Page.Profiles, row => Assert.Same(fx.Page, row.Owner));
+
+        // The commands the flyout binds to on that owner are live:
+        Assert.NotNull(fx.Page.OpenEditorCommand);
+        Assert.NotNull(fx.Page.DuplicateCommand);
+        Assert.NotNull(fx.Page.RequestDeleteCommand);
     }
 
     [Fact]

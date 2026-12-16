@@ -24,6 +24,11 @@ namespace Echo.Core.Settings;
 /// is part of the sound unless the user turns it off).</item>
 /// <item>Input: the last-used desktop input mode, restored on start
 /// (Android has no loopback; the value is written but never applied).</item>
+/// <item>Microphone routing (Patch 26, Android): whether the phone's
+/// built-in microphone may be preferred over a connected headset's mic
+/// (default off — the headset mic is the rule, the phone mic fills in only
+/// when the headset has none). Desktop has one capture device; the value
+/// is written but never read there.</item>
 /// </list></summary>
 public interface IAppSettings
 {
@@ -78,4 +83,15 @@ public interface IAppSettings
     /// on start — gated on a connected headset, like every manual switch to
     /// system audio. Android always stays on the microphone.</summary>
     AudioInputMode LastInputMode { get; set; }
+
+    /// <summary>Patch 26 (device report round): prefer the phone's built-in
+    /// microphone even when a headset with a mic is connected — the "phone
+    /// on the table, headset on the ears" mode. Default false: the headset's
+    /// mic is used whenever one exists (wired, USB or Bluetooth), and the
+    /// phone mic only fills in when the connected headset has none (an
+    /// earpiece or plain headphones). Android-only; the Android capture head
+    /// reads it on every Start, so the toggle takes effect on the next
+    /// Start listening — consistent with how a mid-run headset plug-in
+    /// already behaves. Desktop never consults it.</summary>
+    bool AllowPhoneMic { get; set; }
 }

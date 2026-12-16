@@ -86,6 +86,20 @@
         </StackPanel>
       </Border>
 
+      <!-- Microphone routing (Patch 26): the device report heard
+           phone-handling noise in the headset — the built-in mic was
+           capturing even with a headset on. The default is the headset
+           mic whenever one exists; this toggle is the user's override. -->
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Microphone" FontWeight="SemiBold"/>
+          <TextBlock Text="Echo listens through the headset's own microphone whenever one is available (wired, USB or Bluetooth). The phone's built-in microphone steps in only when the connected headset has none — an earpiece or plain headphones — and then touching or holding the phone is audible. Turn this on to prefer the phone's microphone instead: for example, the phone on a table while you listen through the headset. Applies from the next Start listening."
+                     Opacity="0.7" TextWrapping="Wrap"/>
+          <ToggleSwitch Content="Prefer the phone's microphone"
+                        IsChecked="{Binding UsePhoneMic}"/>
+        </StackPanel>
+      </Border>
+
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Text="Safety limits" FontWeight="SemiBold"/>

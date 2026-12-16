@@ -134,6 +134,32 @@ by an on-device trial before the next one starts.
 > 13/15 era — the design note below predates it. Suite 268/268 (+27). The
 > whole Phase 5 list is now shipped; next: field trials of 5.2–5.4, then
 > the user's own profiles against the real noise and howl.
+>
+> **Status update (patch 26, ninth device report).** The report's first
+> item was the sharpest diagnosis yet: "when I touch the phone I can hear
+> it in the headset" — and the logcat named the cause, `route: wired
+> headphones · built-in mic`. There was never literally a second mic: one
+> AudioRecord, left to Android's default because patch 11 decided its
+> route from the *output* list alone. Patch 26 makes capture input-first
+> and pins the record with SetPreferredDevice — wired headset mic when
+> Android exposes one, SCO input once the link is up, and every fallback
+> now logs its reason, so the route line always says which mic and why.
+> The report's safety ask ships with it: Settings → Microphone → "Prefer
+> the phone's microphone", default off (headset mic first, phone mic only
+> when the headset has none), persisted as `AllowPhoneMic`, applied per
+> Start. AEC keys on the output being the phone speaker, not the route
+> label. The same report's UI debts: the EQ overflow menu was dead because
+> MenuFlyout items live outside the ItemsControl's visual tree (all three
+> `$parent[ItemsControl]` command bindings resolved to null) — rows now
+> carry an Owner and the menu binds through the DataContext; recalibrate's
+> explanation hides behind an (i) flyout; the volume nudges moved beside
+> the `Volume N%` label. Field data recorded: 1500 % + full boost howls,
+> 1500 % + ~35 % boost does not — the loop's gain budget, exactly what
+> 5.4's EQ boost ceiling caps. "Noisy Air: nothing new" noted. Suite
+> 270/270 (+2); Android files compile-checked against the real
+> Mono.Android ref surface. Next: on-device trial of the routing (the
+> pinned-device line in logcat is the verdict), then the user's own
+> profiles against the real noise and howl.
 
 ---
 

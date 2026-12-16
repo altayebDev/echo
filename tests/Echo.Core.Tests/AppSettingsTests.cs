@@ -166,6 +166,27 @@ public sealed class JsonAppSettingsStoreTests
             Assert.True(store.CompressionEnabled);            // 5.2's sound stays the default
             Assert.Equal(0f, store.AmbientSensitivityOffsetDb);
             Assert.Equal(AudioInputMode.Microphone, store.LastInputMode);
+            Assert.False(store.AllowPhoneMic);                // Patch 26: headset mic is the rule
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AllowPhoneMic_persists_across_instances()
+    {
+        string dir = FreshDir();
+        try
+        {
+            var first = new JsonAppSettingsStore(dir);
+            Assert.False(first.AllowPhoneMic);                // the default: headset mic first
+            first.AllowPhoneMic = true;
+
+            var second = new JsonAppSettingsStore(dir);   // simulates an app restart
+
+            Assert.True(second.AllowPhoneMic);
         }
         finally
         {

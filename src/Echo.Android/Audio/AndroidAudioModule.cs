@@ -1,6 +1,7 @@
 using Android.Util;
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
+using Echo.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Echo.Android.Audio;
@@ -53,8 +54,12 @@ public static class AndroidAudioModule
 
         // Shared ports: the pipeline and the Settings latency probe both drive the
         // same AudioRecord/AudioTrack pair (never simultaneously — the probe
-        // refuses to run while the engine is not stopped).
-        services.AddSingleton<IMicrophoneSource>(sp => new AndroidAudioSource(AudioFormat.Mono16Bit48k));
+        // refuses to run while the engine is not stopped). Patch 26: the source
+        // reads the phone-mic preference from settings on every Start — the
+        // capture device is pinned per Start, not frozen at construction.
+        services.AddSingleton<IMicrophoneSource>(sp => new AndroidAudioSource(
+            AudioFormat.Mono16Bit48k,
+            sp.GetRequiredService<IAppSettings>()));
         // Pipeline sink (patch 13): queues the prime target (~60 ms of real audio)
         // before Play(), so the mixer starts on a fed buffer. Play() on an empty
         // track underruns within one mixer period, and the written-vs-played

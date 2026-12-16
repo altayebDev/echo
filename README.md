@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch25-phase5-4-settings-persistence-safety-limits.patch   # silent when OK
-git apply echo-patch25-phase5-4-settings-persistence-safety-limits.patch
-dotnet test          # expect 268 passed locally too
+git apply --check echo-patch26-device-report-mic-routing-and-eq-page-fixes.patch   # silent when OK
+git apply echo-patch26-device-report-mic-routing-and-eq-page-fixes.patch
+dotnet test          # expect 270 passed locally too
 git add -A
-git commit -m "phase 5.4: settings persistence and safety limits — volume survives a restart, ceilings cap the engine live, recalibrate moves next to the presets"
+git commit -m "device report round: capture pins to the headset mic — input-first routing with SetPreferredDevice, phone-mic preference moves to Settings, the EQ overflow menu binds through the row owner, recalibrate's prose hides behind an info icon, volume nudges sit beside the label"
 git push
 ```
 
@@ -483,3 +483,86 @@ knobs 5.1/5.2/5.3 introduced into one place.
    it should come back on the microphone, with the persisted mode intact.
 7. The latency card and the pace lines must be unchanged — this patch
    touches no steady-state audio path except the compressor bypass.
+
+## Patch 26 — device report round: the headset mic, finally
+
+Your report named five things and the logcat named the cause of the first:
+`route: wired headphones · built-in mic`. The app was never literally using
+*two* mics — there is one `AudioRecord` — but nobody had told it which
+device to bind to. Patch 11 decided the route from the **output** list alone
+and left capture to Android's default, and Android's default for
+`AudioSource.Mic` is only a hint: with plain headphones attached, capture
+quietly stayed on the phone's body mic, which is why touching the phone is
+audible in the headset.
+
+- **Capture is input-first and pinned now.** The input device list is
+  consulted first: a wired (3.5 mm / USB-C) headset whose mic Android
+  exposes is pinned to the record via `SetPreferredDevice` before recording
+  starts — the cable wins the input, not just the output. Bluetooth SCO
+  paths pin the SCO input device once the link is up. Every fallback logs
+  its *reason*: `wired headset mic · input device will be pinned`,
+  `wired headset output · no headset mic found — phone mic by necessity`
+  (the connector's mic contact dead or a CTIA/OMTP mismatch),
+  `wired headphones · phone mic (no headset mic on the cable)`,
+  `phone mic preferred (settings) · headset mic ignored`. So the next
+  logcat always says which mic is capturing and why — the diagnosis your
+  report had to guess at.
+- **The phone-mic switch you asked for.** Settings → **Microphone** →
+  "Prefer the phone's microphone", **default off**. Off: the headset mic is
+  the rule and the phone mic fills in only when the headset has none — an
+  earpiece or plain headphones, exactly as you specified. On: the phone's
+  mic is preferred even with a headset on — the phone-on-the-table mode.
+  It applies from the next Start listening (the same contract as a mid-run
+  headset plug-in) and persists via the 5.4 settings store
+  (`AllowPhoneMic`). AEC now keys on the *output* being the phone speaker
+  rather than the route label, so it stays off when the phone mic is
+  preferred but a headset is on the ears.
+- **The EQ overflow menu is alive again.** Edit / view · Duplicate · Delete
+  bound through `$parent[ItemsControl]` — but a `MenuFlyout` hosts its items
+  in a popup *outside* the ItemsControl's visual tree, so all three command
+  bindings resolved to null and taps did nothing (the row's own buttons
+  kept working because they sit inside the tree). Rows now carry an `Owner`
+  reference to the page's view model and the menu binds through the
+  DataContext, which survives the popup hop. A test locks the contract.
+- **Recalibrate's prose hides behind an info icon.** The EQ page opens on
+  the title and the button; the "(i)" at the right of the title holds the
+  explanation in a flyout, and the post-action note stays under the button.
+- **Volume nudges sit beside the label.** −10 % · 100 % · +10 % moved from
+  below the sliders up into the header row, next to `Volume N%` under the
+  status — the place your report asked for.
+- **The whistle data point is recorded and it fits.** 1500 % volume with a
+  full-strength boost howls; the same volume with ~35 % boost does not —
+  that is the acoustic loop's gain budget, and Phase 5.4's **EQ boost
+  ceiling** is the lever that caps exactly that term. Try the boost ceiling
+  at +12 dB with the volume high: the 5.2 compressor narrows the gap, the
+  ceiling narrows the loop gain, and the guard's notch lines in the logcat
+  tell you which frequencies still fight.
+- **Tests +2 → 270**: `AllowPhoneMic` default + persistence round trip, and
+  every EQ row carrying its owner (the flyout binding contract). Android
+  changes compile-checked against the real Mono.Android API surface
+  (`SetPreferredDevice`, `GetDevicesTargets.Inputs`, `BuiltinMic`).
+
+## On-device trial for patch 26
+
+1. Wired headset attached, `adb logcat -s echo`, Start: the route line must
+   say which mic was chosen and the very next line must name the pinned
+   device (`mic pinned to WiredHeadset · …`) or the explicit fallback
+   reason. Touch the phone body: with a headset mic present the touch noise
+   must be gone; if the cable has no mic, the log says so and the noise is
+   the phone mic being the only one there is.
+2. Settings → Microphone: toggle "Prefer the phone's microphone" on, Stop,
+   Start — the logcat route line becomes `phone mic preferred (settings)`
+   and touching the phone is audible again (it is now the chosen mic).
+   Toggle back off, restart, the headset mic returns. The toggle survives
+   an app restart.
+3. EQ page three-dots menu: Edit / view opens the editor; Duplicate opens
+   an unsaved "… copy"; Delete shows the inline confirmation (autos keep
+   hiding Delete). All three must actually act now.
+4. EQ page: the recalibrate card shows title + info icon + button; tapping
+   the (i) reveals the explanation; Recalibrate itself still works and
+   still prints its note.
+5. Home: −10 % · 100 % · +10 % sit in the row with `Volume N%` under the
+   status line; the sliders and the stage behavior are unchanged.
+6. The whistle check: max volume + the active profile at full boost howls
+   (unchanged physics); drag the EQ boost ceiling to +12 dB in Settings and
+   the howl margin should widen at the same volume.

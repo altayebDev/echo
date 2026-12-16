@@ -11,12 +11,30 @@ namespace Echo.Core.ViewModels;
 
 /// <summary>One row of the EQ page list: the underlying profile plus its
 /// presentation strings. Rows are rebuilt wholesale whenever the store
-/// changes, so they never need per-property change tracking.</summary>
+/// changes, so they never need per-property change tracking.
+/// Patch 26: rows carry a reference back to the owning view model — the
+/// per-row overflow menu lives in a MenuFlyout, whose items are hosted in a
+/// Popup OUTSIDE the ItemsControl's visual tree, so the previous
+/// $parent[ItemsControl] command bindings resolved to null and every menu
+/// tap silently did nothing (the row's own buttons kept working because
+/// they sit inside the tree). Bindings through DataContext survive the
+/// popup hop; the Owner property is the handle they use.</summary>
 public sealed class EqProfileItemViewModel
 {
-    public EqProfileItemViewModel(EqProfile profile) => Profile = profile;
+    private readonly EqProfilesViewModel? _owner;
+
+    public EqProfileItemViewModel(EqProfile profile, EqProfilesViewModel? owner = null)
+    {
+        Profile = profile;
+        _owner = owner;
+    }
 
     public EqProfile Profile { get; }
+
+    /// <summary>The owning list's view model, for flyout/popup command
+    /// bindings that cannot walk the visual tree. Null on rows built without
+    /// an owner (the Settings scene pickers render names only).</summary>
+    public EqProfilesViewModel? Owner => _owner;
 
     public string Name => Profile.Name;
 
@@ -164,7 +182,7 @@ public sealed partial class EqProfilesViewModel : ViewModelBase
     private void Reload()
     {
         Profiles = new ObservableCollection<EqProfileItemViewModel>(
-            _store.LoadAll().Select(p => new EqProfileItemViewModel(p)));
+            _store.LoadAll().Select(p => new EqProfileItemViewModel(p, this)));
         OnPropertyChanged(nameof(EmptyStateText));
     }
 }

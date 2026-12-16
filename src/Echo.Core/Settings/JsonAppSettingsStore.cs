@@ -14,8 +14,8 @@ namespace Echo.Core.Settings;
 /// at their widest, compression on, microphone input) — a corrupt preferences
 /// file must never block the app. The DTO carries only the keys it knows;
 /// each missing key falls back to its default independently, so older files
-/// keep loading unchanged (the file grew twice: the scene-assignment keys in
-/// Patch 16, the Phase 5.4 keys here).
+/// keep loading unchanged (the file grew three times: the scene-assignment
+/// keys in Patch 16, the Phase 5.4 keys, the phone-mic key in Patch 26).
 ///
 /// The DTO is versioned (Version 2 from Phase 5.4 on) — future readers can
 /// tell which era wrote the file. Every safety limit is re-clamped
@@ -43,7 +43,8 @@ public sealed class JsonAppSettingsStore : IAppSettings
         int? MaxVolumePercent,
         float? MaxEqBoostDb,
         bool? CompressionEnabled,
-        int? LastInputMode);
+        int? LastInputMode,
+        bool? AllowPhoneMic);
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private readonly string _path;
@@ -68,7 +69,7 @@ public sealed class JsonAppSettingsStore : IAppSettings
         }
     }
 
-    private static FileDto Empty => new(null, null, null, null, null, null, null, null, null, null, null);
+    private static FileDto Empty => new(null, null, null, null, null, null, null, null, null, null, null, null);
 
     private void Write(Func<FileDto, FileDto> update)
     {
@@ -141,5 +142,14 @@ public sealed class JsonAppSettingsStore : IAppSettings
         get => _cache.LastInputMode == (int)AudioInputMode.SystemAudio
             ? AudioInputMode.SystemAudio : AudioInputMode.Microphone;
         set => Write(dto => dto with { LastInputMode = (int)value });
+    }
+
+    public bool AllowPhoneMic
+    {
+        // Default off: the headset's mic is the rule, the phone mic fills in
+        // only when the headset has none (Patch 26 — the device report heard
+        // phone-handling noise in the headset and asked for a switch).
+        get => _cache.AllowPhoneMic ?? false;
+        set => Write(dto => dto with { AllowPhoneMic = value });
     }
 }

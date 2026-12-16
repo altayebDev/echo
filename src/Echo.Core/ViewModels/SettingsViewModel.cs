@@ -58,6 +58,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _ambientSensitivityDb = (int)Math.Clamp(viewOptions.AmbientSensitivityOffsetDb,
             -AmbientClassifierStage.MaxSensitivityOffsetDb, AmbientClassifierStage.MaxSensitivityOffsetDb);
         _compressionEnabled = viewOptions.CompressionEnabled;
+        _usePhoneMic = viewOptions.AllowPhoneMic;
 
         if (ambient is not null)
         {
@@ -289,6 +290,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
             -AmbientClassifierStage.MaxSensitivityOffsetDb, AmbientClassifierStage.MaxSensitivityOffsetDb);
         _viewOptions.AmbientSensitivityOffsetDb = clamped;
         if (_classifier is not null) _classifier.SensitivityOffsetDb = clamped;
+    }
+
+    // ---- Microphone routing (Patch 26, device report round) -------------------
+
+    /// <summary>Whether Echo may prefer the phone's built-in microphone over
+    /// a connected headset's. Persisted; the Android capture head reads it
+    /// on every Start, so the change is audible from the next Start listening
+    /// (the same restart contract as a mid-run headset plug-in). There is no
+    /// live stage to flip — the choice happens where the AudioRecord opens.</summary>
+    [ObservableProperty]
+    private bool _usePhoneMic;
+
+    partial void OnUsePhoneMicChanged(bool value)
+    {
+        _viewOptions.AllowPhoneMic = value;
     }
 
     // ---- Latency diagnostics (Phase 4.4) -------------------------------------
