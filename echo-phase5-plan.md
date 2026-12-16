@@ -135,6 +135,31 @@ by an on-device trial before the next one starts.
 > whole Phase 5 list is now shipped; next: field trials of 5.2–5.4, then
 > the user's own profiles against the real noise and howl.
 >
+> **Status update (patch 27, tenth device report).** Patch 26's SCO input
+> pinning exposed the HFP link's real bandwidth: the soundcore Q11i session
+> started healthy — `mic pinned to BluetoothSco · soundcore Q11i`, route
+> detection and pinning all correct — and then paced at 71 % (34.4 k of
+> 48 k frames/s) with 2508 ring starves and 3112 sink underruns by stop. The
+> link carries 8 kHz CVSD or 16 kHz mSBC, never 48 kHz; opening the
+> AudioRecord at 48 kHz asks the device HAL to resample in real time, and
+> the DRA-LX2's HAL can't (~14 ms wall time per 10 ms of audio). Patch 27
+> moves the resampling onto our side of the HAL boundary: the SCO route
+> opens capture at 16 kHz (8 kHz if that cannot be constructed), a ~100 ms
+> probe times the delivery straight after StartRecording and demotes a rate
+> that cannot sustain real time before the pipeline ever reads, and a new
+> Core `LinearUpsampler` (integer-ratio linear interpolation, 9 tests)
+> feeds the 48 kHz port contract from the echo-mic thread. Wired and
+> built-in routes untouched — full-band 48 kHz capture, byte-identical
+> logs. Field data from the same report recorded: the wired sessions
+> (wired headphones + pinned built-in mic) ran 98-101 % with 0 sink
+> underruns, confirming patch 26's routing end to end; session 2-4's ~1242
+> ring starves with pace 98-100 % and 0 underruns are absorbed by the sink
+> buffer — a watch item, not a defect. Suite 279/279 (+9); the real
+> AndroidAudioSource now compiles against the shim harness's Android.Media
+> stubs, so Android-head edits get a compile gate before delivery. Next:
+> on-device trial of the SCO session (the `sco probe` lines are the
+> verdict), then the user's own profiles against the real noise and howl.
+>
 > **Status update (patch 26, ninth device report).** The report's first
 > item was the sharpest diagnosis yet: "when I touch the phone I can hear
 > it in the headset" — and the logcat named the cause, `route: wired

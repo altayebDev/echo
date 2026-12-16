@@ -40,6 +40,22 @@ namespace Echo.Android.Audio;
 /// make that safe. Previously Start() force-routed Bluetooth SCO on every
 /// launch: with a wired headset plugged the SCO toast popped, the route was
 /// hijacked off the cable, and Start could fail outright.
+///
+/// Capture rate (Patch 27, tenth device report): pinning the SCO input device
+/// exposed the HFP link's true bandwidth — 8 kHz CVSD or 16 kHz mSBC, never
+/// 48 kHz — and the report's Huawei HAL could not resample 16k→48k in real
+/// time: every 10 ms of audio took ~14 ms to deliver, the pipeline paced at
+/// 71 %, the ring starved 2508 times and the sink underran 3112 times in one
+/// session. The SCO route therefore opens the AudioRecord at the link's
+/// NATIVE rate (16 kHz first, 8 kHz if that cannot be constructed) and a
+/// short probe (~100 ms, straight after StartRecording, audio discarded)
+/// times the delivery; a rate that cannot sustain real time is swapped for
+/// the next native rate before the pipeline ever reads. The adapter then
+/// resamples capture-domain frames to the 48 kHz port contract itself
+/// (<see cref="LinearUpsampler"/>) — a few multiplies per frame on a thread
+/// with 10 ms of slack per burst, replacing the HAL's real-time resampler
+/// with code we control. The wired and built-in routes are untouched:
+/// full-band capture at 48 kHz, byte-identical logs.
 /// </summary>
 internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
 {
@@ -47,8 +63,11 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
     private const int BridgeCapacity = 8192;   // power of two · ~170 ms headroom at 48 kHz mono
     private const int ScoTimeoutMs = 4000;     // SCO setup typically takes 1-2 s
 
+    private static readonly int[] ScoCaptureRates = { 16_000, 8_000 };   // mSBC native first, CVSD second
+    private const int ScoProbeReads = 10;       // ~100 ms of audio per delivery probe
+    private const double ScoSlowFactor = 1.30;  // > 1.30× nominal wall time = under ~77 % real time; the report's failure ran at 1.40×
+
     private readonly SpscRingBuffer _bridge = new(BridgeCapacity);
-    private readonly int _framesPerRead;
     private readonly IAppSettings _settings;   // AllowPhoneMic is read per Start — the toggle applies from the next Start listening
     private AudioRecord? _record;
     private AudioManager? _audio;
@@ -61,6 +80,10 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
     private volatile bool _stopping;
     private volatile Exception? _deviceError;
     private long _deviceOverruns;
+    private int _captureRate;                  // the rate AudioRecord actually opened at (48 kHz except on SCO)
+    private int _captureBufferBytes;           // for the mic-started line
+    private LinearUpsampler? _upsampler;       // non-null only when the capture rate is below the port contract
+    private short[]? _upOut;                   // resample staging, sized once per Start
 
     /// <summary>The capture route Start() settled on, for logs and effects decisions.</summary>
     private enum CaptureRoute { WiredHeadset, WiredHeadphones, BluetoothSco, BuiltIn }
@@ -71,7 +94,6 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
     {
         Format = format;
         _settings = settings;
-        _framesPerRead = format.SampleRate / 100;   // 480 frames = 10 ms per blocking Read
     }
 
     public void Start()
@@ -82,20 +104,98 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
             ?? throw new InvalidOperationException("AudioManager unavailable.");
 
         CaptureRoute route = RouteCapture();
+        _upsampler = null;
+        _upOut = null;
 
-        int minBytes = AudioRecord.GetMinBufferSize(Format.SampleRate, ChannelIn.Mono, Encoding.Pcm16bit);
+        if (route == CaptureRoute.BluetoothSco)
+            OpenScoCapture(route);   // native rate + delivery probe; may reopen once
+        else
+            OpenRecord(Format.SampleRate, route);
+
+        if (_captureRate != Format.SampleRate)
+        {
+            _upsampler = new LinearUpsampler(_captureRate, Format.SampleRate);
+            _upOut = new short[_upsampler.MaxOutputFrames(_captureRate / 100)];
+        }
+
+        _stopping = false;
+        _deviceError = null;
+
+        _deviceThread = new Thread(DeviceLoop)
+        {
+            Name = "echo-mic", IsBackground = true, Priority = ThreadPriority.AboveNormal,
+        };
+        _deviceThread.Start();
+
+        Log.Info(Tag, _upsampler is null
+            ? $"[echo] mic started · AudioRecord {Format.SampleRate} Hz mono PCM16 · buffer {_captureBufferBytes} B · route {route}"
+            : $"[echo] mic started · AudioRecord {_captureRate} Hz mono PCM16 → {Format.SampleRate} Hz (×{_upsampler.Step}) · buffer {_captureBufferBytes} B · route {route}");
+    }
+
+    public void Stop()
+    {
+        _stopping = true;
+        try { _record?.Stop(); } catch { /* may already be stopped */ }   // unblocks a pending Read
+        _deviceThread?.Join(500);
+        _deviceThread = null;
+        try { _record?.Release(); } catch { /* best-effort teardown */ }
+        _record = null;
+        _upsampler = null;
+        _upOut = null;
+        ReleaseMicEffects();
+        Log.Info(Tag, $"[echo] mic stopped · device-side overruns: {Interlocked.Read(ref _deviceOverruns)}");
+        ReleaseBluetoothRouting();
+    }
+
+    public int Read(short[] buffer, int frames, int timeoutMs)
+    {
+        if (_record is null)
+            throw new InvalidOperationException("AndroidAudioSource.Read called before Start().");
+        if (_deviceError is not null) throw _deviceError;
+
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (true)
+        {
+            int available = (int)Math.Min(_bridge.Count, frames);
+            if (available > 0)
+                return _bridge.TryRead(buffer, 0, available);
+
+            if (_deviceError is not null) throw _deviceError;
+            if (Environment.TickCount64 >= deadline) return 0;
+            Thread.Sleep(2);
+        }
+    }
+
+    // ---- capture open + rate probe -----------------------------------------
+
+    /// <summary>Constructs, pins, effect-configures and starts the AudioRecord
+    /// at <paramref name="rate"/>, replacing any record a previous probe
+    /// candidate left open. Sets <see cref="_captureRate"/> and the buffer
+    /// size the mic-started line reports. Rejection to initialize releases the
+    /// SCO routing too — Start fails loudly either way.</summary>
+    private void OpenRecord(int rate, CaptureRoute route)
+    {
+        if (_record is not null)
+        {
+            try { _record.Stop(); } catch { /* may already be stopped */ }
+            try { _record.Release(); } catch { /* best-effort teardown */ }
+            _record = null;
+        }
+
+        int minBytes = AudioRecord.GetMinBufferSize(rate, ChannelIn.Mono, Encoding.Pcm16bit);
         if (minBytes <= 0)
             throw new InvalidOperationException(
-                $"AudioRecord.GetMinBufferSize rejected {Format.SampleRate} Hz mono PCM16 on this device.");
+                $"AudioRecord.GetMinBufferSize rejected {rate} Hz mono PCM16 on this device.");
 
         int bytesPerFrame = Format.Channels * Format.BitsPerSample / 8;            // mono 16-bit → 2
-        int bufferBytes = Math.Max(minBytes, bytesPerFrame * _framesPerRead * 12); // ≥ 120 ms headroom:
+        int framesPerRead = rate / 100;                                            // 10 ms of capture-domain audio per blocking Read
+        int bufferBytes = Math.Max(minBytes, bytesPerFrame * framesPerRead * 12);  // ≥ 120 ms headroom:
         // the echo-mic thread must survive scheduler/GC hiccups without the HAL
         // overwriting capture data — HAL-internal loss reads as a permanent
         // effective production deficit downstream (patch 11 logcat symptom).
 
         _record = new AudioRecord(
-            AudioSource.Mic, Format.SampleRate, ChannelIn.Mono, Encoding.Pcm16bit, bufferBytes);
+            AudioSource.Mic, rate, ChannelIn.Mono, Encoding.Pcm16bit, bufferBytes);
 
         // Without RECORD_AUDIO granted, construction either throws or yields an
         // uninitialized object — both funnel into this one descriptive error.
@@ -120,51 +220,75 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
                 Log.Warn(Tag, "[echo] preferred mic device was rejected — Android's default routing applies");
         }
 
-        ConfigureMicEffects(route == CaptureRoute.BuiltIn && OutputIsPhoneSpeaker(_audio));
+        ConfigureMicEffects(route == CaptureRoute.BuiltIn && OutputIsPhoneSpeaker(_audio!));
 
         _record.StartRecording();
-        _stopping = false;
-        _deviceError = null;
-
-        _deviceThread = new Thread(DeviceLoop)
-        {
-            Name = "echo-mic", IsBackground = true, Priority = ThreadPriority.AboveNormal,
-        };
-        _deviceThread.Start();
-
-        Log.Info(Tag, $"[echo] mic started · AudioRecord {Format.SampleRate} Hz mono PCM16 · buffer {bufferBytes} B · route {route}");
+        _captureRate = rate;
+        _captureBufferBytes = bufferBytes;
     }
 
-    public void Stop()
+    /// <summary>The SCO route's open sequence: 16 kHz first (mSBC native — no
+    /// HAL resampling on the common links), delivery-probed right after
+    /// StartRecording; 8 kHz (CVSD) when 16 kHz cannot be constructed or
+    /// cannot sustain real time. Returns with the record open at the winning
+    /// rate. When neither native rate passes the probe the last one stays —
+    /// in-app resampling still outperforms the 48 kHz-over-SCO path the
+    /// report measured at 71 %. Format.SampleRate only when no native rate
+    /// is constructible at all: the old behavior, with a warning.</summary>
+    private void OpenScoCapture(CaptureRoute route)
     {
-        _stopping = true;
-        try { _record?.Stop(); } catch { /* may already be stopped */ }   // unblocks a pending Read
-        _deviceThread?.Join(500);
-        _deviceThread = null;
-        try { _record?.Release(); } catch { /* best-effort teardown */ }
-        _record = null;
-        ReleaseMicEffects();
-        Log.Info(Tag, $"[echo] mic stopped · device-side overruns: {Interlocked.Read(ref _deviceOverruns)}");
-        ReleaseBluetoothRouting();
-    }
-
-    public int Read(short[] buffer, int frames, int timeoutMs)
-    {
-        if (_record is null)
-            throw new InvalidOperationException("AndroidAudioSource.Read called before Start().");
-        if (_deviceError is not null) throw _deviceError;
-
-        var deadline = Environment.TickCount64 + timeoutMs;
-        while (true)
+        int lastRate = 0;
+        foreach (int candidate in ScoCaptureRates)
         {
-            int available = (int)Math.Min(_bridge.Count, frames);
-            if (available > 0)
-                return _bridge.TryRead(buffer, 0, available);
+            try
+            {
+                if (AudioRecord.GetMinBufferSize(candidate, ChannelIn.Mono, Encoding.Pcm16bit) <= 0)
+                    continue;
+            }
+            catch
+            {
+                continue;   // some OEM builds throw instead of returning ≤ 0 — treat as unsupported
+            }
 
-            if (_deviceError is not null) throw _deviceError;
-            if (Environment.TickCount64 >= deadline) return 0;
-            Thread.Sleep(2);
+            OpenRecord(candidate, route);
+            lastRate = candidate;
+
+            double actualMs = ProbeReadMs(candidate, out int framesRead);
+            double nominalMs = framesRead * 1000.0 / candidate;
+            bool slow = framesRead <= 0 || actualMs > nominalMs * ScoSlowFactor;
+            Log.Info(Tag, $"[echo] sco probe · {candidate} Hz: {framesRead} frames in {actualMs:F1} ms · nominal {nominalMs:F1} ms · {(slow ? "slow" : "ok")}");
+            if (!slow) return;
+
+            Log.Warn(Tag, $"[echo] sco probe · {candidate} Hz delivers under real time — the HAL resampler is the bottleneck");
         }
+
+        if (lastRate == 0)
+        {
+            Log.Warn(Tag, "[echo] no SCO-native capture rate constructible — opening at 48000 Hz (patch 26 behavior)");
+            OpenRecord(Format.SampleRate, route);
+            return;
+        }
+
+        Log.Warn(Tag, $"[echo] sco capture · no native rate sustained real time — keeping {lastRate} Hz, in-app resampling absorbs the rest");
+    }
+
+    /// <summary>Wall-clock time to pull ~100 ms of audio at
+    /// <paramref name="rate"/> (ten blocking reads of 10 ms each) straight
+    /// after StartRecording. The probed audio is discarded — the pipeline
+    /// does not read until Start() returns.</summary>
+    private double ProbeReadMs(int rate, out int framesRead)
+    {
+        int framesPerRead = rate / 100;
+        var chunk = new short[framesPerRead];
+        long frames = 0;
+        long start = Environment.TickCount64;
+        for (int i = 0; i < ScoProbeReads; i++)
+        {
+            int shorts = _record!.Read(chunk, 0, chunk.Length);
+            if (shorts > 0) frames += shorts;   // mono PCM16: 1 short = 1 frame
+        }
+        framesRead = (int)frames;
+        return Environment.TickCount64 - start;
     }
 
     // ---- routing -----------------------------------------------------------
@@ -468,9 +592,12 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
     /// speaker is the output (patch 26 checks the OUTPUT list, not the route
     /// label: with the phone mic preferred in settings but a headset on the
     /// ears, the canceller has nothing to subtract and stays off). Decided once
-    /// per Start; plugging a headset mid-run takes effect on the next start.</summary>
+    /// per Start; plugging a headset mid-run takes effect on the next start.
+    /// Patch 27: releases any effects a previous probe candidate's session
+    /// still holds before attaching to the fresh one.</summary>
     private void ConfigureMicEffects(bool openSpeakerRoute)
     {
+        ReleaseMicEffects();
         var session = _record!.AudioSessionId;
 
         if (AutomaticGainControl.IsAvailable)
@@ -513,7 +640,8 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
     // The stand-in for PortAudio's native callback thread: pull from the HAL, push to the bridge.
     private void DeviceLoop()
     {
-        var chunk = new short[_framesPerRead];
+        int framesPerRead = _captureRate / 100;   // 10 ms of capture-domain audio per blocking Read
+        var chunk = new short[framesPerRead];
         while (!_stopping)
         {
             int shorts = _record!.Read(chunk, 0, chunk.Length);   // blocking: waits for 10 ms of mic data
@@ -524,9 +652,20 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
             }
             if (shorts == 0) { Thread.Sleep(2); continue; }
 
-            int written = _bridge.TryWrite(chunk, 0, shorts);
-            if (written < shorts)
-                Interlocked.Add(ref _deviceOverruns, shorts - written);   // lost FRAMES (mono: 1 short = 1 frame)
+            if (_upsampler is null)
+            {
+                int written = _bridge.TryWrite(chunk, 0, shorts);
+                if (written < shorts)
+                    Interlocked.Add(ref _deviceOverruns, shorts - written);   // lost FRAMES (mono: 1 short = 1 frame)
+            }
+            else
+            {
+                // SCO-native capture: resample to the 48 kHz port contract before the bridge.
+                int produced = _upsampler.Transform(chunk, shorts, _upOut!);
+                int written = _bridge.TryWrite(_upOut!, 0, produced);
+                if (written < produced)
+                    Interlocked.Add(ref _deviceOverruns, produced - written);   // lost frames, 48 kHz domain
+            }
         }
     }
 

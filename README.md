@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch26-device-report-mic-routing-and-eq-page-fixes.patch   # silent when OK
-git apply echo-patch26-device-report-mic-routing-and-eq-page-fixes.patch
-dotnet test          # expect 270 passed locally too
+git apply --check echo-patch27-device-report-sco-native-capture-rate.patch   # silent when OK
+git apply echo-patch27-device-report-sco-native-capture-rate.patch
+dotnet test          # expect 279 passed locally too
 git add -A
-git commit -m "device report round: capture pins to the headset mic — input-first routing with SetPreferredDevice, phone-mic preference moves to Settings, the EQ overflow menu binds through the row owner, recalibrate's prose hides behind an info icon, volume nudges sit beside the label"
+git commit -m "device report round: the SCO session at real time — capture opens at the HFP link's native rate (16 kHz, probe-gated fallback to 8 kHz) and the adapter resamples to the 48 kHz contract in-app; wired routes untouched"
 git push
 ```
 
@@ -483,6 +483,69 @@ knobs 5.1/5.2/5.3 introduced into one place.
    it should come back on the microphone, with the persisted mode intact.
 7. The latency card and the pace lines must be unchanged — this patch
    touches no steady-state audio path except the compressor bypass.
+
+## Patch 27 — device report round: the Bluetooth session at real time
+
+The report was two verdicts in one. The wired sessions vindicated patch 26
+end to end — `route: wired headphones · phone mic (no headset mic on the
+cable)` + `mic pinned to BuiltinMic`, pace 98–101 %, sink underruns 0 — and
+then the Bluetooth session named the next bug by itself: `mic pinned to
+BluetoothSco · soundcore Q11i` started fine and immediately settled at
+**71 % pace** (34.4 k of 48 k frames/s), 2508 ring starves and **3112 sink
+underruns** by stop. Choppy audio over Bluetooth is exactly what that looks
+like.
+
+- **Why.** The HFP/SCO link carries 8 kHz CVSD or 16 kHz mSBC — never
+  48 kHz. Patch 26 pins the SCO input device (correct), but the record was
+  still opened at 48 kHz, which asks the phone's HAL to resample 16k→48k in
+  real time. Your DRA-LX2's HAL can't: every 10 ms of audio took ~14 ms to
+  deliver, so the mic thread fell permanently behind, the pipeline starved,
+  the sink drained.
+- **The fix moves the resampling onto our side.** The SCO route now opens
+  the capture at the link's **native rate** — 16 kHz first, 8 kHz if that
+  cannot be constructed — and a ~100 ms **probe** right after
+  StartRecording times the actual delivery; a rate that cannot sustain real
+  time (the failure the report caught ran at 1.4× real time) is demoted to
+  the next native rate *before the pipeline ever reads*. The adapter then
+  resamples capture-domain frames to the 48 kHz contract itself with a new
+  Core `LinearUpsampler` (exact integer-ratio linear interpolation) — a few
+  multiplies per frame on a thread with 10 ms of slack per burst, replacing
+  a real-time HAL dependency with code we control and can test. The probe
+  logs its verdict, so the next report says in one line which rate won and
+  how fast it delivered.
+- **The wired and built-in routes are untouched**: full-band 48 kHz
+  capture, byte-identical log lines. The probe and reopen machinery only
+  runs on the SCO route.
+- **One honest trade-off, inherent to Bluetooth.** A SCO mic is an 8/16 kHz
+  device — the capture path over Bluetooth carries voice-band audio no
+  matter who resamples. That is the same bandwidth every phone call uses,
+  and it is what your headset's mic physically sends; the wired headset mic
+  path remains full-band. If you ever want full-band capture on the
+  Bluetooth headset, the A2DP-direction is a different product decision —
+  say the word and it gets scoped.
+- **Tests +9 → 279**: the upsampler's ratio contract, ramp exactness,
+  constant-signal pass-through, chunk-vs-whole identity (the feed is per
+  10 ms read), the priming offset, Reset semantics and the rejected-rate
+  guards. The shim harness now compiles the **real** `AndroidAudioSource.cs`
+  against stubbed Android.Media surfaces — Android-head edits get a compile
+  gate before they reach your machine, not only on it.
+
+## On-device trial for patch 27
+
+1. Wired headset session, Release, `adb logcat -s echo`: identical to the
+   report's healthy sessions — no `sco probe` lines, pace 98–101 %,
+   underruns 0.
+2. Bluetooth headset (soundcore Q11i), Stop → Start: expect
+   `sco probe · 16000 Hz: 1600 frames in ~100 ms · nominal 100 ms · ok`
+   then `mic started · AudioRecord 16000 Hz mono PCM16 → 48000 Hz (×3) ·
+   route BluetoothSco`, and then the real verdict: **pace 98–101 % on every
+   5 s line, sink underruns standing still, audio smooth at high volume**.
+3. If the probe demotes: `sco probe · 16000 Hz … slow` → reopen at 8 kHz →
+   `AudioRecord 8000 Hz mono PCM16 → 48000 Hz (×6)`. Either end state is a
+   working session; paste the probe lines and the pace lines either way —
+   they decide whether the HAL needed the fallback and whether the SCO
+   *output* path (still 48 kHz, sink-side) shows any residual cost in the
+   burst profile's `write` field.
 
 ## Patch 26 — device report round: the headset mic, finally
 
