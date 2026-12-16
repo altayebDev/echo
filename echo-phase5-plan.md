@@ -135,6 +135,29 @@ by an on-device trial before the next one starts.
 > whole Phase 5 list is now shipped; next: field trials of 5.2–5.4, then
 > the user's own profiles against the real noise and howl.
 >
+> **Status update (patch 28, eleventh device report).** The report's verdict
+> on the Bluetooth session — "I don't think the bluetooth's mic is working
+> properly, at (may be early) phase 4 it was working better" — broke the
+> patch 27 probe two ways, and the logcat proved both. First, both probes
+> timed their reads while the freshly activated eSCO link was still settling
+> (16 kHz measured ×2.66, 8 kHz ×7.2 — the session's settled 73 % agreed
+> with neither). Second, the total-failure fallback kept the LAST candidate,
+> not the best-measured one, so 8 kHz — the probe's own worst measurement —
+> won by default: pace pinned at 70-73 %, ring 0/8192 throughout, 841 ring
+> starves and 2097 sink underruns by stop. And the settled delivery number
+> matched the previous report's 48 kHz-over-SCO session (71 % ≈ 73 %) at a
+> different rate with a different resampler owner — the deficit follows the
+> PIN, not the rate. Patch 28 makes the SCO open a candidate matrix: 16 kHz
+> pinned → 8 kHz pinned → 48 kHz pinned → 48 kHz UNPINNED (the Phase 4 head,
+> capture through the platform's voice-call chain), each measured after a
+> warm-up drain that absorbs the settle backlog; first real-time candidate
+> wins outright, best-measured otherwise; the winner is remembered per
+> process so later starts skip the tour. TryOpenRecord/CloseRecord split
+> OpenRecord so a probe failure can no longer tear down the routing (or end
+> the session). New Core `MicDeliveryMeter` + `IMicDeliveryTelemetry`: the
+> pace line now carries the source's own verdict — `mic 5874/8000 fps (73%)`
+> — so the next report diagnoses itself. Suite 289/289 (+10).
+>
 > **Status update (patch 27, tenth device report).** Patch 26's SCO input
 > pinning exposed the HFP link's real bandwidth: the soundcore Q11i session
 > started healthy — `mic pinned to BluetoothSco · soundcore Q11i`, route
@@ -432,7 +455,10 @@ classifier to "loud", which is correct behavior but confounds the test.
    per-device variance, platform AGC fighting our gain staging — hence an
    experiment toggle, never a default. (Patch 11 already enables the
    *effect-level* AEC on the speaker route; this is the deeper
-   processing-chain variant.)
+   processing-chain variant.) Patch 28's unpinned SCO candidate already rides
+   the same chain's *routing* (mode + communication device, no device pin);
+   this item would additionally swap the capture *source* — a different,
+   deeper lever for the devices the candidate matrix still cannot satisfy.
 3. **Explicitly out of scope:** true adaptive feedback cancellation
    (frequency-shifting / correlation-driven adaptive filters) —
    hearing-aid-grade DSP, far beyond the project's scope.

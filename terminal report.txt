@@ -1,42 +1,42 @@
-❯ git apply --check echo-patch27-device-report-sco-native-capture-rate.patch
-❯ git apply echo-patch27-device-report-sco-native-capture-rate.patch
+❯ git apply --check echo-patch28-device-report-sco-candidate-matrix.patch
+❯ git apply echo-patch28-device-report-sco-candidate-matrix.patch
 ❯ dotnet test
-Restore complete (7.6s)
-  Echo.Core net10.0 succeeded with 5 warning(s) (25.6s) → src/Echo.Core/bin/Debug/net10.0/Echo.Core.dll
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(493,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
+Restore complete (7.3s)
+  Echo.Core net10.0 succeeded with 5 warning(s) (22.7s) → src/Echo.Core/bin/Debug/net10.0/Echo.Core.dll
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/NativeWaveFormat.cs(59,19): warning CA1711: Either replace the suffix 'Ex' in type name NativeWaveFormatEx with the suggested numeric alternate '2' or provide a more meaningful suffix that distinguishes it from the type it replaces (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1711)
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(159,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(493,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Downmix.cs(25,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Downmix.cs(54,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
-  Echo.Core.Tests net10.0 succeeded with 3 warning(s) (9.0s) → tests/Echo.Core.Tests/bin/Debug/net10.0/Echo.Core.Tests.dll
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(159,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
+  Echo.Core.Tests net10.0 succeeded with 3 warning(s) (10.3s) → tests/Echo.Core.Tests/bin/Debug/net10.0/Echo.Core.Tests.dll
     /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/HomeViewModelTests.cs(50,45): warning CA1805: Member 'Connected' is explicitly initialized to its default value (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1805)
     /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(151,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
     /home/home1/Documents/RiderProjects/echo/tests/Echo.Core.Tests/PrescriptionTests.cs(166,22): warning CA1861: Prefer 'static readonly' fields over constant array arguments if the called method is called repeatedly and is not mutating the passed array (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1861)
-[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.1+bf6400fd51 (64-bit .NET 10.0.15)
-[xUnit.net 00:00:00.27]   Discovering: Echo.Core.Tests
-[xUnit.net 00:00:00.51]   Discovered:  Echo.Core.Tests
-[xUnit.net 00:00:00.66]   Starting:    Echo.Core.Tests
-[xUnit.net 00:00:14.38]   Finished:    Echo.Core.Tests
-  Echo.Core.Tests test net10.0 succeeded (16.9s)
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v3.1.1+bf6400fd51 (64-bit .NET 10.0.15)
+[xUnit.net 00:00:00.36]   Discovering: Echo.Core.Tests
+[xUnit.net 00:00:00.64]   Discovered:  Echo.Core.Tests
+[xUnit.net 00:00:00.82]   Starting:    Echo.Core.Tests
+[xUnit.net 00:00:13.36]   Finished:    Echo.Core.Tests
+  Echo.Core.Tests test net10.0 succeeded (15.9s)
 
-Test summary: total: 279, failed: 0, succeeded: 279, skipped: 0, duration: 16.8s
-Build succeeded with 8 warning(s) in 61.7s
+Test summary: total: 289, failed: 0, succeeded: 289, skipped: 0, duration: 15.9s
+Build succeeded with 8 warning(s) in 57.2s
 ❯ dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
-  Echo.Core net10.0 succeeded with 5 warning(s) (6.0s) → src/Echo.Core/bin/Release/net10.0/Echo.Core.dll
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(493,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
+  Echo.Core net10.0 succeeded with 5 warning(s) (5.5s) → src/Echo.Core/bin/Release/net10.0/Echo.Core.dll
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/NativeWaveFormat.cs(59,19): warning CA1711: Either replace the suffix 'Ex' in type name NativeWaveFormatEx with the suggested numeric alternate '2' or provide a more meaningful suffix that distinguishes it from the type it replaces (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1711)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(493,21): warning CA1710: Rename Echo.Core.Audio.Pipeline.HowlGuardEvent to end in 'EventArgs' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1710)
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Downmix.cs(25,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Downmix.cs(54,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
     /home/home1/Documents/RiderProjects/echo/src/Echo.Core/Audio/Pipeline/FeedbackSuppressorStage.cs(159,9): warning CA1512: Use 'ArgumentOutOfRangeException.ThrowIfLessThan' instead of explicitly throwing a new exception instance (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1512)
-  Echo net10.0 succeeded (8.3s) → src/Echo/bin/Release/net10.0/Echo.dll
-  Echo.Core net10.0 succeeded (1.0s) → src/Echo.Core/bin/Release/net10.0/Echo.Core.dll
-  Echo net10.0 succeeded (0.4s) → src/Echo/bin/Release/net10.0/Echo.dll
-  Echo.Android net10.0-android succeeded with 3 warning(s) (148.0s) → src/Echo.Android/bin/Release/net10.0-android/Echo.Android.dll
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(475,13): warning CA1422: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.StartBluetoothSco()' is obsoleted on: 'Android' 34.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1422)
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(497,18): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.SetCommunicationDevice(AudioDeviceInfo)' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
-    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(504,21): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.CommunicationDevice' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
+  Echo net10.0 succeeded (5.4s) → src/Echo/bin/Release/net10.0/Echo.dll
+  Echo.Core net10.0 succeeded (1.5s) → src/Echo.Core/bin/Release/net10.0/Echo.Core.dll
+  Echo net10.0 succeeded (0.9s) → src/Echo/bin/Release/net10.0/Echo.dll
+  Echo.Android net10.0-android succeeded with 3 warning(s) (121.1s) → src/Echo.Android/bin/Release/net10.0-android/Echo.Android.dll
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(635,13): warning CA1422: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.StartBluetoothSco()' is obsoleted on: 'Android' 34.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1422)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(664,21): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.CommunicationDevice' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
+    /home/home1/Documents/RiderProjects/echo/src/Echo.Android/Audio/AndroidAudioSource.cs(657,18): warning CA1416: This call site is reachable on: 'Android' 23.0 and later. 'AudioManager.SetCommunicationDevice(AudioDeviceInfo)' is only supported on: 'android' 31.0 and later. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416)
 
-Build succeeded with 8 warning(s) in 267.0s
+Build succeeded with 8 warning(s) in 231.9s
 ❯ adb logcat -s echo
 logctl_get: open '/dev/hwlog_switch' fail -1, 13. Permission denied
 
@@ -44,159 +44,278 @@ Note: log switch off, only log_main and log_events will have logs!
 --------- beginning of main
 --------- beginning of system
 --------- beginning of crash
-12-16 10:26:24.697 26227 26227 I echo    : [echo] media button session active
-12-16 10:27:45.539 26227 26227 I echo    : [echo] headset started · AudioTrack 48000 Hz mono PCM16 · buffer 16416 B (8208 frames) · plays after 2880 frames queued
-12-16 10:27:45.545 26227 26227 I echo    : [echo] route: wired headphones · phone mic (no headset mic on the cable)
-12-16 10:27:45.640 26227 26227 I echo    : [echo] mic pinned to BuiltinMic · DRA-LX2
-12-16 10:27:45.743 26227 26227 I echo    : [echo] mic started · AudioRecord 48000 Hz mono PCM16 · buffer 11520 B · route WiredHeadphones
-12-16 10:27:46.183 26227 27786 I echo    : [echo] playback started · 2880 frames (60 ms) pre-queued
-12-16 10:27:47.818 26227 27786 I echo    : [echo] howl guard: notch planted @ 5953 Hz · active notches 1
-12-16 10:27:48.342 26227 27786 I echo    : [echo] howl guard: notch planted @ 3984 Hz · active notches 2
-12-16 10:27:50.280 26227 27786 I echo    : [echo] howl guard: notch planted @ 3047 Hz · active notches 3
-12-16 10:27:50.946 26227 27786 I echo    : [echo] pipeline pace: 45427 frames/s (94%) · ring 5312/8192 · sink buffered ~2017/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.03, EqualizerStage 0.72, CompressorStage 1.24, GainStage 0.06, FeedbackSuppressorStage 1.46, SoftLimiterStage 0.45, write 6.41 ms/burst
-12-16 10:27:51.405 26227 27786 I echo    : [echo] howl guard: notch released @ 6234 Hz · active notches 2
-12-16 10:27:51.692 26227 27786 I echo    : [echo] howl guard: notch planted @ 5953 Hz · active notches 3
-12-16 10:27:51.893 26227 27786 I echo    : [echo] howl guard: notch planted @ 3703 Hz · active notches 4
-12-16 10:27:52.124 26227 27786 I echo    : [echo] howl guard: notch released @ 3047 Hz · active notches 3
-12-16 10:27:52.872 26227 27786 I echo    : [echo] howl guard: notch released @ 3938 Hz · active notches 2
-12-16 10:27:53.147 26227 27786 I echo    : [echo] howl guard: notch planted @ 234 Hz · active notches 3
-12-16 10:27:53.230 26227 27786 I echo    : [echo] howl guard: notch planted @ 3047 Hz · active notches 4
-12-16 10:27:53.667 26227 27786 I echo    : [echo] howl guard: notch released @ 3703 Hz · active notches 3
-12-16 10:27:55.252 26227 27786 I echo    : [echo] howl guard: notch planted @ 4031 Hz · active notches 4
-12-16 10:27:55.364 26227 27786 I echo    : [echo] howl guard: notch released @ 5953 Hz · active notches 3
-12-16 10:27:55.404 26227 27786 I echo    : [echo] howl guard: notch released @ 3047 Hz · active notches 2
-12-16 10:27:55.948 26227 27786 I echo    : [echo] pipeline pace: 48569 frames/s (101%) · ring 4320/8192 · sink buffered ~3593/8208 frames · sink underruns 0 · burst profile: wait 0.01, ring 0.01, AmbientClassifierStage 0.03, EqualizerStage 0.79, CompressorStage 1.35, GainStage 0.07, FeedbackSuppressorStage 1.57, SoftLimiterStage 0.52, write 5.50 ms/burst
-12-16 10:27:56.264 26227 27786 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 3
-12-16 10:27:57.791 26227 27786 I echo    : [echo] howl guard: notch planted @ 6000 Hz · active notches 4
-12-16 10:27:58.139 26227 27786 I echo    : [echo] howl guard: notch released @ 3984 Hz · active notches 3
-12-16 10:28:00.519 26227 27786 I echo    : [echo] howl guard: notch planted @ 3984 Hz · active notches 4
-12-16 10:28:00.683 26227 27786 I echo    : [echo] howl guard: notch released @ 5953 Hz · active notches 3
-12-16 10:28:00.952 26227 27786 I echo    : [echo] pipeline pace: 48081 frames/s (100%) · ring 3840/8192 · sink buffered ~3921/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.03, EqualizerStage 0.76, CompressorStage 1.22, GainStage 0.06, FeedbackSuppressorStage 1.56, SoftLimiterStage 0.49, write 5.82 ms/burst
-12-16 10:28:02.562 26227 27786 I echo    : [echo] howl guard: notch planted @ 5953 Hz · active notches 4
-12-16 10:28:04.752 26227 27786 I echo    : [echo] howl guard: notch planted @ 3984 Hz · active notches 5
-12-16 10:28:04.909 26227 27786 I echo    : [echo] howl guard: notch planted @ 3047 Hz · active notches 6
-12-16 10:28:05.246 26227 27786 I echo    : [echo] howl guard: notch released @ 281 Hz · active notches 5
-12-16 10:28:06.028 26227 27786 I echo    : [echo] pipeline pace: 47856 frames/s (99%) · ring 4800/8192 · sink buffered ~3162/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.02, EqualizerStage 0.67, CompressorStage 1.18, GainStage 0.07, FeedbackSuppressorStage 1.39, SoftLimiterStage 0.47, write 6.20 ms/burst
-12-16 10:28:06.633 26227 27786 I echo    : [echo] howl guard: notch released @ 3984 Hz · active notches 4
-12-16 10:28:06.633 26227 27786 I echo    : [echo] howl guard: notch released @ 3984 Hz · active notches 3
-12-16 10:28:07.033 26227 27786 I echo    : [echo] howl guard: notch released @ 3047 Hz · active notches 2
-12-16 10:28:07.178 26227 27786 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 3
-12-16 10:28:08.829 26227 27786 I echo    : [echo] howl guard: notch planted @ 3984 Hz · active notches 4
-12-16 10:28:08.857 26227 27786 I echo    : [echo] howl guard: notch released @ 6047 Hz · active notches 3
-12-16 10:28:11.016 26227 27786 I echo    : [echo] howl guard: notch planted @ 6000 Hz · active notches 4
-12-16 10:28:11.030 26227 27786 I echo    : [echo] pipeline pace: 48558 frames/s (101%) · ring 1920/8192 · sink buffered ~5904/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.03, EqualizerStage 0.76, CompressorStage 1.35, GainStage 0.07, FeedbackSuppressorStage 1.58, SoftLimiterStage 0.54, write 5.52 ms/burst
-12-16 10:28:12.051 26227 27786 I echo    : [echo] howl guard: notch released @ 3703 Hz · active notches 3
-12-16 10:28:12.413 26227 27786 I echo    : [echo] howl guard: notch planted @ 4172 Hz · active notches 4
-12-16 10:28:12.721 26227 27786 I echo    : [echo] howl guard: notch planted @ 4172 Hz · active notches 5
-12-16 10:28:13.007 26227 27786 I echo    : [echo] howl guard: notch planted @ 4172 Hz · active notches 6
-12-16 10:28:14.744 26227 27786 I echo    : [echo] howl guard: notch released @ 3984 Hz · active notches 5
-12-16 10:28:14.744 26227 27786 I echo    : [echo] howl guard: notch released @ 3984 Hz · active notches 4
-12-16 10:28:14.744 26227 27786 I echo    : [echo] howl guard: notch released @ 3984 Hz · active notches 3
-12-16 10:28:15.372 26227 27786 I echo    : [echo] howl guard: notch planted @ 3703 Hz · active notches 4
-12-16 10:28:15.683 26227 27786 I echo    : [echo] howl guard: notch released @ 5859 Hz · active notches 3
-12-16 10:28:16.048 26227 27786 I echo    : [echo] pipeline pace: 47452 frames/s (98%) · ring 4800/8192 · sink buffered ~3138/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.03, EqualizerStage 0.86, CompressorStage 1.50, GainStage 0.08, FeedbackSuppressorStage 1.81, SoftLimiterStage 0.60, write 5.20 ms/burst
-12-16 10:28:17.400 26227 27786 I echo    : [echo] howl guard: notch planted @ 3141 Hz · active notches 4
-12-16 10:28:17.812 26227 27786 I echo    : [echo] howl guard: notch planted @ 3516 Hz · active notches 5
-12-16 10:28:18.003 26227 27786 I echo    : [echo] howl guard: notch released @ 3797 Hz · active notches 4
-12-16 10:28:18.685 26227 27786 I echo    : [echo] howl guard: notch released @ 234 Hz · active notches 3
-12-16 10:28:19.250 26227 27786 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 4
-12-16 10:28:19.384 26227 27786 I echo    : [echo] howl guard: notch planted @ 3891 Hz · active notches 5
-12-16 10:28:19.939 26227 27786 I echo    : [echo] howl guard: notch released @ 3562 Hz · active notches 4
-12-16 10:28:21.196 26227 27786 I echo    : [echo] pipeline pace: 47561 frames/s (99%) · ring 6720/8192 · sink buffered ~852/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.04, EqualizerStage 0.97, CompressorStage 1.65, GainStage 0.09, FeedbackSuppressorStage 1.96, SoftLimiterStage 0.66, write 4.69 ms/burst
-12-16 10:28:21.921 26227 27786 I echo    : [echo] howl guard: notch released @ 3141 Hz · active notches 3
-12-16 10:28:22.341 26227 27786 I echo    : [echo] howl guard: notch released @ 6000 Hz · active notches 2
-12-16 10:28:22.862 26227 27786 I echo    : [echo] howl guard: notch planted @ 4078 Hz · active notches 3
-12-16 10:28:23.442 26227 27786 I echo    : [echo] howl guard: notch planted @ 3516 Hz · active notches 4
-12-16 10:28:24.046 26227 27786 I echo    : [echo] howl guard: notch planted @ 5578 Hz · active notches 5
-12-16 10:28:24.173 26227 27786 I echo    : [echo] howl guard: notch planted @ 3141 Hz · active notches 6
-12-16 10:28:24.381 26227 27786 I echo    : [echo] howl guard: notch released @ 3797 Hz · active notches 5
-12-16 10:28:24.998 26227 27786 I echo    : [echo] howl guard: notch released @ 4125 Hz · active notches 4
-12-16 10:28:25.278 26227 27786 I echo    : [echo] howl guard: notch released @ 3516 Hz · active notches 3
-12-16 10:28:25.281 26227 27786 I echo    : [echo] howl guard: notch planted @ 3891 Hz · active notches 4
-12-16 10:28:26.110 26227 27786 I echo    : [echo] howl guard: notch released @ 5578 Hz · active notches 3
-12-16 10:28:26.251 26227 27786 I echo    : [echo] howl guard: notch planted @ 6000 Hz · active notches 4
-12-16 10:28:26.252 26227 27786 I echo    : [echo] pipeline pace: 48419 frames/s (100%) · ring 4800/8192 · sink buffered ~2933/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.03, EqualizerStage 0.85, CompressorStage 1.45, GainStage 0.08, FeedbackSuppressorStage 1.74, SoftLimiterStage 0.57, write 5.14 ms/burst
-12-16 10:28:27.523 26227 27786 I echo    : [echo] howl guard: notch released @ 3797 Hz · active notches 3
-12-16 10:28:27.894 26227 27786 I echo    : [echo] howl guard: notch planted @ 2859 Hz · active notches 4
-12-16 10:28:28.171 26227 27786 I echo    : [echo] howl guard: notch released @ 3141 Hz · active notches 3
-12-16 10:28:28.354 26227 27786 I echo    : [echo] howl guard: notch planted @ 3609 Hz · active notches 4
-12-16 10:28:29.405 26227 27786 I echo    : [echo] howl guard: notch planted @ 3609 Hz · active notches 5
-12-16 10:28:30.821 26227 27786 I echo    : [echo] howl guard: notch released @ 5953 Hz · active notches 4
-12-16 10:28:30.898 26227 27786 I echo    : [echo] howl guard: notch planted @ 5578 Hz · active notches 5
-12-16 10:28:31.042 26227 27786 I echo    : [echo] howl guard: notch planted @ 3891 Hz · active notches 6
-12-16 10:28:31.228 26227 27786 I echo    : [echo] howl guard: notch released @ 3609 Hz · active notches 5
-12-16 10:28:31.228 26227 27786 I echo    : [echo] howl guard: notch released @ 3609 Hz · active notches 4
-12-16 10:28:31.434 26227 27786 I echo    : [echo] pipeline pace: 47615 frames/s (99%) · ring 6720/8192 · sink buffered ~916/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.04, EqualizerStage 1.03, CompressorStage 1.77, GainStage 0.09, FeedbackSuppressorStage 2.10, SoftLimiterStage 0.70, write 4.32 ms/burst
-12-16 10:28:31.966 26227 27786 I echo    : [echo] howl guard: notch released @ 2812 Hz · active notches 3
-12-16 10:28:32.012 26227 27786 I echo    : [echo] howl guard: notch planted @ 3141 Hz · active notches 4
-12-16 10:28:32.150 26227 27786 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 5
-12-16 10:28:32.965 26227 27786 I echo    : [echo] howl guard: notch released @ 5578 Hz · active notches 4
-12-16 10:28:33.221 26227 27786 I echo    : [echo] howl guard: notch released @ 3891 Hz · active notches 3
-12-16 10:28:34.300 26227 27786 I echo    : [echo] howl guard: notch released @ 3141 Hz · active notches 2
-12-16 10:28:34.609 26227 27786 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 1
-12-16 10:28:35.197 26227 27786 I echo    : [echo] howl guard: notch released @ 6000 Hz · active notches 0
-12-16 10:28:36.597 26227 27786 I echo    : [echo] pipeline pace: 48071 frames/s (100%) · ring 6240/8192 · sink buffered ~1246/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.03, EqualizerStage 0.84, CompressorStage 1.47, GainStage 0.08, FeedbackSuppressorStage 1.67, SoftLimiterStage 0.58, write 5.27 ms/burst
-12-16 10:28:38.051 26227 27786 I echo    : [echo] howl guard: notch planted @ 3797 Hz · active notches 1
-12-16 10:28:39.258 26227 27786 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 2
-12-16 10:28:41.167 26227 27786 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 3
-12-16 10:28:41.254 26227 27786 I echo    : [echo] howl guard: notch released @ 3844 Hz · active notches 2
-12-16 10:28:41.647 26227 27786 I echo    : [echo] pipeline pace: 48395 frames/s (100%) · ring 4800/8192 · sink buffered ~3194/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.04, EqualizerStage 1.00, CompressorStage 1.75, GainStage 0.09, FeedbackSuppressorStage 1.89, SoftLimiterStage 0.67, write 4.44 ms/burst
-12-16 10:28:42.915 26227 27786 I echo    : [echo] howl guard: notch released @ 5859 Hz · active notches 1
-12-16 10:28:43.093 26227 27786 I echo    : [echo] howl guard: notch planted @ 3094 Hz · active notches 2
-12-16 10:28:44.608 26227 27786 I echo    : [echo] howl guard: notch planted @ 3750 Hz · active notches 3
-12-16 10:28:45.267 26227 27786 I echo    : [echo] howl guard: notch released @ 3141 Hz · active notches 2
-12-16 10:28:45.474 26227 27786 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 3
-12-16 10:28:46.257 26227 27786 I echo    : [echo] howl guard: notch released @ 3750 Hz · active notches 2
-12-16 10:28:46.379 26227 27786 I echo    : [echo] howl guard: notch released @ 562 Hz · active notches 1
-12-16 10:28:46.650 26227 27786 I echo    : [echo] pipeline pace: 47970 frames/s (99%) · ring 4800/8192 · sink buffered ~3022/8208 frames · sink underruns 0 · burst profile: wait 0.00, ring 0.01, AmbientClassifierStage 0.04, EqualizerStage 0.88, CompressorStage 1.55, GainStage 0.08, FeedbackSuppressorStage 1.76, SoftLimiterStage 0.60, write 5.06 ms/burst
-12-16 10:28:47.202 26227 26227 I echo    : [echo] pipeline stopped · frames 2933792 · ring overruns 13 · ring starves 0 · sink underruns 0
-12-16 10:28:47.274 26227 26227 I echo    : [echo] mic stopped · device-side overruns: 0
-12-16 10:28:47.304 26227 26227 I echo    : [echo] headset stopped · underruns: 1
-12-16 10:29:15.288 26227 26227 I echo    : [echo] headset started · AudioTrack 48000 Hz mono PCM16 · buffer 93984 B (46992 frames) · plays after 2880 frames queued
-12-16 10:29:15.380 26227 26227 I echo    : [echo] bluetooth SCO input device will be pinned
-12-16 10:29:15.400 26227 26227 I echo    : [echo] mic pinned to BluetoothSco · soundcore Q11i
-12-16 10:29:15.722 26227 26227 I echo    : [echo] sco probe · 16000 Hz: 1600 frames in 266.0 ms · nominal 100.0 ms · slow
-12-16 10:29:15.724 26227 26227 W echo    : [echo] sco probe · 16000 Hz delivers under real time — the HAL resampler is the bottleneck
-12-16 10:29:15.865 26227 26227 I echo    : [echo] mic pinned to BluetoothSco · soundcore Q11i
-12-16 10:29:16.643 26227 26227 I echo    : [echo] sco probe · 8000 Hz: 800 frames in 720.0 ms · nominal 100.0 ms · slow
-12-16 10:29:16.644 26227 26227 W echo    : [echo] sco probe · 8000 Hz delivers under real time — the HAL resampler is the bottleneck
-12-16 10:29:16.644 26227 26227 W echo    : [echo] sco capture · no native rate sustained real time — keeping 8000 Hz, in-app resampling absorbs the rest
-12-16 10:29:16.654 26227 26227 I echo    : [echo] mic started · AudioRecord 8000 Hz mono PCM16 → 48000 Hz (×6) · buffer 1920 B · route BluetoothSco
-12-16 10:29:16.711 26227 29407 I echo    : [echo] playback started · 2880 frames (60 ms) pre-queued
-12-16 10:29:16.865 26227 29407 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 2
-12-16 10:29:20.383 26227 29407 I echo    : [echo] howl guard: notch released @ 234 Hz · active notches 1
-12-16 10:29:21.753 26227 29407 I echo    : [echo] pipeline pace: 35246 frames/s (73%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 32 · burst profile: wait 7.06, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.65, CompressorStage 0.93, GainStage 0.07, FeedbackSuppressorStage 1.28, SoftLimiterStage 0.31, write 1.88 ms/burst
-12-16 10:29:23.106 26227 29407 I echo    : [echo] howl guard: notch released @ 5953 Hz · active notches 0
-12-16 10:29:26.772 26227 29407 I echo    : [echo] pipeline pace: 34435 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 151 · burst profile: wait 8.59, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.81, CompressorStage 1.10, GainStage 0.07, FeedbackSuppressorStage 1.50, SoftLimiterStage 0.49, write 0.18 ms/burst
-12-16 10:29:31.090 26227 29407 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
-12-16 10:29:31.837 26227 29407 I echo    : [echo] pipeline pace: 34687 frames/s (72%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 259 · burst profile: wait 9.24, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.64, CompressorStage 0.91, GainStage 0.06, FeedbackSuppressorStage 1.23, SoftLimiterStage 0.42, write 0.18 ms/burst
-12-16 10:29:36.711 26227 29407 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 0
-12-16 10:29:36.840 26227 29407 I echo    : [echo] pipeline pace: 33965 frames/s (70%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 365 · burst profile: wait 8.97, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.57, CompressorStage 0.79, GainStage 0.05, FeedbackSuppressorStage 1.17, SoftLimiterStage 0.37, write 0.18 ms/burst
-12-16 10:29:41.922 26227 29407 I echo    : [echo] pipeline pace: 35142 frames/s (73%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 472 · burst profile: wait 8.82, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.64, CompressorStage 0.95, GainStage 0.06, FeedbackSuppressorStage 1.17, SoftLimiterStage 0.43, write 0.18 ms/burst
-12-16 10:29:42.844 26227 29407 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
-12-16 10:29:44.521 26227 29407 I echo    : [echo] howl guard: notch planted @ 3328 Hz · active notches 2
-12-16 10:29:44.521 26227 29407 I echo    : [echo] howl guard: notch planted @ 4688 Hz · active notches 3
-12-16 10:29:46.967 26227 29407 I echo    : [echo] pipeline pace: 34257 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 587 · burst profile: wait 8.53, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.66, CompressorStage 1.00, GainStage 0.06, FeedbackSuppressorStage 1.38, SoftLimiterStage 0.45, write 0.18 ms/burst
-12-16 10:29:47.754 26227 29407 I echo    : [echo] howl guard: notch released @ 3375 Hz · active notches 2
-12-16 10:29:47.754 26227 29407 I echo    : [echo] howl guard: notch released @ 4641 Hz · active notches 1
-12-16 10:29:51.999 26227 29407 I echo    : [echo] pipeline pace: 34342 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 700 · burst profile: wait 8.65, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.79, CompressorStage 1.23, GainStage 0.08, FeedbackSuppressorStage 1.62, SoftLimiterStage 0.52, write 0.17 ms/burst
-12-16 10:29:57.042 26227 29407 I echo    : [echo] pipeline pace: 34849 frames/s (72%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 815 · burst profile: wait 9.15, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.69, CompressorStage 1.24, GainStage 0.07, FeedbackSuppressorStage 1.39, SoftLimiterStage 0.47, write 0.16 ms/burst
-12-16 10:30:00.884 26227 29407 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 0
-12-16 10:30:02.092 26227 29407 I echo    : [echo] pipeline pace: 34224 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 926 · burst profile: wait 9.00, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.73, CompressorStage 1.07, GainStage 0.07, FeedbackSuppressorStage 1.36, SoftLimiterStage 0.46, write 0.18 ms/burst
-12-16 10:30:07.129 26227 29407 I echo    : [echo] pipeline pace: 34882 frames/s (72%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1043 · burst profile: wait 8.59, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.86, CompressorStage 1.10, GainStage 0.07, FeedbackSuppressorStage 1.46, SoftLimiterStage 0.63, write 0.17 ms/burst
-12-16 10:30:11.496 26227 29407 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 1
-12-16 10:30:12.189 26227 29407 I echo    : [echo] pipeline pace: 34154 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1163 · burst profile: wait 8.88, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.76, CompressorStage 1.09, GainStage 0.07, FeedbackSuppressorStage 1.38, SoftLimiterStage 0.52, write 0.18 ms/burst
-12-16 10:30:17.282 26227 29407 I echo    : [echo] pipeline pace: 34500 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1283 · burst profile: wait 9.26, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.75, CompressorStage 1.02, GainStage 0.07, FeedbackSuppressorStage 1.52, SoftLimiterStage 0.52, write 0.17 ms/burst
-12-16 10:30:20.988 26227 29407 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 2
-12-16 10:30:22.386 26227 29407 I echo    : [echo] pipeline pace: 34424 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1410 · burst profile: wait 8.37, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.86, CompressorStage 1.22, GainStage 0.07, FeedbackSuppressorStage 1.77, SoftLimiterStage 0.58, write 0.18 ms/burst
-12-16 10:30:27.481 26227 29407 I echo    : [echo] pipeline pace: 34483 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1536 · burst profile: wait 7.17, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.99, CompressorStage 1.43, GainStage 0.09, FeedbackSuppressorStage 2.00, SoftLimiterStage 0.62, write 0.18 ms/burst
-12-16 10:30:28.516 26227 29407 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 1
-12-16 10:30:32.523 26227 29407 I echo    : [echo] pipeline pace: 34370 frames/s (71%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1662 · burst profile: wait 8.74, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.73, CompressorStage 1.05, GainStage 0.06, FeedbackSuppressorStage 1.48, SoftLimiterStage 0.55, write 0.17 ms/burst
-12-16 10:30:37.527 26227 29407 I echo    : [echo] pipeline pace: 35017 frames/s (72%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1773 · burst profile: wait 7.33, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.82, CompressorStage 1.15, GainStage 0.07, FeedbackSuppressorStage 1.64, SoftLimiterStage 0.53, write 0.17 ms/burst
-12-16 10:30:42.538 26227 29407 I echo    : [echo] pipeline pace: 34493 frames/s (71%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1888 · burst profile: wait 8.13, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.04, CompressorStage 1.38, GainStage 0.09, FeedbackSuppressorStage 2.08, SoftLimiterStage 0.66, write 0.19 ms/burst
-12-16 10:30:46.283 26227 29407 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 2
-12-16 10:30:47.611 26227 29407 I echo    : [echo] pipeline pace: 34067 frames/s (70%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 2000 · burst profile: wait 7.62, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.85, CompressorStage 1.11, GainStage 0.07, FeedbackSuppressorStage 1.68, SoftLimiterStage 0.55, write 0.19 ms/burst
-12-16 10:30:51.285 26227 29407 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 1
-12-16 10:30:51.388 26227 26227 I echo    : [echo] pipeline stopped · frames 6203547 · ring overruns 32 · ring starves 841 · sink underruns 2097
-12-16 10:30:51.522 26227 26227 I echo    : [echo] mic stopped · device-side overruns: 0
-12-16 10:30:51.724 26227 26227 I echo    : [echo] headset stopped · underruns: 2097
+12-16 13:50:12.651 17368 17368 I echo    : [echo] media button session active
+12-16 13:50:44.826 17368 17368 I echo    : [echo] headset started · AudioTrack 48000 Hz mono PCM16 · buffer 93984 B (46992 frames) · plays after 2880 frames queued
+12-16 13:50:44.895 17368 17368 I echo    : [echo] bluetooth SCO input device will be pinned
+12-16 13:50:44.992 17368 17368 I echo    : [echo] mic pinned to BluetoothSco · soundcore Q11i
+12-16 13:50:46.103 17368 17368 I echo    : [echo] sco probe · 16000 Hz pinned · 1280 frames in 320 ms · nominal 80 ms · ×4.00 · slow
+12-16 13:50:46.364 17368 17368 I echo    : [echo] mic pinned to BluetoothSco · soundcore Q11i
+12-16 13:50:47.079 17368 17368 I echo    : [echo] sco probe · 8000 Hz pinned · 640 frames in 326 ms · nominal 80 ms · ×4.08 · slow
+12-16 13:50:47.497 17368 17368 I echo    : [echo] mic pinned to BluetoothSco · soundcore Q11i
+12-16 13:50:48.218 17368 17368 I echo    : [echo] sco probe · 48000 Hz pinned · 3840 frames in 330 ms · nominal 80 ms · ×4.12 · slow
+12-16 13:50:48.661 17368 17368 I echo    : [echo] record left unpinned · capture rides the platform's voice-call routing (Phase 4 behavior)
+12-16 13:50:49.367 17368 17368 I echo    : [echo] sco probe · 48000 Hz voice-chain · 3840 frames in 330 ms · nominal 80 ms · ×4.12 · slow
+12-16 13:50:49.848 17368 17368 I echo    : [echo] mic pinned to BluetoothSco · soundcore Q11i
+12-16 13:50:49.887 17368 17368 W echo    : [echo] sco capture · no candidate sustained real time — keeping 16000 Hz pinned · best delivery ×4.00 (25% of real time) — audio will gap; a wired headset, or the phone mic in Settings, avoids this
+12-16 13:50:49.918 17368 17368 I echo    : [echo] mic started · AudioRecord 16000 Hz mono PCM16 → 48000 Hz (×3) · buffer 3840 B · route BluetoothSco
+12-16 13:50:50.652 17368 17586 I echo    : [echo] playback started · 2880 frames (60 ms) pre-queued
+12-16 13:50:55.004 17368 17586 I echo    : [echo] pipeline pace: 38574 frames/s (80%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 13795/16000 fps (86%) · burst profile: wait 5.74, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.79, CompressorStage 1.22, GainStage 0.00, FeedbackSuppressorStage 1.40, SoftLimiterStage 0.24, write 1.44 ms/burst
+12-16 13:50:56.035 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:50:56.953 17368 17586 I echo    : [echo] howl guard: notch planted @ 469 Hz · active notches 2
+12-16 13:50:57.091 17368 17586 I echo    : [echo] howl guard: notch planted @ 3047 Hz · active notches 3
+12-16 13:50:57.626 17368 17586 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 2
+12-16 13:50:57.920 17368 17586 I echo    : [echo] howl guard: notch planted @ 6094 Hz · active notches 3
+12-16 13:50:58.570 17368 17586 I echo    : [echo] howl guard: notch released @ 469 Hz · active notches 2
+12-16 13:50:58.742 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 3
+12-16 13:50:59.717 17368 17586 I echo    : [echo] howl guard: notch released @ 3188 Hz · active notches 2
+12-16 13:51:00.081 17368 17586 I echo    : [echo] pipeline pace: 48215 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16004/16000 fps (100%) · burst profile: wait 6.15, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.71, CompressorStage 1.11, GainStage 0.02, FeedbackSuppressorStage 1.49, SoftLimiterStage 0.26, write 0.16 ms/burst
+12-16 13:51:01.447 17368 17586 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 1
+12-16 13:51:04.580 17368 17586 I echo    : [echo] howl guard: notch released @ 5812 Hz · active notches 0
+12-16 13:51:05.121 17368 17586 I echo    : [echo] pipeline pace: 48012 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16003/16000 fps (100%) · burst profile: wait 7.17, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.50, CompressorStage 0.77, GainStage 0.04, FeedbackSuppressorStage 1.00, SoftLimiterStage 0.35, write 0.13 ms/burst
+12-16 13:51:10.181 17368 17586 I echo    : [echo] pipeline pace: 47815 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 15937/16000 fps (100%) · burst profile: wait 5.00, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.94, CompressorStage 1.47, GainStage 0.09, FeedbackSuppressorStage 1.66, SoftLimiterStage 0.65, write 0.17 ms/burst
+12-16 13:51:12.707 17368 17586 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 1
+12-16 13:51:15.217 17368 17586 I echo    : [echo] pipeline pace: 48044 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16012/16000 fps (100%) · burst profile: wait 4.65, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.98, CompressorStage 1.52, GainStage 0.09, FeedbackSuppressorStage 1.83, SoftLimiterStage 0.67, write 0.18 ms/burst
+12-16 13:51:15.462 17368 17586 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 2
+12-16 13:51:15.847 17368 17586 I echo    : [echo] howl guard: notch planted @ 4406 Hz · active notches 3
+12-16 13:51:17.442 17368 17586 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 2
+12-16 13:51:20.016 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 3
+12-16 13:51:20.136 17368 17586 I echo    : [echo] howl guard: notch released @ 6047 Hz · active notches 2
+12-16 13:51:20.255 17368 17586 I echo    : [echo] pipeline pace: 48018 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16005/16000 fps (100%) · burst profile: wait 4.63, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.97, CompressorStage 1.44, GainStage 0.09, FeedbackSuppressorStage 1.96, SoftLimiterStage 0.66, write 0.17 ms/burst
+12-16 13:51:22.404 17368 17586 I echo    : [echo] howl guard: notch released @ 234 Hz · active notches 1
+12-16 13:51:23.413 17368 17586 I echo    : [echo] howl guard: notch released @ 4453 Hz · active notches 0
+12-16 13:51:23.665 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:51:25.269 17368 17586 I echo    : [echo] pipeline pace: 47685 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 15893/16000 fps (99%) · burst profile: wait 4.81, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.96, CompressorStage 1.45, GainStage 0.08, FeedbackSuppressorStage 1.88, SoftLimiterStage 0.64, write 0.17 ms/burst
+12-16 13:51:26.185 17368 17586 I echo    : [echo] howl guard: notch released @ 234 Hz · active notches 0
+12-16 13:51:26.861 17368 17586 I echo    : [echo] howl guard: notch planted @ 5391 Hz · active notches 1
+12-16 13:51:27.034 17368 17586 I echo    : [echo] howl guard: notch planted @ 3703 Hz · active notches 2
+12-16 13:51:28.624 17368 17586 I echo    : [echo] howl guard: notch released @ 3750 Hz · active notches 1
+12-16 13:51:30.342 17368 17586 I echo    : [echo] pipeline pace: 47790 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16086/16000 fps (101%) · burst profile: wait 4.53, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.99, CompressorStage 1.58, GainStage 0.09, FeedbackSuppressorStage 1.94, SoftLimiterStage 0.67, write 0.17 ms/burst
+12-16 13:51:30.744 17368 17586 I echo    : [echo] howl guard: notch released @ 5391 Hz · active notches 0
+12-16 13:51:31.362 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:51:31.382 17368 17586 I echo    : [echo] howl guard: notch planted @ 4359 Hz · active notches 2
+12-16 13:51:31.527 17368 17586 I echo    : [echo] howl guard: notch planted @ 1594 Hz · active notches 3
+12-16 13:51:32.895 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 4
+12-16 13:51:32.944 17368 17586 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 5
+12-16 13:51:33.384 17368 17586 I echo    : [echo] howl guard: notch released @ 1547 Hz · active notches 4
+12-16 13:51:35.377 17368 17586 I echo    : [echo] pipeline pace: 48530 frames/s (101%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16015/16000 fps (100%) · burst profile: wait 4.62, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.93, CompressorStage 1.53, GainStage 0.08, FeedbackSuppressorStage 1.87, SoftLimiterStage 0.62, write 0.17 ms/burst
+12-16 13:51:36.867 17368 17586 I echo    : [echo] howl guard: notch planted @ 5344 Hz · active notches 5
+12-16 13:51:37.361 17368 17586 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 4
+12-16 13:51:39.599 17368 17586 I echo    : [echo] howl guard: notch released @ 5344 Hz · active notches 3
+12-16 13:51:39.983 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 4
+12-16 13:51:40.413 17368 17586 I echo    : [echo] pipeline pace: 48040 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16012/16000 fps (100%) · burst profile: wait 4.31, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.99, CompressorStage 1.65, GainStage 0.09, FeedbackSuppressorStage 2.04, SoftLimiterStage 0.66, write 0.17 ms/burst
+12-16 13:51:40.843 17368 17586 I echo    : [echo] howl guard: notch released @ 469 Hz · active notches 3
+12-16 13:51:42.105 17368 17586 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 2
+12-16 13:51:42.545 17368 17586 I echo    : [echo] howl guard: notch planted @ 3984 Hz · active notches 3
+12-16 13:51:45.159 17368 17586 I echo    : [echo] howl guard: notch released @ 3984 Hz · active notches 2
+12-16 13:51:45.452 17368 17586 I echo    : [echo] pipeline pace: 48020 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16005/16000 fps (100%) · burst profile: wait 4.56, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.96, CompressorStage 1.50, GainStage 0.09, FeedbackSuppressorStage 1.98, SoftLimiterStage 0.66, write 0.18 ms/burst
+12-16 13:51:45.939 17368 17586 I echo    : [echo] howl guard: notch released @ 4312 Hz · active notches 1
+12-16 13:51:47.182 17368 17586 I echo    : [echo] howl guard: notch released @ 6000 Hz · active notches 0
+12-16 13:51:47.845 17368 17586 I echo    : [echo] howl guard: notch planted @ 797 Hz · active notches 1
+12-16 13:51:49.411 17368 17586 I echo    : [echo] howl guard: notch released @ 797 Hz · active notches 0
+12-16 13:51:49.940 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:51:50.501 17368 17586 I echo    : [echo] pipeline pace: 47919 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 15971/16000 fps (100%) · burst profile: wait 4.65, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.97, CompressorStage 1.53, GainStage 0.09, FeedbackSuppressorStage 1.87, SoftLimiterStage 0.67, write 0.17 ms/burst
+12-16 13:51:51.990 17368 17586 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 2
+12-16 13:51:54.926 17368 17586 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 1
+12-16 13:51:55.555 17368 17586 I echo    : [echo] pipeline pace: 47867 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 15954/16000 fps (100%) · burst profile: wait 4.63, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.97, CompressorStage 1.51, GainStage 0.09, FeedbackSuppressorStage 1.94, SoftLimiterStage 0.65, write 0.17 ms/burst
+12-16 13:51:55.610 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 2
+12-16 13:51:56.880 17368 17586 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 3
+12-16 13:51:57.692 17368 17586 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 2
+12-16 13:52:00.570 17368 17586 I echo    : [echo] pipeline pace: 48253 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16082/16000 fps (101%) · burst profile: wait 4.97, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.89, CompressorStage 1.32, GainStage 0.08, FeedbackSuppressorStage 1.83, SoftLimiterStage 0.62, write 0.17 ms/burst
+12-16 13:52:02.727 17368 17586 I echo    : [echo] howl guard: notch released @ 5906 Hz · active notches 1
+12-16 13:52:04.240 17368 17586 I echo    : [echo] howl guard: notch planted @ 938 Hz · active notches 2
+12-16 13:52:05.579 17368 17586 I echo    : [echo] pipeline pace: 47720 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 15905/16000 fps (99%) · burst profile: wait 4.55, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.00, CompressorStage 1.47, GainStage 0.09, FeedbackSuppressorStage 2.02, SoftLimiterStage 0.68, write 0.17 ms/burst
+12-16 13:52:06.113 17368 17586 I echo    : [echo] howl guard: notch planted @ 703 Hz · active notches 3
+12-16 13:52:10.598 17368 17586 I echo    : [echo] pipeline pace: 47731 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16068/16000 fps (100%) · burst profile: wait 4.53, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.00, CompressorStage 1.50, GainStage 0.09, FeedbackSuppressorStage 2.03, SoftLimiterStage 0.67, write 0.17 ms/burst
+12-16 13:52:12.890 17368 17586 I echo    : [echo] howl guard: notch planted @ 6000 Hz · active notches 4
+12-16 13:52:14.538 17368 17586 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 5
+12-16 13:52:15.605 17368 17586 I echo    : [echo] pipeline pace: 48232 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 0 · mic 16107/16000 fps (101%) · burst profile: wait 4.60, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.95, CompressorStage 1.42, GainStage 0.09, FeedbackSuppressorStage 1.99, SoftLimiterStage 0.65, write 0.17 ms/burst
+12-16 13:52:16.657 17368 17586 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 4
+12-16 13:52:18.419 17368 17368 I echo    : [echo] pipeline stopped · frames 4195678 · ring overruns 35 · ring starves 1186 · sink underruns 0
+12-16 13:52:18.461 17368 17368 I echo    : [echo] mic stopped · device-side overruns: 0
+12-16 13:52:18.598 17368 17368 I echo    : [echo] headset stopped · underruns: 0
+12-16 13:54:08.453 17368 17368 I echo    : [echo] headset started · AudioTrack 48000 Hz mono PCM16 · buffer 93984 B (46992 frames) · plays after 2880 frames queued
+12-16 13:54:08.514 17368 17368 I echo    : [echo] bluetooth SCO input device will be pinned
+12-16 13:54:08.532 17368 17368 I echo    : [echo] mic pinned to BluetoothSco · soundcore Q11i
+12-16 13:54:08.854 17368 17368 I echo    : [echo] sco probe · 16000 Hz pinned · 2400 frames in 127 ms · nominal 150 ms · ×0.85 · ok
+12-16 13:54:08.855 17368 17368 I echo    : [echo] sco capture · kept 16000 Hz pinned · delivery ×0.85
+12-16 13:54:08.856 17368 17368 I echo    : [echo] mic started · AudioRecord 16000 Hz mono PCM16 → 48000 Hz (×3) · buffer 3840 B · route BluetoothSco
+12-16 13:54:09.157 17368 17787 I echo    : [echo] playback started · 2880 frames (60 ms) pre-queued
+12-16 13:54:11.467 17368 17787 I echo    : [echo] howl guard: notch planted @ 234 Hz · active notches 5
+12-16 13:54:12.780 17368 17787 I echo    : [echo] howl guard: notch planted @ 984 Hz · active notches 6
+12-16 13:54:13.227 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 5
+12-16 13:54:13.227 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 4
+12-16 13:54:13.228 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 3
+12-16 13:54:13.389 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 2
+12-16 13:54:13.912 17368 17787 I echo    : [echo] pipeline pace: 22806 frames/s (47%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 11011/16000 fps (69%) · burst profile: wait 4.44, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.92, CompressorStage 1.38, GainStage 0.08, FeedbackSuppressorStage 1.94, SoftLimiterStage 0.63, write 5.51 ms/burst
+12-16 13:54:15.382 17368 17787 I echo    : [echo] howl guard: notch released @ 844 Hz · active notches 1
+12-16 13:54:17.165 17368 17787 I echo    : [echo] howl guard: notch released @ 6094 Hz · active notches 0
+12-16 13:54:17.718 17368 17787 I echo    : [echo] howl guard: notch planted @ 1875 Hz · active notches 1
+12-16 13:54:17.952 17368 17787 I echo    : [echo] howl guard: notch planted @ 984 Hz · active notches 2
+12-16 13:54:18.298 17368 17787 I echo    : [echo] howl guard: notch planted @ 609 Hz · active notches 3
+12-16 13:54:19.021 17368 17787 I echo    : [echo] pipeline pace: 47459 frames/s (98%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15975/16000 fps (100%) · burst profile: wait 4.92, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.95, CompressorStage 1.40, GainStage 0.08, FeedbackSuppressorStage 1.87, SoftLimiterStage 0.65, write 0.18 ms/burst
+12-16 13:54:20.583 17368 17787 I echo    : [echo] howl guard: notch planted @ 188 Hz · active notches 4
+12-16 13:54:21.761 17368 17787 I echo    : [echo] howl guard: notch released @ 984 Hz · active notches 3
+12-16 13:54:21.972 17368 17787 I echo    : [echo] howl guard: notch released @ 1828 Hz · active notches 2
+12-16 13:54:22.130 17368 17787 I echo    : [echo] howl guard: notch released @ 188 Hz · active notches 1
+12-16 13:54:24.036 17368 17787 I echo    : [echo] pipeline pace: 48146 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15885/16000 fps (99%) · burst profile: wait 4.23, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.00, CompressorStage 1.50, GainStage 0.09, FeedbackSuppressorStage 2.01, SoftLimiterStage 0.69, write 0.18 ms/burst
+12-16 13:54:29.039 17368 17787 I echo    : [echo] pipeline pace: 48366 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16120/16000 fps (101%) · burst profile: wait 4.61, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.96, CompressorStage 1.43, GainStage 0.09, FeedbackSuppressorStage 1.93, SoftLimiterStage 0.66, write 0.17 ms/burst
+12-16 13:54:31.091 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 2
+12-16 13:54:32.336 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 1
+12-16 13:54:32.494 17368 17787 I echo    : [echo] howl guard: notch planted @ 3422 Hz · active notches 2
+12-16 13:54:34.073 17368 17787 I echo    : [echo] pipeline pace: 48065 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16019/16000 fps (100%) · burst profile: wait 4.58, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.96, CompressorStage 1.53, GainStage 0.09, FeedbackSuppressorStage 1.94, SoftLimiterStage 0.65, write 0.17 ms/burst
+12-16 13:54:34.350 17368 17787 I echo    : [echo] howl guard: notch released @ 3422 Hz · active notches 1
+12-16 13:54:37.310 17368 17787 I echo    : [echo] howl guard: notch released @ 281 Hz · active notches 0
+12-16 13:54:39.113 17368 17787 I echo    : [echo] pipeline pace: 48006 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16000/16000 fps (100%) · burst profile: wait 4.98, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.93, CompressorStage 1.35, GainStage 0.08, FeedbackSuppressorStage 1.64, SoftLimiterStage 0.59, write 0.17 ms/burst
+12-16 13:54:41.051 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:54:44.177 17368 17787 I echo    : [echo] pipeline pace: 47779 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15925/16000 fps (100%) · burst profile: wait 5.23, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.99, CompressorStage 1.32, GainStage 0.09, FeedbackSuppressorStage 1.85, SoftLimiterStage 0.33, write 0.17 ms/burst
+12-16 13:54:45.496 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 0
+12-16 13:54:49.230 17368 17787 I echo    : [echo] pipeline pace: 47969 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16146/16000 fps (101%) · burst profile: wait 5.69, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.80, CompressorStage 1.17, GainStage 0.07, FeedbackSuppressorStage 1.42, SoftLimiterStage 0.44, write 0.16 ms/burst
+12-16 13:54:51.070 17368 17787 I echo    : [echo] howl guard: notch planted @ 3422 Hz · active notches 1
+12-16 13:54:52.650 17368 17787 I echo    : [echo] howl guard: notch released @ 3422 Hz · active notches 0
+12-16 13:54:53.602 17368 17787 I echo    : [echo] howl guard: notch planted @ 750 Hz · active notches 1
+12-16 13:54:54.300 17368 17787 I echo    : [echo] pipeline pace: 47633 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15718/16000 fps (98%) · burst profile: wait 4.93, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.87, CompressorStage 1.32, GainStage 0.08, FeedbackSuppressorStage 1.63, SoftLimiterStage 0.61, write 0.17 ms/burst
+12-16 13:54:55.362 17368 17787 I echo    : [echo] howl guard: notch planted @ 656 Hz · active notches 2
+12-16 13:54:56.655 17368 17787 I echo    : [echo] howl guard: notch planted @ 1078 Hz · active notches 3
+12-16 13:54:57.425 17368 17787 I echo    : [echo] howl guard: notch released @ 891 Hz · active notches 2
+12-16 13:54:58.502 17368 17787 I echo    : [echo] howl guard: notch released @ 1078 Hz · active notches 1
+12-16 13:54:59.346 17368 17787 I echo    : [echo] pipeline pace: 48041 frames/s (100%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16170/16000 fps (101%) · burst profile: wait 6.47, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.60, CompressorStage 0.97, GainStage 0.05, FeedbackSuppressorStage 1.30, SoftLimiterStage 0.41, write 0.15 ms/burst
+12-16 13:54:59.955 17368 17787 I echo    : [echo] howl guard: notch planted @ 609 Hz · active notches 2
+12-16 13:55:00.864 17368 17787 I echo    : [echo] howl guard: notch planted @ 3188 Hz · active notches 3
+12-16 13:55:01.243 17368 17787 I echo    : [echo] howl guard: notch planted @ 234 Hz · active notches 4
+12-16 13:55:02.486 17368 17787 I echo    : [echo] howl guard: notch released @ 562 Hz · active notches 3
+12-16 13:55:02.486 17368 17787 I echo    : [echo] howl guard: notch released @ 562 Hz · active notches 2
+12-16 13:55:03.050 17368 17787 I echo    : [echo] howl guard: notch released @ 3188 Hz · active notches 1
+12-16 13:55:03.967 17368 17787 I echo    : [echo] howl guard: notch planted @ 3422 Hz · active notches 2
+12-16 13:55:03.979 17368 17787 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 3
+12-16 13:55:04.407 17368 17787 I echo    : [echo] pipeline pace: 47808 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15935/16000 fps (100%) · burst profile: wait 6.31, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.61, CompressorStage 0.88, GainStage 0.05, FeedbackSuppressorStage 1.22, SoftLimiterStage 0.39, write 0.14 ms/burst
+12-16 13:55:04.899 17368 17787 I echo    : [echo] howl guard: notch released @ 234 Hz · active notches 2
+12-16 13:55:05.669 17368 17787 I echo    : [echo] howl guard: notch released @ 3422 Hz · active notches 1
+12-16 13:55:07.361 17368 17787 I echo    : [echo] howl guard: notch planted @ 3422 Hz · active notches 2
+12-16 13:55:08.638 17368 17787 I echo    : [echo] howl guard: notch released @ 562 Hz · active notches 1
+12-16 13:55:08.991 17368 17787 I echo    : [echo] howl guard: notch released @ 3422 Hz · active notches 0
+12-16 13:55:09.101 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:55:09.469 17368 17787 I echo    : [echo] pipeline pace: 47794 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15930/16000 fps (100%) · burst profile: wait 6.11, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.56, CompressorStage 0.83, GainStage 0.05, FeedbackSuppressorStage 1.12, SoftLimiterStage 0.39, write 0.15 ms/burst
+12-16 13:55:09.882 17368 17787 I echo    : [echo] howl guard: notch planted @ 1875 Hz · active notches 2
+12-16 13:55:11.084 17368 17787 I echo    : [echo] howl guard: notch planted @ 938 Hz · active notches 3
+12-16 13:55:11.459 17368 17787 I echo    : [echo] howl guard: notch released @ 1875 Hz · active notches 2
+12-16 13:55:12.890 17368 17787 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 3
+12-16 13:55:13.300 17368 17787 I echo    : [echo] howl guard: notch released @ 234 Hz · active notches 2
+12-16 13:55:13.812 17368 17787 I echo    : [echo] howl guard: notch planted @ 3422 Hz · active notches 3
+12-16 13:55:14.270 17368 17787 I echo    : [echo] howl guard: notch planted @ 1828 Hz · active notches 4
+12-16 13:55:14.593 17368 17787 I echo    : [echo] pipeline pace: 47215 frames/s (98%) · ring 5280/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15924/16000 fps (100%) · burst profile: wait 6.35, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.66, CompressorStage 0.91, GainStage 0.06, FeedbackSuppressorStage 1.34, SoftLimiterStage 0.26, write 0.13 ms/burst
+12-16 13:55:14.621 17368 17787 I echo    : [echo] howl guard: notch released @ 797 Hz · active notches 3
+12-16 13:55:15.808 17368 17787 I echo    : [echo] howl guard: notch released @ 1828 Hz · active notches 2
+12-16 13:55:15.835 17368 17787 I echo    : [echo] howl guard: notch released @ 3422 Hz · active notches 1
+12-16 13:55:17.949 17368 17787 I echo    : [echo] howl guard: notch planted @ 3422 Hz · active notches 2
+12-16 13:55:18.411 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 1
+12-16 13:55:19.599 17368 17787 I echo    : [echo] pipeline pace: 48330 frames/s (100%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15916/16000 fps (99%) · burst profile: wait 4.71, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.76, CompressorStage 1.12, GainStage 0.07, FeedbackSuppressorStage 1.54, SoftLimiterStage 0.33, write 0.15 ms/burst
+12-16 13:55:20.361 17368 17787 I echo    : [echo] howl guard: notch released @ 3422 Hz · active notches 0
+12-16 13:55:24.688 17368 17787 I echo    : [echo] pipeline pace: 47546 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15848/16000 fps (99%) · burst profile: wait 4.66, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.85, CompressorStage 1.46, GainStage 0.08, FeedbackSuppressorStage 1.48, SoftLimiterStage 0.56, write 0.15 ms/burst
+12-16 13:55:29.746 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:55:29.753 17368 17787 I echo    : [echo] pipeline pace: 47770 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15921/16000 fps (100%) · burst profile: wait 4.36, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.88, CompressorStage 1.32, GainStage 0.08, FeedbackSuppressorStage 1.52, SoftLimiterStage 0.46, write 0.16 ms/burst
+12-16 13:55:33.025 17368 17787 I echo    : [echo] howl guard: notch planted @ 1031 Hz · active notches 2
+12-16 13:55:33.570 17368 17787 I echo    : [echo] howl guard: notch planted @ 2109 Hz · active notches 3
+12-16 13:55:34.415 17368 17787 I echo    : [echo] howl guard: notch planted @ 1922 Hz · active notches 4
+12-16 13:55:34.775 17368 17787 I echo    : [echo] pipeline pace: 48178 frames/s (100%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16058/16000 fps (100%) · burst profile: wait 4.20, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.87, CompressorStage 1.17, GainStage 0.08, FeedbackSuppressorStage 1.71, SoftLimiterStage 0.32, write 0.16 ms/burst
+12-16 13:55:35.123 17368 17787 I echo    : [echo] howl guard: notch released @ 2109 Hz · active notches 3
+12-16 13:55:35.978 17368 17787 I echo    : [echo] howl guard: notch released @ 1922 Hz · active notches 2
+12-16 13:55:36.595 17368 17787 I echo    : [echo] howl guard: notch released @ 1031 Hz · active notches 1
+12-16 13:55:37.157 17368 17787 I echo    : [echo] howl guard: notch planted @ 750 Hz · active notches 2
+12-16 13:55:37.503 17368 17787 I echo    : [echo] howl guard: notch planted @ 938 Hz · active notches 3
+12-16 13:55:38.249 17368 17787 I echo    : [echo] howl guard: notch planted @ 6047 Hz · active notches 4
+12-16 13:55:39.006 17368 17787 I echo    : [echo] howl guard: notch released @ 938 Hz · active notches 3
+12-16 13:55:39.289 17368 17787 I echo    : [echo] howl guard: notch released @ 656 Hz · active notches 2
+12-16 13:55:39.834 17368 17787 I echo    : [echo] pipeline pace: 47825 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15940/16000 fps (100%) · burst profile: wait 6.29, ring 0.01, AmbientClassifierStage 0.02, EqualizerStage 0.56, CompressorStage 0.85, GainStage 0.05, FeedbackSuppressorStage 1.16, SoftLimiterStage 0.36, write 0.14 ms/burst
+12-16 13:55:40.364 17368 17787 I echo    : [echo] howl guard: notch planted @ 1031 Hz · active notches 3
+12-16 13:55:42.537 17368 17787 I echo    : [echo] howl guard: notch planted @ 797 Hz · active notches 4
+12-16 13:55:42.925 17368 17787 I echo    : [echo] howl guard: notch released @ 984 Hz · active notches 3
+12-16 13:55:43.811 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 2
+12-16 13:55:44.165 17368 17787 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 3
+12-16 13:55:44.852 17368 17787 I echo    : [echo] pipeline pace: 48112 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15877/16000 fps (99%) · burst profile: wait 6.55, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.53, CompressorStage 0.79, GainStage 0.05, FeedbackSuppressorStage 1.17, SoftLimiterStage 0.29, write 0.15 ms/burst
+12-16 13:55:48.144 17368 17787 I echo    : [echo] howl guard: notch released @ 984 Hz · active notches 2
+12-16 13:55:49.969 17368 17787 I echo    : [echo] pipeline pace: 47379 frames/s (98%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15948/16000 fps (100%) · burst profile: wait 5.74, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.57, CompressorStage 0.79, GainStage 0.05, FeedbackSuppressorStage 1.14, SoftLimiterStage 0.25, write 0.14 ms/burst
+12-16 13:55:53.462 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 3
+12-16 13:55:55.016 17368 17787 I echo    : [echo] pipeline pace: 47842 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15788/16000 fps (99%) · burst profile: wait 6.94, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.54, CompressorStage 0.78, GainStage 0.05, FeedbackSuppressorStage 1.11, SoftLimiterStage 0.25, write 0.13 ms/burst
+12-16 13:55:55.937 17368 17787 I echo    : [echo] howl guard: notch planted @ 4359 Hz · active notches 4
+12-16 13:55:56.098 17368 17787 I echo    : [echo] howl guard: notch planted @ 234 Hz · active notches 5
+12-16 13:55:57.450 17368 17787 I echo    : [echo] howl guard: notch planted @ 4359 Hz · active notches 6
+12-16 13:55:58.994 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 5
+12-16 13:55:58.994 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 4
+12-16 13:56:00.078 17368 17787 I echo    : [echo] pipeline pace: 47793 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15930/16000 fps (100%) · burst profile: wait 6.33, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.52, CompressorStage 0.81, GainStage 0.05, FeedbackSuppressorStage 1.12, SoftLimiterStage 0.27, write 0.11 ms/burst
+12-16 13:56:02.677 17368 17787 I echo    : [echo] howl guard: notch released @ 234 Hz · active notches 3
+12-16 13:56:03.201 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 4
+12-16 13:56:05.191 17368 17787 I echo    : [echo] pipeline pace: 47416 frames/s (98%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15960/16000 fps (100%) · burst profile: wait 3.53, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.00, CompressorStage 1.40, GainStage 0.09, FeedbackSuppressorStage 2.06, SoftLimiterStage 0.42, write 0.17 ms/burst
+12-16 13:56:05.385 17368 17787 I echo    : [echo] howl guard: notch released @ 234 Hz · active notches 3
+12-16 13:56:05.605 17368 17787 I echo    : [echo] howl guard: notch planted @ 984 Hz · active notches 4
+12-16 13:56:05.683 17368 17787 I echo    : [echo] howl guard: notch released @ 4500 Hz · active notches 3
+12-16 13:56:07.698 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 4
+12-16 13:56:08.064 17368 17787 I echo    : [echo] howl guard: notch released @ 1031 Hz · active notches 3
+12-16 13:56:08.741 17368 17787 I echo    : [echo] howl guard: notch planted @ 844 Hz · active notches 4
+12-16 13:56:10.198 17368 17787 I echo    : [echo] pipeline pace: 48329 frames/s (100%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16107/16000 fps (101%) · burst profile: wait 5.58, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.75, CompressorStage 1.02, GainStage 0.08, FeedbackSuppressorStage 1.59, SoftLimiterStage 0.29, write 0.17 ms/burst
+12-16 13:56:10.207 17368 17787 I echo    : [echo] howl guard: notch planted @ 1078 Hz · active notches 5
+12-16 13:56:10.388 17368 17787 I echo    : [echo] howl guard: notch released @ 844 Hz · active notches 4
+12-16 13:56:12.981 17368 17787 I echo    : [echo] howl guard: notch planted @ 2109 Hz · active notches 5
+12-16 13:56:15.278 17368 17787 I echo    : [echo] pipeline pace: 47623 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15873/16000 fps (99%) · burst profile: wait 5.92, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.65, CompressorStage 0.87, GainStage 0.06, FeedbackSuppressorStage 1.37, SoftLimiterStage 0.23, write 0.13 ms/burst
+12-16 13:56:15.467 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 4
+12-16 13:56:16.185 17368 17787 I echo    : [echo] howl guard: notch released @ 938 Hz · active notches 3
+12-16 13:56:16.543 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 4
+12-16 13:56:18.031 17368 17787 I echo    : [echo] howl guard: notch released @ 1922 Hz · active notches 3
+12-16 13:56:19.233 17368 17787 I echo    : [echo] howl guard: notch planted @ 4453 Hz · active notches 4
+12-16 13:56:20.310 17368 17787 I echo    : [echo] pipeline pace: 48085 frames/s (100%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16026/16000 fps (100%) · burst profile: wait 6.07, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.60, CompressorStage 0.81, GainStage 0.05, FeedbackSuppressorStage 1.25, SoftLimiterStage 0.23, write 0.12 ms/burst
+12-16 13:56:20.566 17368 17787 I echo    : [echo] howl guard: notch planted @ 1922 Hz · active notches 5
+12-16 13:56:20.699 17368 17787 I echo    : [echo] howl guard: notch released @ 4453 Hz · active notches 4
+12-16 13:56:22.286 17368 17787 I echo    : [echo] howl guard: notch released @ 1922 Hz · active notches 3
+12-16 13:56:25.388 17368 17787 I echo    : [echo] pipeline pace: 47642 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15879/16000 fps (99%) · burst profile: wait 5.78, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.66, CompressorStage 0.91, GainStage 0.06, FeedbackSuppressorStage 1.39, SoftLimiterStage 0.25, write 0.17 ms/burst
+12-16 13:56:26.054 17368 17787 I echo    : [echo] howl guard: notch planted @ 4453 Hz · active notches 4
+12-16 13:56:27.585 17368 17787 I echo    : [echo] howl guard: notch released @ 4453 Hz · active notches 3
+12-16 13:56:30.083 17368 17787 I echo    : [echo] howl guard: notch planted @ 5344 Hz · active notches 4
+12-16 13:56:30.426 17368 17787 I echo    : [echo] pipeline pace: 48503 frames/s (101%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16007/16000 fps (100%) · burst profile: wait 6.02, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.67, CompressorStage 0.91, GainStage 0.06, FeedbackSuppressorStage 1.37, SoftLimiterStage 0.25, write 0.16 ms/burst
+12-16 13:56:31.585 17368 17787 I echo    : [echo] howl guard: notch released @ 5344 Hz · active notches 3
+12-16 13:56:31.769 17368 17787 I echo    : [echo] howl guard: notch planted @ 5344 Hz · active notches 4
+12-16 13:56:33.141 17368 17787 I echo    : [echo] howl guard: notch planted @ 4453 Hz · active notches 5
+12-16 13:56:33.357 17368 17787 I echo    : [echo] howl guard: notch released @ 5391 Hz · active notches 4
+12-16 13:56:34.626 17368 17787 I echo    : [echo] howl guard: notch released @ 4453 Hz · active notches 3
+12-16 13:56:35.492 17368 17787 I echo    : [echo] pipeline pace: 47190 frames/s (98%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15729/16000 fps (98%) · burst profile: wait 5.29, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.82, CompressorStage 1.13, GainStage 0.07, FeedbackSuppressorStage 1.71, SoftLimiterStage 0.32, write 0.17 ms/burst
+12-16 13:56:36.383 17368 17787 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 4
+12-16 13:56:37.906 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 3
+12-16 13:56:40.561 17368 17787 I echo    : [echo] pipeline pace: 47827 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16098/16000 fps (101%) · burst profile: wait 5.56, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.78, CompressorStage 1.07, GainStage 0.07, FeedbackSuppressorStage 1.63, SoftLimiterStage 0.30, write 0.16 ms/burst
+12-16 13:56:42.459 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 2
+12-16 13:56:42.781 17368 17787 I echo    : [echo] howl guard: notch planted @ 516 Hz · active notches 3
+12-16 13:56:43.174 17368 17787 I echo    : [echo] howl guard: notch released @ 4031 Hz · active notches 2
+12-16 13:56:44.044 17368 17787 I echo    : [echo] howl guard: notch released @ 6000 Hz · active notches 1
+12-16 13:56:45.603 17368 17787 I echo    : [echo] pipeline pace: 47981 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15992/16000 fps (100%) · burst profile: wait 5.36, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.66, CompressorStage 0.96, GainStage 0.08, FeedbackSuppressorStage 1.33, SoftLimiterStage 0.36, write 0.14 ms/burst
+12-16 13:56:49.317 17368 17787 I echo    : [echo] howl guard: notch released @ 516 Hz · active notches 0
+12-16 13:56:50.714 17368 17787 I echo    : [echo] pipeline pace: 47340 frames/s (98%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15779/16000 fps (99%) · burst profile: wait 5.32, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.70, CompressorStage 0.92, GainStage 0.06, FeedbackSuppressorStage 1.32, SoftLimiterStage 0.24, write 0.14 ms/burst
+12-16 13:56:52.010 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:56:54.327 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 0
+12-16 13:56:55.600 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:56:55.845 17368 17787 I echo    : [echo] pipeline pace: 47714 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15903/16000 fps (99%) · burst profile: wait 4.01, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.06, CompressorStage 1.37, GainStage 0.09, FeedbackSuppressorStage 1.96, SoftLimiterStage 0.32, write 0.18 ms/burst
+12-16 13:56:57.574 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 0
+12-16 13:57:00.894 17368 17787 I echo    : [echo] pipeline pace: 48398 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15972/16000 fps (100%) · burst profile: wait 5.09, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.88, CompressorStage 1.13, GainStage 0.08, FeedbackSuppressorStage 1.65, SoftLimiterStage 0.27, write 0.17 ms/burst
+12-16 13:57:05.921 17368 17787 I echo    : [echo] pipeline pace: 48125 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16040/16000 fps (100%) · burst profile: wait 4.07, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.00, CompressorStage 1.28, GainStage 0.09, FeedbackSuppressorStage 1.77, SoftLimiterStage 0.31, write 0.17 ms/burst
+12-16 13:57:10.923 17368 17787 I echo    : [echo] pipeline pace: 47803 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15933/16000 fps (100%) · burst profile: wait 5.81, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.68, CompressorStage 0.86, GainStage 0.06, FeedbackSuppressorStage 1.18, SoftLimiterStage 0.19, write 0.21 ms/burst
+12-16 13:57:13.507 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:57:15.975 17368 17787 I echo    : [echo] pipeline pace: 47413 frames/s (98%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15961/16000 fps (100%) · burst profile: wait 5.58, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.72, CompressorStage 0.99, GainStage 0.06, FeedbackSuppressorStage 1.35, SoftLimiterStage 0.22, write 0.16 ms/burst
+12-16 13:57:16.032 17368 17787 I echo    : [echo] howl guard: notch released @ 281 Hz · active notches 0
+12-16 13:57:17.407 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:57:20.283 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 0
+12-16 13:57:21.040 17368 17787 I echo    : [echo] pipeline pace: 47764 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15919/16000 fps (99%) · burst profile: wait 6.42, ring 0.00, AmbientClassifierStage 0.02, EqualizerStage 0.53, CompressorStage 0.70, GainStage 0.05, FeedbackSuppressorStage 1.01, SoftLimiterStage 0.16, write 0.13 ms/burst
+12-16 13:57:26.127 17368 17787 I echo    : [echo] pipeline pace: 47566 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15854/16000 fps (99%) · burst profile: wait 4.91, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.89, CompressorStage 1.15, GainStage 0.08, FeedbackSuppressorStage 1.54, SoftLimiterStage 0.25, write 0.16 ms/burst
+12-16 13:57:28.889 17368 17787 I echo    : [echo] howl guard: notch planted @ 703 Hz · active notches 1
+12-16 13:57:30.488 17368 17787 I echo    : [echo] howl guard: notch released @ 703 Hz · active notches 0
+12-16 13:57:31.173 17368 17787 I echo    : [echo] pipeline pace: 47952 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15980/16000 fps (100%) · burst profile: wait 3.55, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.07, CompressorStage 1.39, GainStage 0.09, FeedbackSuppressorStage 1.93, SoftLimiterStage 0.32, write 0.18 ms/burst
+12-16 13:57:36.235 17368 17787 I echo    : [echo] pipeline pace: 47797 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15930/16000 fps (100%) · burst profile: wait 3.73, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.11, CompressorStage 1.43, GainStage 0.10, FeedbackSuppressorStage 1.92, SoftLimiterStage 0.31, write 0.18 ms/burst
+12-16 13:57:41.250 17368 17787 I echo    : [echo] pipeline pace: 47200 frames/s (98%) · ring 1920/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15699/16000 fps (98%) · burst profile: wait 3.64, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.15, CompressorStage 1.47, GainStage 0.10, FeedbackSuppressorStage 2.00, SoftLimiterStage 0.32, write 0.19 ms/burst
+12-16 13:57:46.270 17368 17787 I echo    : [echo] pipeline pace: 48579 frames/s (101%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16062/16000 fps (100%) · burst profile: wait 4.03, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.14, CompressorStage 1.47, GainStage 0.10, FeedbackSuppressorStage 1.98, SoftLimiterStage 0.32, write 0.18 ms/burst
+12-16 13:57:51.295 17368 17787 I echo    : [echo] pipeline pace: 48152 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16049/16000 fps (100%) · burst profile: wait 3.98, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.13, CompressorStage 1.43, GainStage 0.10, FeedbackSuppressorStage 1.93, SoftLimiterStage 0.33, write 0.18 ms/burst
+12-16 13:57:56.361 17368 17787 I echo    : [echo] pipeline pace: 47754 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15916/16000 fps (99%) · burst profile: wait 4.29, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.07, CompressorStage 1.38, GainStage 0.10, FeedbackSuppressorStage 1.86, SoftLimiterStage 0.30, write 0.18 ms/burst
+12-16 13:58:01.365 17368 17787 I echo    : [echo] pipeline pace: 47777 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15923/16000 fps (100%) · burst profile: wait 4.80, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.10, CompressorStage 1.40, GainStage 0.10, FeedbackSuppressorStage 1.89, SoftLimiterStage 0.31, write 0.18 ms/burst
+12-16 13:58:06.418 17368 17787 I echo    : [echo] pipeline pace: 47410 frames/s (98%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15960/16000 fps (100%) · burst profile: wait 3.91, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.09, CompressorStage 1.39, GainStage 0.10, FeedbackSuppressorStage 1.87, SoftLimiterStage 0.31, write 0.18 ms/burst
+12-16 13:58:10.568 17368 17787 I echo    : [echo] howl guard: notch planted @ 141 Hz · active notches 1
+12-16 13:58:11.493 17368 17787 I echo    : [echo] pipeline pace: 47678 frames/s (99%) · ring 5280/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16080/16000 fps (100%) · burst profile: wait 4.19, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.04, CompressorStage 1.36, GainStage 0.09, FeedbackSuppressorStage 1.85, SoftLimiterStage 0.29, write 0.17 ms/burst
+12-16 13:58:12.384 17368 17787 I echo    : [echo] howl guard: notch released @ 141 Hz · active notches 0
+12-16 13:58:16.541 17368 17787 I echo    : [echo] pipeline pace: 47929 frames/s (99%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15784/16000 fps (99%) · burst profile: wait 4.15, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.09, CompressorStage 1.39, GainStage 0.10, FeedbackSuppressorStage 1.93, SoftLimiterStage 0.31, write 0.17 ms/burst
+12-16 13:58:21.575 17368 17787 I echo    : [echo] pipeline pace: 48064 frames/s (100%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16019/16000 fps (100%) · burst profile: wait 4.39, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 0.90, CompressorStage 1.15, GainStage 0.08, FeedbackSuppressorStage 1.57, SoftLimiterStage 0.25, write 0.17 ms/burst
+12-16 13:58:26.577 17368 17787 I echo    : [echo] pipeline pace: 47698 frames/s (99%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15737/16000 fps (98%) · burst profile: wait 5.09, ring 0.00, AmbientClassifierStage 0.03, EqualizerStage 0.81, CompressorStage 1.06, GainStage 0.08, FeedbackSuppressorStage 1.40, SoftLimiterStage 0.23, write 0.14 ms/burst
+12-16 13:58:31.580 17368 17787 I echo    : [echo] pipeline pace: 48359 frames/s (100%) · ring 0/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 16117/16000 fps (101%) · burst profile: wait 3.96, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.13, CompressorStage 1.44, GainStage 0.10, FeedbackSuppressorStage 1.92, SoftLimiterStage 0.31, write 0.18 ms/burst
+12-16 13:58:36.592 17368 17787 I echo    : [echo] pipeline pace: 47230 frames/s (98%) · ring 2400/8192 · sink buffered ~0/46992 frames · sink underruns 1 · mic 15901/16000 fps (99%) · burst profile: wait 4.21, ring 0.00, AmbientClassifierStage 0.04, EqualizerStage 1.07, CompressorStage 1.36, GainStage 0.09, FeedbackSuppressorStage 1.86, SoftLimiterStage 0.30, write 0.17 ms/burst

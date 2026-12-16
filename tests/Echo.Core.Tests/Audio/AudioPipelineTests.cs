@@ -191,6 +191,59 @@ public class AudioPipelineTests
         Assert.Contains(lines, l => l.Contains("pipeline pace")
             && l.Contains("burst profile") && l.Contains(" write ") && l.Contains(" ms/burst"));
     }
+
+    [Fact]
+    public async Task Pace_line_names_mic_delivery_when_the_source_reports_it()
+    {
+        // Patch 28: a source implementing IMicDeliveryTelemetry appends the
+        // `mic` part to every pace line — the SCO round's report reads the
+        // link's delivery verdict straight off logcat instead of inferring it
+        // from the deficit math. TimedSource at burst 64 / 10 ms delivers
+        // 6400 frames/s against a 48000 Hz meter, so the part reads
+        // `mic 6400/48000 fps (13%)` — the shape, not the exact number.
+        var data = Enumerable.Range(1, 512).Select(i => (short)i).ToArray();
+        var lines = new List<string>();
+        var sink = new RecordingSink();
+        var source = new MeteredSource(new TimedSource(data, burstFrames: 64, delayMs: 10), captureRate: 48000);
+        using var pipeline = new AudioPipeline(source, sink, AudioFormat.Mono16Bit48k,
+            burstFrames: 64, ringCapacity: 1024, primeFrames: 128,
+            paceLogSeconds: 0.05, diagnosticLog: lines.Add);
+
+        pipeline.Start();
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (sink.WrittenFrames < data.Length && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+
+        pipeline.Stop();
+
+        Assert.Contains(lines, l => l.Contains("pipeline pace") && l.Contains("· mic ") && l.Contains("/48000 fps ("));
+    }
+
+    [Fact]
+    public async Task Pace_line_stays_mic_free_when_the_source_reports_nothing()
+    {
+        // The desktop contract: PortAudio does not implement the telemetry
+        // interface, so its pace lines stay byte-identical to patch 27's.
+        var data = Enumerable.Range(1, 512).Select(i => (short)i).ToArray();
+        var lines = new List<string>();
+        var sink = new RecordingSink();
+        var source = new TimedSource(data, burstFrames: 64, delayMs: 10);
+        using var pipeline = new AudioPipeline(source, sink, AudioFormat.Mono16Bit48k,
+            burstFrames: 64, ringCapacity: 1024, primeFrames: 128,
+            paceLogSeconds: 0.05, diagnosticLog: lines.Add);
+
+        pipeline.Start();
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (sink.WrittenFrames < data.Length && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+
+        pipeline.Stop();
+
+        Assert.Contains(lines, l => l.Contains("pipeline pace"));
+        Assert.DoesNotContain(lines, l => l.Contains("pipeline pace") && l.Contains("· mic "));
+    }
 }
 
 /// <summary>Reports a device underrun after its first Write and consumes every
@@ -281,6 +334,30 @@ internal sealed class TimedSource(short[] data, int burstFrames, int delayMs) : 
         Thread.Sleep(delayMs);   // the capture clock
         return n;
     }
+}
+
+/// <summary>Decorator that reports what it reads through the pace line's mic
+/// part — the stand-in for the Android SCO adapter's IMicDeliveryTelemetry
+/// (patch 28). Deliberately NOT part of the mic-free sources: which sources
+/// implement the interface is exactly what the two pace-line tests pin.</summary>
+internal sealed class MeteredSource(IMicrophoneSource inner, int captureRate) : IMicrophoneSource, IMicDeliveryTelemetry
+{
+    private readonly MicDeliveryMeter _meter = new(captureRate);
+
+    public AudioFormat Format => inner.Format;
+
+    public void Start() => inner.Start();
+    public void Stop() => inner.Stop();
+
+    public int Read(short[] buffer, int frames, int timeoutMs)
+    {
+        int read = inner.Read(buffer, frames, timeoutMs);
+        _meter.Add(read);
+        return read;
+    }
+
+    public int CaptureRate => captureRate;
+    public double DeliveryFactor() => _meter.QueryReset();
 }
 
 /// <summary>Records every Write with its timestamp so tests can assert on the

@@ -46,26 +46,73 @@ namespace Echo.Android.Audio;
 /// 48 kHz — and the report's Huawei HAL could not resample 16k→48k in real
 /// time: every 10 ms of audio took ~14 ms to deliver, the pipeline paced at
 /// 71 %, the ring starved 2508 times and the sink underran 3112 times in one
-/// session. The SCO route therefore opens the AudioRecord at the link's
-/// NATIVE rate (16 kHz first, 8 kHz if that cannot be constructed) and a
-/// short probe (~100 ms, straight after StartRecording, audio discarded)
-/// times the delivery; a rate that cannot sustain real time is swapped for
-/// the next native rate before the pipeline ever reads. The adapter then
-/// resamples capture-domain frames to the 48 kHz port contract itself
+/// session. The SCO route therefore opened the AudioRecord at the link's
+/// NATIVE rate and a short probe timed the delivery. The adapter resamples
+/// capture-domain frames to the 48 kHz port contract itself
 /// (<see cref="LinearUpsampler"/>) — a few multiplies per frame on a thread
 /// with 10 ms of slack per burst, replacing the HAL's real-time resampler
 /// with code we control. The wired and built-in routes are untouched:
 /// full-band capture at 48 kHz, byte-identical logs.
+///
+/// Probe, round two (Patch 28, eleventh device report): the tenth report's
+/// own Bluetooth session broke the patch 27 probe two ways. First, both
+/// probes ran while the freshly activated eSCO link was still settling —
+/// 16 kHz measured ×2.66, 8 kHz ×7.2, and the session's settled pace (73 %)
+/// agreed with neither. Second, the total-failure fallback kept the LAST
+/// candidate, not the BEST-measured one — so 8 kHz, the probe's own worst
+/// measurement, won by default and starved the session with 2097 sink
+/// underruns. And the session's settled delivery matched the PREVIOUS
+/// report's 48 kHz-over-SCO number (71 % ≈ 73 %) at a different rate with a
+/// different resampler owner — the deficit follows the PIN, not the rate.
+/// Round two measures all four capture shapes — 16 kHz pinned, 8 kHz pinned,
+/// 48 kHz pinned, and 48 kHz UNPINNED (the Phase 4 head: mode + SCO routing
+/// alone, capture through the platform's voice-call chain, which the user
+/// remembers as "working better") — with a warm-up drain that absorbs the
+/// link's settle backlog before the timed window, keeps the first candidate
+/// that sustains real time and the best-measured one otherwise, and
+/// remembers the winner per process so later starts skip the tour. The pace
+/// line now carries the source's own delivery verdict
+/// (<c>IMicDeliveryTelemetry</c> via <see cref="MicDeliveryMeter"/>):
+/// `mic 5874/8000 fps (73%)` — the next report diagnoses itself.
 /// </summary>
-internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
+internal sealed class AndroidAudioSource : IMicrophoneSource, IMicDeliveryTelemetry, IDisposable
 {
     private const string Tag = "echo";
     private const int BridgeCapacity = 8192;   // power of two · ~170 ms headroom at 48 kHz mono
     private const int ScoTimeoutMs = 4000;     // SCO setup typically takes 1-2 s
 
-    private static readonly int[] ScoCaptureRates = { 16_000, 8_000 };   // mSBC native first, CVSD second
-    private const int ScoProbeReads = 10;       // ~100 ms of audio per delivery probe
-    private const double ScoSlowFactor = 1.30;  // > 1.30× nominal wall time = under ~77 % real time; the report's failure ran at 1.40×
+    /// <summary>The SCO capture candidates, best-expected first: mSBC's native
+    /// rate (zero HAL resampling on wideband links), CVSD's native rate, the
+    /// HAL-resampled pinned record (the shape patches 26/27 measured at
+    /// 71-73 % on the report's DRA-LX2), and — last — the UNPINNED record,
+    /// which rides the platform's voice-call capture chain exactly like the
+    /// Phase 4 head the user remembers as "working better".</summary>
+    private static readonly ScoCandidate[] ScoCandidates =
+    {
+        new(16_000, Pin: true),
+        new(8_000, Pin: true),
+        new(48_000, Pin: true),
+        new(48_000, Pin: false),
+    };
+
+    private const int ScoWarmupReads = 3;      // reads discarded before timing — they absorb the link's settle backlog
+    private const int ScoProbeReadsMax = 15;   // ~150 ms of timed audio per candidate
+    private const int ScoProbeReadsMin = 8;    // a hopeless candidate is abandoned after ~80 ms
+    private const double ScoAbortFactor = 2.0; // cumulative delivery beyond ×2.0 nominal can no longer win
+    private const double ScoSlowFactor = 1.30; // > 1.30× nominal wall time = under ~77 % real time
+    private const int ScoProbeBudgetMs = 6000; // total probe wall time per Start; the ~1 s SCO sink buffer and the pre-roll absorb the wait
+
+    /// <summary>One probe candidate: capture rate + whether the record is
+    /// pinned to the SCO input device. Pin true is patch 26's belt-and-braces
+    /// binding; pin false is the Phase 4 routing — mode + communication
+    /// device alone, capture through the platform's voice-call chain.</summary>
+    private readonly record struct ScoCandidate(int Rate, bool Pin);
+
+    /// <summary>Per-process memory of the winning candidate: the first SCO
+    /// start probes everything (a few seconds), later starts try the winner
+    /// first and skip the tour. A hint that fails its probe is cleared and
+    /// the full matrix runs again.</summary>
+    private static ScoCandidate? _lastWorking;
 
     private readonly SpscRingBuffer _bridge = new(BridgeCapacity);
     private readonly IAppSettings _settings;   // AllowPhoneMic is read per Start — the toggle applies from the next Start listening
@@ -84,6 +131,7 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
     private int _captureBufferBytes;           // for the mic-started line
     private LinearUpsampler? _upsampler;       // non-null only when the capture rate is below the port contract
     private short[]? _upOut;                   // resample staging, sized once per Start
+    private MicDeliveryMeter? _delivery;       // capture-side delivery telemetry for the pace line (patch 28)
 
     /// <summary>The capture route Start() settled on, for logs and effects decisions.</summary>
     private enum CaptureRoute { WiredHeadset, WiredHeadphones, BluetoothSco, BuiltIn }
@@ -108,7 +156,7 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         _upOut = null;
 
         if (route == CaptureRoute.BluetoothSco)
-            OpenScoCapture(route);   // native rate + delivery probe; may reopen once
+            OpenScoCapture(route);   // candidate matrix + delivery probe; keeps the first real-time candidate or the best
         else
             OpenRecord(Format.SampleRate, route);
 
@@ -117,6 +165,8 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
             _upsampler = new LinearUpsampler(_captureRate, Format.SampleRate);
             _upOut = new short[_upsampler.MaxOutputFrames(_captureRate / 100)];
         }
+
+        _delivery = new MicDeliveryMeter(_captureRate);   // fresh per Start — probe audio never pollutes the window
 
         _stopping = false;
         _deviceError = null;
@@ -142,6 +192,7 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         _record = null;
         _upsampler = null;
         _upOut = null;
+        _delivery = null;
         ReleaseMicEffects();
         Log.Info(Tag, $"[echo] mic stopped · device-side overruns: {Interlocked.Read(ref _deviceOverruns)}");
         ReleaseBluetoothRouting();
@@ -166,26 +217,55 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         }
     }
 
+    int IMicDeliveryTelemetry.CaptureRate => _captureRate;
+
+    double IMicDeliveryTelemetry.DeliveryFactor() => _delivery?.QueryReset() ?? 0.0;
+
     // ---- capture open + rate probe -----------------------------------------
 
-    /// <summary>Constructs, pins, effect-configures and starts the AudioRecord
-    /// at <paramref name="rate"/>, replacing any record a previous probe
-    /// candidate left open. Sets <see cref="_captureRate"/> and the buffer
-    /// size the mic-started line reports. Rejection to initialize releases the
-    /// SCO routing too — Start fails loudly either way.</summary>
-    private void OpenRecord(int rate, CaptureRoute route)
+    /// <summary>Constructs, effect-configures and starts the AudioRecord at
+    /// <paramref name="rate"/>, replacing any record a previous probe
+    /// candidate left open, and pins it to the route's input device unless
+    /// <paramref name="pin"/> is false (the unpinned candidate rides the
+    /// platform's voice-call routing instead — Phase 4 behavior). Sets
+    /// <see cref="_captureRate"/> and the buffer size the mic-started line
+    /// reports. A construction failure tears down the SCO routing and throws
+    /// — Start fails loudly either way; probe candidates open through
+    /// <see cref="TryOpenRecord"/> so one bad candidate cannot kill the link
+    /// the next one needs.</summary>
+    private void OpenRecord(int rate, CaptureRoute route, bool pin = true)
     {
-        if (_record is not null)
+        if (!TryOpenRecord(rate, route, pin, out string? error))
+            throw new InvalidOperationException(error);
+    }
+
+    /// <summary>The probe-safe record open: identical to
+    /// <see cref="OpenRecord"/> except that a failure releases ONLY the record
+    /// and reports why — the SCO routing stays up for the next candidate.
+    /// Releasing the routing on a probe failure would tear down the link
+    /// every later candidate depends on (patch 28: a probe that fails must
+    /// not end the session).</summary>
+    private bool TryOpenRecord(int rate, CaptureRoute route, bool pin, out string? error)
+    {
+        CloseRecord();
+
+        int minBytes;
+        try
         {
-            try { _record.Stop(); } catch { /* may already be stopped */ }
-            try { _record.Release(); } catch { /* best-effort teardown */ }
-            _record = null;
+            minBytes = AudioRecord.GetMinBufferSize(rate, ChannelIn.Mono, Encoding.Pcm16bit);
+        }
+        catch (Exception ex)
+        {
+            // Some OEM builds throw instead of returning ≤ 0 — treat as unsupported.
+            error = $"GetMinBufferSize threw: {ex.Message}";
+            return false;
         }
 
-        int minBytes = AudioRecord.GetMinBufferSize(rate, ChannelIn.Mono, Encoding.Pcm16bit);
         if (minBytes <= 0)
-            throw new InvalidOperationException(
-                $"AudioRecord.GetMinBufferSize rejected {rate} Hz mono PCM16 on this device.");
+        {
+            error = $"AudioRecord.GetMinBufferSize rejected {rate} Hz mono PCM16 on this device.";
+            return false;
+        }
 
         int bytesPerFrame = Format.Channels * Format.BitsPerSample / 8;            // mono 16-bit → 2
         int framesPerRead = rate / 100;                                            // 10 ms of capture-domain audio per blocking Read
@@ -203,21 +283,27 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         {
             _record.Release();
             _record = null;
-            ReleaseBluetoothRouting();
-            throw new InvalidOperationException(
-                "AudioRecord failed to initialize — is RECORD_AUDIO granted at runtime?");
+            error = "AudioRecord failed to initialize — is RECORD_AUDIO granted at runtime?";
+            return false;
         }
 
         // Patch 26: bind the record to the device the route decision picked.
         // AudioSource.Mic alone is only a hint — several devices keep it on
         // the built-in mic even with a wired headset attached, which is
         // exactly the "phone mic audible in the headset" device report.
-        if (_preferredInput is not null)
+        // Patch 28: the unpinned candidate skips this on purpose — mode +
+        // communication-device routing alone, capture through the platform's
+        // voice-call chain (the shape Phase 4 shipped).
+        if (pin && _preferredInput is not null)
         {
             if (_record.SetPreferredDevice(_preferredInput))
                 Log.Info(Tag, $"[echo] mic pinned to {_preferredInput.Type} · {_preferredInput.ProductName}");
             else
                 Log.Warn(Tag, "[echo] preferred mic device was rejected — Android's default routing applies");
+        }
+        else if (!pin)
+        {
+            Log.Info(Tag, "[echo] record left unpinned · capture rides the platform's voice-call routing (Phase 4 behavior)");
         }
 
         ConfigureMicEffects(route == CaptureRoute.BuiltIn && OutputIsPhoneSpeaker(_audio!));
@@ -225,70 +311,144 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         _record.StartRecording();
         _captureRate = rate;
         _captureBufferBytes = bufferBytes;
+        error = null;
+        return true;
     }
 
-    /// <summary>The SCO route's open sequence: 16 kHz first (mSBC native — no
-    /// HAL resampling on the common links), delivery-probed right after
-    /// StartRecording; 8 kHz (CVSD) when 16 kHz cannot be constructed or
-    /// cannot sustain real time. Returns with the record open at the winning
-    /// rate. When neither native rate passes the probe the last one stays —
-    /// in-app resampling still outperforms the 48 kHz-over-SCO path the
-    /// report measured at 71 %. Format.SampleRate only when no native rate
-    /// is constructible at all: the old behavior, with a warning.</summary>
+    /// <summary>Closes the current probe record without touching anything else
+    /// — the SCO routing, the effects release included in the next candidate's
+    /// configure pass, all stay up.</summary>
+    private void CloseRecord()
+    {
+        if (_record is null) return;
+        try { _record.Stop(); } catch { /* may already be stopped */ }
+        try { _record.Release(); } catch { /* best-effort teardown */ }
+        _record = null;
+    }
+
+    /// <summary>The SCO route's open sequence (patch 28, round two): every
+    /// candidate in <see cref="ScoCandidates"/> — the remembered winner first,
+    /// when there is one — gets a real measurement: a warm-up drain that
+    /// absorbs the link's settle backlog (patch 27 timed the first 100 ms
+    /// after StartRecording, caught the link mid-settle, and the verdicts
+    /// contradicted the session's steady state), then ~150 ms of timed reads.
+    /// The first candidate that sustains real time (≤ ×{ScoSlowFactor}
+    /// nominal) wins outright; when none passes, the best-measured candidate
+    /// is reopened and kept, with the verdict and the escape hatch in the
+    /// log. A candidate that cannot even be constructed is skipped, not
+    /// fatal; the probe's wall-time budget caps how long a pathological
+    /// device can delay Start. Format.SampleRate only when no candidate is
+    /// constructible at all: the old behavior, with a warning.</summary>
     private void OpenScoCapture(CaptureRoute route)
     {
-        int lastRate = 0;
-        foreach (int candidate in ScoCaptureRates)
+        long budgetStart = Environment.TickCount64;
+        var tried = new List<(ScoCandidate Candidate, double Factor)>();
+
+        if (_lastWorking is { } hint)
+            Log.Info(Tag, $"[echo] sco probe · trying last session's winner first ({hint.Rate} Hz {(hint.Pin ? "pinned" : "voice-chain")})");
+
+        foreach (ScoCandidate candidate in OrderedCandidates())
         {
-            try
+            if (Environment.TickCount64 - budgetStart > ScoProbeBudgetMs)
             {
-                if (AudioRecord.GetMinBufferSize(candidate, ChannelIn.Mono, Encoding.Pcm16bit) <= 0)
-                    continue;
-            }
-            catch
-            {
-                continue;   // some OEM builds throw instead of returning ≤ 0 — treat as unsupported
+                Log.Warn(Tag, "[echo] sco probe · wall-time budget spent — keeping the best measured candidate so far");
+                break;
             }
 
-            OpenRecord(candidate, route);
-            lastRate = candidate;
+            if (!TryOpenRecord(candidate.Rate, route, candidate.Pin, out string? openError))
+            {
+                Log.Warn(Tag, $"[echo] sco probe · {candidate.Rate} Hz not constructible — {openError}");
+                continue;
+            }
 
-            double actualMs = ProbeReadMs(candidate, out int framesRead);
-            double nominalMs = framesRead * 1000.0 / candidate;
-            bool slow = framesRead <= 0 || actualMs > nominalMs * ScoSlowFactor;
-            Log.Info(Tag, $"[echo] sco probe · {candidate} Hz: {framesRead} frames in {actualMs:F1} ms · nominal {nominalMs:F1} ms · {(slow ? "slow" : "ok")}");
-            if (!slow) return;
+            double factor = ProbeDeliveryFactor(candidate.Rate, out int framesRead, out double actualMs, out double nominalMs);
+            bool pass = factor <= ScoSlowFactor;
+            Log.Info(Tag,
+                $"[echo] sco probe · {candidate.Rate} Hz {(candidate.Pin ? "pinned" : "voice-chain")} · " +
+                $"{framesRead} frames in {actualMs:F0} ms · nominal {nominalMs:F0} ms · ×{factor:F2} · {(pass ? "ok" : "slow")}");
 
-            Log.Warn(Tag, $"[echo] sco probe · {candidate} Hz delivers under real time — the HAL resampler is the bottleneck");
+            if (pass)
+            {
+                _lastWorking = candidate;
+                Log.Info(Tag, $"[echo] sco capture · kept {candidate.Rate} Hz {(candidate.Pin ? "pinned" : "voice-chain routing")} · delivery ×{factor:F2}");
+                return;
+            }
+
+            tried.Add((candidate, factor));
+            CloseRecord();
         }
 
-        if (lastRate == 0)
+        if (tried.Count == 0)
         {
-            Log.Warn(Tag, "[echo] no SCO-native capture rate constructible — opening at 48000 Hz (patch 26 behavior)");
+            Log.Warn(Tag, "[echo] no SCO capture candidate constructible — opening at 48000 Hz pinned (patch 26 behavior)");
             OpenRecord(Format.SampleRate, route);
             return;
         }
 
-        Log.Warn(Tag, $"[echo] sco capture · no native rate sustained real time — keeping {lastRate} Hz, in-app resampling absorbs the rest");
+        (ScoCandidate best, double bestFactor) = tried.MinBy(t => t.Factor);
+        TryOpenRecord(best.Rate, route, best.Pin, out _);   // reopen the winner — the probe already proved it constructible
+        if (_record is null)
+        {
+            // The link died between the probe and the reopen — no record, no
+            // session. The 48 kHz fallback either opens or throws, and Start
+            // failing loudly is the established contract for a dead route.
+            Log.Warn(Tag, "[echo] sco capture · best candidate failed to reopen — falling back to 48000 Hz pinned");
+            OpenRecord(Format.SampleRate, route);
+        }
+        Log.Warn(Tag,
+            $"[echo] sco capture · no candidate sustained real time — keeping {best.Rate} Hz {(best.Pin ? "pinned" : "voice-chain routing")} · " +
+            $"best delivery ×{bestFactor:F2} ({(int)Math.Round(100 / bestFactor)}% of real time) — audio will gap; " +
+            "a wired headset, or the phone mic in Settings, avoids this");
     }
 
-    /// <summary>Wall-clock time to pull ~100 ms of audio at
-    /// <paramref name="rate"/> (ten blocking reads of 10 ms each) straight
-    /// after StartRecording. The probed audio is discarded — the pipeline
-    /// does not read until Start() returns.</summary>
-    private double ProbeReadMs(int rate, out int framesRead)
+    /// <summary>The probe order: the per-process winner hint first (it passed
+    /// a full probe once — one measurement should confirm it), then the
+    /// static matrix minus the hint. The hint is copied to a local before the
+    /// yields: definite-assignment in iterator methods is state-machine
+    /// based, and a pattern variable assigned before a yield return reads as
+    /// unassigned after resumption (CS0165).</summary>
+    private static IEnumerable<ScoCandidate> OrderedCandidates()
+    {
+        ScoCandidate hint = _lastWorking ?? default;
+        if (_lastWorking is not null) yield return hint;
+        foreach (ScoCandidate candidate in ScoCandidates)
+            if (candidate != hint) yield return candidate;
+    }
+
+    /// <summary>Delivery factor of the just-opened record: wall time per unit
+    /// of audio actually delivered, ×1.00 = exactly real time. Warm-up reads
+    /// run first and are discarded — the timed window must measure the link's
+    /// settled cadence, not its startup backlog. An early abort after
+    /// <see cref="ScoProbeReadsMin"/> timed reads keeps a hopeless candidate
+    /// (beyond ×<see cref="ScoAbortFactor"/> and climbing) from burning the
+    /// whole budget; a failed read (negative return) stops the window and the
+    /// zero-frame arithmetic reads infinity — no audio is no pass.</summary>
+    private double ProbeDeliveryFactor(int rate, out int framesRead, out double actualMs, out double nominalMs)
     {
         int framesPerRead = rate / 100;
         var chunk = new short[framesPerRead];
+
+        for (int i = 0; i < ScoWarmupReads; i++)
+            _ = _record!.Read(chunk, 0, chunk.Length);   // discarded: absorbs the settle backlog
+
         long frames = 0;
         long start = Environment.TickCount64;
-        for (int i = 0; i < ScoProbeReads; i++)
+        for (int reads = 0; reads < ScoProbeReadsMax; reads++)
         {
             int shorts = _record!.Read(chunk, 0, chunk.Length);
-            if (shorts > 0) frames += shorts;   // mono PCM16: 1 short = 1 frame
+            if (shorts < 0) break;                       // error code — no audio came
+            frames += shorts;                            // mono PCM16: 1 short = 1 frame
+
+            double cumulativeNominalMs = frames * 1000.0 / rate;
+            double cumulativeFactor = (Environment.TickCount64 - start) / cumulativeNominalMs;
+            if (reads + 1 >= ScoProbeReadsMin && cumulativeFactor > ScoAbortFactor)
+                break;                                   // hopeless — stop burning the budget
         }
+
+        actualMs = Environment.TickCount64 - start;
         framesRead = (int)frames;
-        return Environment.TickCount64 - start;
+        nominalMs = frames * 1000.0 / rate;
+        return nominalMs > 0 ? actualMs / nominalMs : double.PositiveInfinity;
     }
 
     // ---- routing -----------------------------------------------------------
@@ -479,7 +639,7 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
             var deadline = Environment.TickCount64 + ScoTimeoutMs;
             while (Environment.TickCount64 < deadline)
             {
-                if (HasBluetoothInput(am)) { PreferScoInput(am); return; }
+                if (HasBluetoothScoOutput(am)) { PreferScoInput(am); return; }
                 Thread.Sleep(100);
             }
             throw new InvalidOperationException(
@@ -528,7 +688,10 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
         return null;
     }
 
-    private static bool HasBluetoothInput(AudioManager am)
+    /// <summary>Named for what it actually checks (patch 28): the OUTPUT list
+    /// — the legacy path's SCO link-up signal, which precedes the input device
+    /// appearing. The input device itself is resolved by PreferScoInput.</summary>
+    private static bool HasBluetoothScoOutput(AudioManager am)
     {
         var devices = am.GetDevices(GetDevicesTargets.Outputs) ?? Array.Empty<AudioDeviceInfo>();
         foreach (var device in devices)
@@ -651,6 +814,8 @@ internal sealed class AndroidAudioSource : IMicrophoneSource, IDisposable
                 break;
             }
             if (shorts == 0) { Thread.Sleep(2); continue; }
+
+            _delivery!.Add(shorts);   // capture-domain frames — the pace line's mic part (patch 28)
 
             if (_upsampler is null)
             {

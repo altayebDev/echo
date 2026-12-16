@@ -17,6 +17,29 @@ public interface IMicrophoneSource
 }
 
 /// <summary>
+/// Optional port extension: capture delivery telemetry for the pace log.
+/// Implemented by adapters that know the rate their device actually opened at
+/// and can report the fraction of real time it delivers (Patch 28, device
+/// report round: the Android SCO route — the eleventh report's Bluetooth
+/// session starved the pipeline because the SCO link delivered ~73 % of real
+/// time, and the pace line could only show the deficit, never its cause).
+/// AudioPipeline appends a `mic` part to every pace line when the source
+/// implements it; the desktop PortAudio source does not, keeping its logs
+/// byte-identical.
+/// </summary>
+public interface IMicDeliveryTelemetry
+{
+    /// <summary>The capture-domain sample rate the device actually opened at (Hz).</summary>
+    int CaptureRate { get; }
+
+    /// <summary>Frames delivered over the window since the last query, as a
+    /// fraction of real time (1.0 = exactly real time). Query-and-reset: the
+    /// pipeline polls once per pace tick, so consecutive queries tile the
+    /// session into consecutive windows. Zero frames in the window → 0.</summary>
+    double DeliveryFactor();
+}
+
+/// <summary>
 /// Port: headphone playback in linear PCM. Blocking Write provides back-pressure —
 /// when the device buffer is full the caller is slowed, which is how the pipeline
 /// absorbs clock drift between the mic's ADC and the headphone DAC.

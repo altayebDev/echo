@@ -303,8 +303,23 @@ public sealed class AudioPipeline : IAudioEngine, IDisposable
                 string sinkPart = _sink is ISinkTelemetry t
                     ? $" · sink buffered ~{t.EstimatedBufferedFrames}/{t.BufferFrames} frames · sink underruns {t.UnderrunCount}"
                     : "";
+                // Patch 28: when the source can report its own delivery, the
+                // pace line names it. The eleventh report's Bluetooth session
+                // starved at ~72 % and logcat could only imply the cause from
+                // the deficit math; with the mic part the cause is the log —
+                // `mic 5874/8000 fps (73%)` is the SCO link saying it delivers
+                // under real time. Adapters that don't implement
+                // IMicDeliveryTelemetry (desktop PortAudio) keep the line
+                // byte-identical. One DeliveryFactor() call per tick — it is
+                // query-and-reset, a second call would read an empty window.
+                string micPart = "";
+                if (_source is IMicDeliveryTelemetry mic)
+                {
+                    double factor = mic.DeliveryFactor();
+                    micPart = $" · mic {mic.CaptureRate * factor:F0}/{mic.CaptureRate} fps ({(int)Math.Round(factor * 100)}%)";
+                }
                 _log($"[echo] pipeline pace: {rate} frames/s ({rate * 100 / Format.SampleRate}%) · " +
-                     $"ring {_ring.Count}/{_ring.Capacity}{sinkPart}{BurstProfile()}");
+                     $"ring {_ring.Count}/{_ring.Capacity}{sinkPart}{micPart}{BurstProfile()}");
                 paceFrames = 0;
                 paceClock.Restart();
                 ResetProfile();

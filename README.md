@@ -99,11 +99,11 @@ we will know it is one).
 ## Apply (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch27-device-report-sco-native-capture-rate.patch   # silent when OK
-git apply echo-patch27-device-report-sco-native-capture-rate.patch
-dotnet test          # expect 279 passed locally too
+git apply --check echo-patch28-device-report-sco-candidate-matrix.patch   # silent when OK
+git apply echo-patch28-device-report-sco-candidate-matrix.patch
+dotnet test          # expect 289 passed locally too
 git add -A
-git commit -m "device report round: the SCO session at real time — capture opens at the HFP link's native rate (16 kHz, probe-gated fallback to 8 kHz) and the adapter resamples to the 48 kHz contract in-app; wired routes untouched"
+git commit -m "device report round: the SCO session at real time, round two — the capture probe became a candidate matrix (16k/8k/48k pinned, 48k unpinned Phase-4 routing), settled measurements kept-best not kept-last, and the pace line carries the mic's own delivery verdict"
 git push
 ```
 
@@ -629,3 +629,91 @@ audible in the headset.
 6. The whistle check: max volume + the active profile at full boost howls
    (unchanged physics); drag the EQ boost ceiling to +12 dB in Settings and
    the howl margin should widen at the same volume.
+
+## Patch 28 — device report round: the Bluetooth session at real time, round two
+
+Your verdict — "I don't think the bluetooth's mic is working properly, at
+(may be early) phase 4 it was working better" — was right, and this time the
+logcat convicted patch 27's own probe. The session started healthy
+(`mic pinned to BluetoothSco · soundcore Q11i`) and then starved: pace
+pinned at 70-73 % on every 5 s line, `ring 0/8192` throughout, 841 ring
+starves and **2097 sink underruns** by stop. Choppy Bluetooth audio, again.
+
+- **Probe flaw #1 — it timed the settle, not the link.** Both probes ran
+  while the freshly activated eSCO link was still negotiating (16 kHz
+  measured ×2.66 nominal, 8 kHz ×7.2 — and the session's settled 73 %
+  delivery agreed with *neither*). Patch 27 trusted those numbers.
+- **Probe flaw #2 — it kept the last, not the best.** On total probe failure
+  the fallback kept the LAST candidate, so 8 kHz — the probe's own WORST
+  measurement — won by default and the session starved. The patch's own log
+  contradicted its own decision.
+- **The decisive coincidence.** The settled delivery (73 %) matched the
+  previous report's 48 kHz-over-SCO session (71 %) at a different rate with
+  a different resampler owner. Same deficit, different plumbing → the
+  deficit follows the **pin**, not the rate: this device's pinned SCO input
+  path delivers ~72 % of real time no matter who resamples.
+
+**The fix: the SCO open became a candidate matrix.** Four capture shapes,
+each measured properly this time:
+
+1. `16000 Hz pinned` — mSBC native (zero HAL resampling on wideband links);
+2. `8000 Hz pinned` — CVSD native;
+3. `48000 Hz pinned` — the HAL-resampled pinned record;
+4. `48000 Hz UNPINNED` — **the Phase 4 head**: mode + SCO routing alone, no
+   device pin, capture through the platform's voice-call chain — exactly the
+   shape you remember as "working better".
+
+Every candidate gets a **warm-up drain** (three discarded reads that absorb
+the settle backlog) before its timed window, so the measurement reflects the
+link's settled cadence. The **first** candidate that sustains real time
+(≤ ×1.30 nominal) wins outright; when none passes, the **best-measured** one
+is reopened and kept, with the verdict and the escape hatch in the log.
+The winner is remembered per process, so the first Bluetooth start of a
+session may take a few seconds (link + measurements, budget-capped at 6 s)
+and every later start tries the winner first and starts fast.
+
+Two structural guards came with it: `TryOpenRecord`/`CloseRecord` split the
+old `OpenRecord`, so a probe failure releases only the record — it can no
+longer tear down the SCO routing the next candidate needs or end the
+session; and a probe read error now reads as "no audio" (infinite delivery)
+instead of patch 27's pass-by-empty-window.
+
+**The pace line now carries the mic's own verdict.** New Core
+`MicDeliveryMeter` behind `IMicDeliveryTelemetry`: every pace line gains a
+`mic 5874/8000 fps (73%)` part — the link's actual delivered fraction,
+measured live, no more deficit math. Desktop sources don't implement the
+interface, so their pace lines stay byte-identical.
+
+- **Honest scope.** If even the unpinned Phase 4 candidate under-delivers on
+  this link, the next lever is the voice-call capture *source* (the plan's
+  standing `VoiceCommunication` experiment) — a Settings toggle, deliberately
+  not a default. And if the kept unpinned record ever sounds like the
+  *phone's* mic rather than the headset's, say so in the next report — that
+  would mean this device routes the voice-chain capture off-SCO, and the
+  candidate gets demoted in patch 29.
+- **Tests +10 → 289**: the meter's factor arithmetic against an injected
+  clock (real time, half rate, window tiling, zero delivery, non-positive
+  adds, accumulation, over-delivery), the pace line's mic part present with
+  a telemetry source and absent without one. The real `AndroidAudioSource`
+  compiles against the shim harness (0 warnings), and one C# iterator
+  definite-assignment subtlety (CS0165 across `yield`) was caught by it —
+  exactly what that harness is for.
+
+## On-device trial for patch 28
+
+1. Wired headset session, Release, `adb logcat -s echo`: unchanged — no
+   `sco probe` lines, pace 98-101 %, underruns 0. The pace line now ends
+   with `mic 48000/48000 fps (100%)` on every route.
+2. Bluetooth headset (soundcore Q11i), Stop → Start. Expect up to four
+   probe lines, e.g.
+   `sco probe · 16000 Hz pinned · 2400 frames in ~150 ms · nominal 150 ms · ×1.00 · ok`
+   — and then `sco capture · kept …`. Paste every probe line either way:
+   the matrix IS the experiment.
+3. The verdict lives in the pace lines now: `mic …/… fps (…%)` at 98-100 %
+   with `sink underruns` standing still = the Bluetooth session runs at real
+   time. If the kept candidate is the unpinned one and the audio picks up
+   phone-handling noise, that is the phone mic — tell me and patch 29
+   demotes it.
+4. Start Bluetooth a second time: the log must open with
+   `trying last session's winner first` and reach audio in about the link's
+   own setup time, without the full tour.
