@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Echo.Core.ViewModels;assembly=Echo.Core"
+             x:Class="Echo.Views.HearingTestPage"
+             x:DataType="vm:HearingTestViewModel">
+
+  <!-- Page-local styles: the two answer buttons are the session's whole
+       point — thumb-sized hit targets in a balanced pair. -->
+  <UserControl.Styles>
+    <Style Selector="Button.answer">
+      <Setter Property="MinHeight" Value="52"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.quiet">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="Opacity" Value="0.7"/>
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Padding="20,16">
+    <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
+
+      <!-- Intro: the preamble the VM owns — quiet room, both earphones,
+           the not-a-medical-exam disclaimer. -->
+      <Border Classes="card" Padding="16,14" IsVisible="{Binding ShowIntro}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding IntroHeadline}" FontSize="22" FontWeight="Bold"/>
+          <TextBlock Text="{Binding IntroBody}" Opacity="0.8" TextWrapping="Wrap"/>
+          <Button Classes="answer" Content="Start the test"
+                  Command="{Binding StartCommand}" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Testing: one frequency at a time. While the tone plays the
+           answers are hidden (the VM keeps them locked anyway); the level
+           readout is the hunt's current presentation level. -->
+      <Border Classes="card" Padding="16,14" IsVisible="{Binding ShowTesting}">
+        <StackPanel Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{Binding EarLabel}" FontSize="12" Opacity="0.6"
+                       VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding ProgressText}" FontSize="12" Opacity="0.6"
+                       VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Text="{Binding FrequencyLabel}" FontSize="36" FontWeight="Bold"/>
+          <TextBlock Text="{Binding LevelText}" FontSize="18" Opacity="0.8"/>
+
+          <TextBlock Text="Listening…" FontSize="14" FontStyle="Italic" Opacity="0.7"
+                     Margin="0,8,0,0" IsVisible="{Binding IsPresenting}"/>
+          <Grid ColumnDefinitions="*,8,*" Margin="0,8,0,0"
+                IsVisible="{Binding AwaitingResponse}">
+            <Button Grid.Column="0" Classes="answer" Content="I heard it"
+                    Command="{Binding HeardCommand}"/>
+            <Button Grid.Column="2" Classes="answer" Content="Not heard"
+                    Command="{Binding NotHeardCommand}"/>
+          </Grid>
+          <Button Classes="quiet" Content="Skip this frequency"
+                  Command="{Binding SkipFrequencyCommand}" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Between ears: the sweep repeats, flagged to the other channel. -->
+      <Border Classes="card" Padding="16,14" IsVisible="{Binding ShowBetweenEars}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Left ear done" FontSize="22" FontWeight="Bold"/>
+          <TextBlock Text="Now the same sweep for the right ear. Keep both earphones in and stay put — the tone will move to the other channel."
+                     Opacity="0.8" TextWrapping="Wrap"/>
+          <Button Classes="answer" Content="Continue with the right ear"
+                  Command="{Binding ContinueToRightEarCommand}" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Summary: what was measured, then save (a merge — skipped rows keep
+           their values) or discard. After the save, Done walks back. -->
+      <Border Classes="card" Padding="16,14" IsVisible="{Binding ShowSummary}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Session summary" FontSize="22" FontWeight="Bold"/>
+          <TextBlock Text="{Binding SummaryText}" Opacity="0.8" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding SavedNote}" TextWrapping="Wrap" FontSize="12" Opacity="0.6"
+                     IsVisible="{Binding HasSaved}"/>
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !HasSaved}">
+            <Button Classes="answer" Content="Save to audiogram"
+                    Command="{Binding SaveCommand}"/>
+            <Button Classes="answer" Content="Discard"
+                    Command="{Binding DiscardCommand}"/>
+          </StackPanel>
+          <Button Classes="answer" Content="Done" HorizontalAlignment="Left"
+                  Command="{Binding DoneCommand}" IsVisible="{Binding HasSaved}"/>
+        </StackPanel>
+      </Border>
+
+      <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                 Text="Levels are relative to your earphones, not calibrated SPL. Set your media volume once, before starting, and leave it there." />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
