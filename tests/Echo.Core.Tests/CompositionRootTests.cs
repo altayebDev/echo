@@ -1,4 +1,5 @@
 using Echo.Core.Audiometry;
+using Echo.Core.Audiometry.HearingTest;
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
 using Echo.Core.Composition;
@@ -117,10 +118,22 @@ public sealed class CompositionRootTests
         public void Write(short[] buffer, int frames) { }
     }
 
+    private sealed class FakeTonePlayer : ITonePlayer
+    {
+        public bool IsPlaying { get; private set; }
+#pragma warning disable CS0067 // required by ITonePlayer; the fake never raises it
+        public event EventHandler? Ended;
+#pragma warning restore CS0067
+        public void Play(TestToneRequest request) => IsPlaying = true;
+        public void Abort() => IsPlaying = false;
+    }
+
     /// <summary>Stands in for the heads' platform modules (AndroidAudioModule
     /// / DesktopPortAudioModule + the storage modules): same ports, fake
-    /// hardware, plus the real classifier the Android head registers.</summary>
-    private static ServiceProvider BuildContainer()
+    /// hardware, plus the real classifier the Android head registers. The
+    /// hearing-test leg is Android-shaped: the player and the session VM ride
+    /// together (withHearingTest: false reproduces the desktop container).</summary>
+    private static ServiceProvider BuildContainer(bool withHearingTest = true)
     {
         EchoComposition.PlatformConfiguration = services =>
         {
@@ -129,6 +142,12 @@ public sealed class CompositionRootTests
             services.AddSingleton<IAppSettings>(new FakeViewOptions());
             services.AddSingleton<IEqProfileStore>(new FakeEqProfileStore());
             services.AddSingleton<IHeadsetMonitor>(new FakeHeadset());
+            if (withHearingTest)
+            {
+                services.AddSingleton<ITonePlayer>(new FakeTonePlayer());
+                services.AddSingleton<HearingTestViewModel>();
+            }
+
             services.AddSingleton(new AmbientClassifierStage(48_000));   // as AndroidAudioModule does
             services.AddSingleton<IMicrophoneSource>(new FakeSource());
             services.AddSingleton<IHeadsetSink>(new FakeSink());
@@ -206,6 +225,43 @@ public sealed class CompositionRootTests
         Assert.IsType<EqPreviewGate>(provider.GetRequiredService<EqPreviewGate>());
         Assert.IsType<AboutViewModel>(provider.GetRequiredService<AboutViewModel>());
         Assert.IsType<HomeViewModel>(provider.GetRequiredService<HomeViewModel>());
+
+        // Patch 35: the hearing-test leg resolves with its player, and the
+        // audiogram page lights the measure card for it.
+        Assert.IsType<HearingTestViewModel>(provider.GetRequiredService<HearingTestViewModel>());
+        Assert.True(provider.GetRequiredService<AudiogramViewModel>().CanMeasure);
+    }
+
+    [Fact]
+    public void The_audiogram_page_hides_measuring_without_a_tone_player()
+    {
+        // The desktop shape: no ITonePlayer and no session VM. AudiogramViewModel
+        // still resolves — the container falls back to the optional parameter's
+        // default null — and the measure card hides itself.
+        using var provider = BuildContainer(withHearingTest: false);
+
+        Assert.False(provider.GetRequiredService<AudiogramViewModel>().CanMeasure);
+        Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<HearingTestViewModel>());
+    }
+
+    [Fact]
+    public void Measure_opens_the_session_and_the_session_walks_back()
+    {
+        using var provider = BuildContainer();
+        var shell = provider.GetRequiredService<ShellViewModel>();
+        var nav = provider.GetRequiredService<INavigationService>();
+        var audiogram = provider.GetRequiredService<AudiogramViewModel>();
+
+        NavigationItem item = shell.DrawerItems.Single(i => i.Label == "Audiogram");
+        shell.NavigateToCommand.Execute(item);
+        Assert.IsType<AudiogramViewModel>(nav.Current);
+
+        audiogram.MeasureCommand.Execute(null);
+        Assert.IsType<HearingTestViewModel>(nav.Current);
+
+        provider.GetRequiredService<HearingTestViewModel>().DiscardCommand.Execute(null);
+
+        Assert.Same(audiogram, nav.Current);   // GoBack popped the page that pushed the session
     }
 
     [Fact]

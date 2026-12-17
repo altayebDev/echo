@@ -3,8 +3,8 @@
 This README doubles as the delivery log. Every patch gets a section here,
 **oldest first**, so the notes read in the order the work actually happened —
 patch 26 now sits before patch 27, and the newest patch is at the bottom.
-Apply every patch of the latest round, in order (this round ships 33 and
-34 together — the apply block below lists both).
+Apply every patch of the latest round, in order (this round ships
+patch 35 alone — patches 33 and 34 are already in your tree).
 
 | Patch | One line |
 | --- | --- |
@@ -27,17 +27,16 @@ Apply every patch of the latest round, in order (this round ships 33 and
 | 32 | Phase 5.5 — howl auto-duck (the notch bank's belt-and-braces) |
 | 33 | EQ editor — a copy button carries the viewed ear's curve onto the other ear |
 | 34 | hearing test core — a threshold search, a tone-player contract and a guided session VM (page lands in patch 35) |
+| 35 | hearing test on device — the audiogram page grows its measure card, the guided session gets its page and its AudioTrack voice |
 
 ## Apply the latest round (repo root, next to the patch files)
 
 ```bash
-git apply --check echo-patch33-eq-editor-copy-ear.patch      # silent when OK
-git apply echo-patch33-eq-editor-copy-ear.patch
-git apply --check echo-patch34-hearing-test-core.patch       # silent when OK
-git apply echo-patch34-hearing-test-core.patch
-dotnet test          # expect 333 passed locally too
+git apply --check echo-patch35-hearing-test-page.patch       # silent when OK
+git apply echo-patch35-hearing-test-page.patch
+dotnet test          # expect 340 passed locally too
 git add -A
-git commit -m "patches 33+34: the EQ editor copies an ear; the hearing-test core lands — a threshold search, a tone-player contract and a guided session VM, unit-tested while the page waits for patch 35"
+git commit -m "patch 35: the hearing test lands on the device — the audiogram page grows its measure card, the guided session gets its page and its AudioTrack voice, and Done/Discard walk the journal back home"
 git push
 ```
 
@@ -1094,3 +1093,76 @@ but pageless, exactly so patch 35 lands as pure UI + Android AudioTrack
 work. The trial for this round is therefore patch 33's checklist above,
 plus one build-level check: `dotnet test` prints **333** (the seventeen
 new hearing-test tests run on the fake player everywhere, phone included).
+
+## Patch 35 — the hearing test lands on the device: page, button, voice
+
+Patch 34's session VM was complete and pageless by design; this patch gives
+it its body and its voice. The audiogram page — the natural home, agreed in
+the round's discussion — grows a **"Measure your own audiogram"** card right
+under the threshold chart (hidden wherever no tone player exists, i.e. the
+desktop head), and the button opens the guided session as a full page, the
+same way the EQ page opens its editor. The session renders the VM's four
+phases as cards — intro, the per-tone hunt, the between-ears interstitial,
+the summary — and walks back home through the navigation journal: Done and
+Discard both GoBack to the audiogram page that pushed them, and every
+re-entry resets the session first, so a stale summary can never greet you.
+
+- **The page renders, the VM decides.** Phase switching rides four computed
+  booleans (ShowIntro/ShowTesting/ShowBetweenEars/ShowSummary) and the
+  save state rides HasSaved — the XAML binds bools only, and the answer
+  buttons are hidden while a tone is in flight (the VM locks them anyway).
+  The level readout, frequency label, ear label and "n of 7" progress are
+  the VM's own strings, Western digits everywhere as before.
+- **The audiogram page refreshes itself.** A session save flows through the
+  store's Changed event: the table reloads the measured thresholds the
+  moment you walk back, and the auto EQ profiles regenerate through the
+  same event as every hand edit always has. This VM's own stepper writes
+  suppress that reload (it already knows the values it wrote), so a tap
+  never rebuilds the row under the finger — asserted by test.
+- **AndroidTonePlayer: the session's voice.** One private AudioTrack in
+  static mode beside the pipeline sink, stereo so the right-ear flag puts
+  the tone in the right channel only. The stimulus warbles (±4 % around the
+  carrier, 2 Hz) and fades over 15 ms raised cosines — no bare sine to
+  "carry", no click to cue by. Levels render 10^((level−120)/20): 120 dB HL
+  at full scale, every 5 dB step the same amplitude factor — device-relative
+  by design, the shape is what the prescription consumes. PCM **float**,
+  deliberately: at 16 bits the bottom of the audiometric range quantizes to
+  digital silence (the −90 dB floor lands exactly at the 30 dB start level)
+  and every normal-hearing threshold would bias upward. The end is
+  wall-clock (duration + a 150 ms tail); Abort pauses and cancels; exactly
+  one Ended fires per Play, failures included — a refused track unlocks the
+  session instead of stranding it presenting.
+- **One registration, two shapes.** The Android head registers the player
+  and the session VM together; the desktop head registers neither, the
+  container falls back to the optional parameter's default null, and the
+  measure card hides itself. Both shapes are proven in the composition-root
+  tests — resolve-with-player (CanMeasure true), resolve-without (card
+  hidden), and the full measure → discard round trip through the journal.
+- **Verified.** 340/340 — seven new tests: the composition pair plus the
+  round trip, and on the audiogram VM the hidden card without a player, the
+  open-and-discard walk back, the stale-session reset on re-entry, the
+  external-save refresh, and the no-rebuild guard on own edits. The shared
+  UI project builds clean with the new page; the Android shim gate compiles
+  the real module + source + tone player against the stubbed surface.
+
+### On-device trial for patch 35
+
+1. Apply, `dotnet test` (340), Release build.
+2. Stop the listening loop on Home. Drawer → Audiogram: the measure card
+   sits under the chart. Quiet room, both earphones in, media volume to a
+   comfortable middle — set once, then leave it.
+3. Tap **Measure your own audiogram** → intro card → Start: the left ear
+   walks seven frequencies. Each tone plays ~1.5 s and the I heard it /
+   Not heard buttons unlock when it ends; Skip parks a frequency untouched.
+4. The interstitial hands over to the right ear; the summary then offers
+   Save or Discard. Save returns you to the audiogram page with the
+   measured thresholds in the table, a fresh Saved line, and the autos
+   regenerated — EQ shows the new curve ("follows the audiogram").
+5. Discard path: measure, answer a few, Discard — the audiogram keeps its
+   previous values and the next Measure starts clean from the intro.
+6. `adb logcat -s echo` shows one `tone track ready` line per presentation;
+   engine pace/underrun lines behave exactly as patch 32 when the loop
+   runs. Watch item: run the loop DURING a session once and judge the
+   masking yourself — the tones mix with the loop output at the system
+   level; if it pollutes the hunt, the next patch can quiet the engine
+   while a session is live.

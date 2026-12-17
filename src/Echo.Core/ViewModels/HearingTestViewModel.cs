@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Echo.Core.Audiometry;
 using Echo.Core.Audiometry.HearingTest;
+using Echo.Core.Navigation;
 using Echo.Core.Settings;
 
 namespace Echo.Core.ViewModels;
@@ -58,9 +59,11 @@ public sealed record HearingTestResult(int Hz, bool RightEar, int ThresholdDb, b
 /// audio thread — is marshalled through it. Stale Ended events (after a
 /// an Abort) are ignored via the in-flight guard.
 ///
-/// Deliberately pageless in this patch: the VM is complete and unit-tested
-/// against a fake player; Patch 35 adds the navigation item, the page, and
-/// the real Android tone player, and disposes the VM on leaving.
+/// Patch 35 gives the VM its page and its way home: the audiogram page's
+/// measure button calls <see cref="ResetToIntro"/> and navigates here; the
+/// summary's Done and the discard both return through the navigation
+/// journal (GoBack pops the audiogram page that pushed this session). The
+/// optional navigation keeps the patch-34 tests as direct constructions.
 /// </summary>
 public sealed partial class HearingTestViewModel : ViewModelBase, IDisposable
 {
@@ -71,6 +74,7 @@ public sealed partial class HearingTestViewModel : ViewModelBase, IDisposable
     private readonly ITonePlayer _player;
     private readonly IAudiogramStore _store;
     private readonly SettingsViewModel _settings;
+    private readonly INavigationService? _navigation;
     private readonly SynchronizationContext? _uiContext;
     private readonly List<HearingTestResult> _results = [];
 
@@ -79,11 +83,13 @@ public sealed partial class HearingTestViewModel : ViewModelBase, IDisposable
     private bool _earIsRight;
     private ThresholdSearch? _search;
 
-    public HearingTestViewModel(ITonePlayer player, IAudiogramStore store, SettingsViewModel settings)
+    public HearingTestViewModel(ITonePlayer player, IAudiogramStore store, SettingsViewModel settings,
+        INavigationService? navigation = null)
     {
         _player = player;
         _store = store;
         _settings = settings;
+        _navigation = navigation;
         _uiContext = SynchronizationContext.Current;
         _player.Ended += OnPlayerEnded;
     }
@@ -106,7 +112,18 @@ public sealed partial class HearingTestViewModel : ViewModelBase, IDisposable
 
     /// <summary>The session's phase; the page renders one card per phase.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowIntro), nameof(ShowTesting), nameof(ShowBetweenEars), nameof(ShowSummary))]
     public partial HearingTestPhase Phase { get; set; } = HearingTestPhase.Intro;
+
+    // The page switches cards on these four, not on the enum — XAML bindings
+    // stay boolean and the phase logic never leaks into the view.
+    public bool ShowIntro => Phase == HearingTestPhase.Intro;
+
+    public bool ShowTesting => Phase == HearingTestPhase.Testing;
+
+    public bool ShowBetweenEars => Phase == HearingTestPhase.BetweenEars;
+
+    public bool ShowSummary => Phase == HearingTestPhase.Summary;
 
     /// <summary>"Left ear" / "Right ear" — which ear's sweep is on the floor.</summary>
     [ObservableProperty]
@@ -138,7 +155,11 @@ public sealed partial class HearingTestViewModel : ViewModelBase, IDisposable
 
     /// <summary>Set once the merged audiogram is stored (and the autos regenerate).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSaved))]
     public partial string? SavedNote { get; set; }
+
+    /// <summary>The summary's save happened — the Done button replaces Save/Discard.</summary>
+    public bool HasSaved => SavedNote is not null;
 
     /// <summary>Everything measured so far, in walk order — the summary's source of truth.</summary>
     public IReadOnlyList<HearingTestResult> Results => _results;
@@ -216,19 +237,36 @@ public sealed partial class HearingTestViewModel : ViewModelBase, IDisposable
         SavedNote = "Saved to the audiogram — the auto profiles now follow from it.";
     }
 
-    /// <summary>Throws the session away and returns to the intro. (Patch 35
-    /// navigates back to the audiogram page here; for now the intro card is
-    /// the terminal state this VM owns.)</summary>
-    [RelayCommand]
-    private void Discard()
+    /// <summary>Parks the session back on the intro card — the reset both exits
+    /// share, and what the audiogram page's measure button calls so a re-entry
+    /// never lands on a stale summary.</summary>
+    public void ResetToIntro()
     {
-        _player.Abort();
+        _player.Abort();                    // a late Ended lands on the in-flight guard
         IsPresenting = false;
         AwaitingResponse = false;
         _results.Clear();
         SavedNote = null;
         SummaryText = "";
         Phase = HearingTestPhase.Intro;
+    }
+
+    /// <summary>Throws the session away and walks back to the audiogram page
+    /// (patch 35's promised return; without a navigation service — the unit
+    /// tests — the intro card stays the terminal state).</summary>
+    [RelayCommand]
+    private void Discard()
+    {
+        ResetToIntro();
+        _navigation?.GoBack();
+    }
+
+    /// <summary>The summary was saved — Done tidies the session and walks back.</summary>
+    [RelayCommand]
+    private void Done()
+    {
+        ResetToIntro();
+        _navigation?.GoBack();
     }
 
     // ---- The per-frequency engine -----------------------------------------

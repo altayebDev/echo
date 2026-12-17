@@ -55,6 +55,20 @@
         </StackPanel>
       </Border>
 
+      <!-- Patch 35: the measurement leg. The guided session writes exactly
+            the table below (merged per ear, skipped rows untouched), and the
+            store's Changed event regenerates the auto profiles. Hidden where
+            no tone player exists (the desktop head) via CanMeasure. -->
+      <Border Classes="card" Padding="12,10" IsVisible="{Binding CanMeasure}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Measure your own audiogram" FontWeight="SemiBold"/>
+          <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                     Text="Answer short warbled tones, ear by ear, and Echo fills the table below — the auto EQ profiles follow on their own. Best with the listening loop stopped, in a quiet room, both earphones in."/>
+          <Button Content="Measure your own audiogram" Command="{Binding MeasureCommand}"
+                  HorizontalAlignment="Left"/>
+        </StackPanel>
+      </Border>
+
       <!-- Threshold table: 9 frequencies x (left, right) steppers, 5 dB steps;
            125 Hz / 3 kHz stay hidden until shown via the page menu or Settings -->
       <ItemsControl ItemsSource="{Binding VisibleRows}">

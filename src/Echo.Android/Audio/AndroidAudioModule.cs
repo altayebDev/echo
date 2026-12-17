@@ -1,7 +1,9 @@
 using Android.Util;
+using Echo.Core.Audiometry.HearingTest;
 using Echo.Core.Audio;
 using Echo.Core.Audio.Pipeline;
 using Echo.Core.Settings;
+using Echo.Core.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Echo.Android.Audio;
@@ -133,5 +135,14 @@ public static class AndroidAudioModule
 
         // Headset detection for the EQ editor's feedback guard.
         services.AddSingleton<IHeadsetMonitor, AndroidHeadsetMonitor>();
+
+        // Patch 35: the hearing test's stimulus path — a private AudioTrack
+        // beside the pipeline sink (the engine loop is untouched; the two mix
+        // at the system level). The session VM rides on the player: where a
+        // tone player exists the audiogram page's measure card exists, and the
+        // desktop head registers neither — its container falls back to the
+        // optional parameter's default null and the card hides itself.
+        services.AddSingleton<ITonePlayer, AndroidTonePlayer>();
+        services.AddSingleton<HearingTestViewModel>();
     }
 }

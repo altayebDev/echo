@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Echo.Core.Audiometry;
+using Echo.Core.Audiometry.HearingTest;
+using Echo.Core.Navigation;
 using Echo.Core.Settings;
 using Echo.Core.ViewModels;
 using Xunit;
@@ -27,6 +29,10 @@ public sealed class AudiogramViewModelTests
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>Simulates a save from OUTSIDE this VM — exactly what the
+        /// guided hearing test's Save raises through the store.</summary>
+        public void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
 #pragma warning disable CS0067 // required by IAudiogramStore; raised explicitly above
         public event EventHandler? Changed;
 #pragma warning restore CS0067
@@ -48,12 +54,47 @@ public sealed class AudiogramViewModelTests
         public bool AllowPhoneMic { get; set; }   // interface member; tests default to off
     }
 
+    private sealed class FakeTonePlayer : ITonePlayer
+    {
+        public bool IsPlaying { get; private set; }
+        public event EventHandler? Ended;
+
+        public void Play(TestToneRequest request) => IsPlaying = true;
+
+        public void Abort()
+        {
+            if (!IsPlaying) return;
+            IsPlaying = false;
+            Ended?.Invoke(this, EventArgs.Empty);
+        }
+
+        public void Finish()
+        {
+            if (!IsPlaying) return;
+            IsPlaying = false;
+            Ended?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private static (AudiogramViewModel Vm, FakeStore Store) Build()
     {
         var store = new FakeStore();
         var settings = new SettingsViewModel(new FakeViewOptions());
         var vm = new AudiogramViewModel(store, settings);
         return (vm, store);
+    }
+
+    /// <summary>The Android shape: a session VM rides on a tone player, and the
+    /// audiogram page gets both it and the navigation it walks home through.</summary>
+    private static (AudiogramViewModel Vm, FakeStore Store, NavigationService Nav, HearingTestViewModel Session, FakeTonePlayer Player) BuildWithSession()
+    {
+        var store = new FakeStore();
+        var settings = new SettingsViewModel(new FakeViewOptions());
+        var nav = new NavigationService();
+        var player = new FakeTonePlayer();
+        var session = new HearingTestViewModel(player, store, settings, nav);
+        var vm = new AudiogramViewModel(store, settings, session, nav);
+        return (vm, store, nav, session, player);
     }
 
     [Fact]
@@ -131,5 +172,79 @@ public sealed class AudiogramViewModelTests
         Assert.Equal(2, store.SaveCount);
         Assert.Equal(Audiogram.Seed().Rows[0].LeftDb + Audiogram.StepDb,
             store.Patient.Rows[0].LeftDb);
+    }
+
+    [Fact]
+    public void Without_a_tone_player_the_measure_card_hides()
+    {
+        // The desktop shape: the constructor runs, the page loads — only the
+        // measurement leg is absent.
+        var (vm, _) = Build();
+
+        Assert.False(vm.CanMeasure);
+    }
+
+    [Fact]
+    public void Measure_opens_the_session_and_discard_walks_back()
+    {
+        var (vm, _, nav, session, _) = BuildWithSession();
+
+        Assert.True(vm.CanMeasure);
+        nav.NavigateTo(vm);                             // the measure button lives on this page
+        vm.MeasureCommand.Execute(null);
+        Assert.Same(session, nav.Current);
+
+        session.StartCommand.Execute(null);             // a tone in flight, mid-hunt
+        session.DiscardCommand.Execute(null);           // abort + reset + back
+
+        Assert.Same(vm, nav.Current);                   // GoBack popped the page that pushed the session
+        Assert.Equal(HearingTestPhase.Intro, session.Phase);
+        Assert.False(session.IsPresenting);
+        Assert.Empty(session.Results);
+    }
+
+    [Fact]
+    public void Measure_restarts_a_stale_session_clean()
+    {
+        var (vm, _, nav, session, player) = BuildWithSession();
+
+        session.StartCommand.Execute(null);
+        foreach (bool heard in new[] { true, true, true, false, true, true })
+        {
+            player.Finish();                                // end the in-flight tone…
+            (heard ? session.HeardCommand : session.NotHeardCommand).Execute(null);
+        }
+
+        Assert.Single(session.Results);                     // a real stale result exists
+
+        vm.MeasureCommand.Execute(null);                    // re-entry resets before navigating
+
+        Assert.Same(session, nav.Current);
+        Assert.Equal(HearingTestPhase.Intro, session.Phase);
+        Assert.Empty(session.Results);
+    }
+
+    [Fact]
+    public void A_save_from_the_session_refreshes_the_rows()
+    {
+        var (vm, store, _, _, _) = BuildWithSession();
+
+        store.Patient = new Audiogram(DateTimeOffset.UtcNow,
+            Audiogram.Frequencies.Select(hz => new FrequencyThresholds(hz, 15, 25)).ToList());
+        store.RaiseChanged();                           // exactly what the session's Save raises
+
+        Assert.Equal(15, vm.Rows.Single(r => r.Hz == Audiogram.Frequencies[0]).LeftDb);
+        Assert.Equal(25, vm.Rows.Single(r => r.Hz == Audiogram.Frequencies[0]).RightDb);
+    }
+
+    [Fact]
+    public void Own_edits_do_not_rebuild_the_row_under_the_finger()
+    {
+        var (vm, _) = Build();
+
+        AudiogramRowViewModel row = vm.Rows[0];
+        row.IncrementLeftCommand.Execute(null);         // persists → Changed → guarded
+
+        Assert.Same(row, vm.Rows[0]);                   // no reload churn on the tapped row
     }
 }
