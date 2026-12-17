@@ -3,7 +3,8 @@
 This README doubles as the delivery log. Every patch gets a section here,
 **oldest first**, so the notes read in the order the work actually happened —
 patch 26 now sits before patch 27, and the newest patch is at the bottom.
-Apply only the latest patch (it builds on every earlier one).
+Apply every patch of the latest round, in order (this round ships 33 and
+34 together — the apply block below lists both).
 
 | Patch | One line |
 | --- | --- |
@@ -24,15 +25,19 @@ Apply only the latest patch (it builds on every earlier one).
 | 30 | device report — the prescription stays under the whistle line · the band row takes its owner's values |
 | 31 | device report — the ceiling sliders read out (dB / % next to their labels) |
 | 32 | Phase 5.5 — howl auto-duck (the notch bank's belt-and-braces) |
+| 33 | EQ editor — a copy button carries the viewed ear's curve onto the other ear |
+| 34 | hearing test core — a threshold search, a tone-player contract and a guided session VM (page lands in patch 35) |
 
-## Apply the latest patch (repo root, next to the patch file)
+## Apply the latest round (repo root, next to the patch files)
 
 ```bash
-git apply --check echo-patch32-device-report-howl-auto-duck.patch   # silent when OK
-git apply echo-patch32-device-report-howl-auto-duck.patch
-dotnet test          # expect 310 passed locally too
+git apply --check echo-patch33-eq-editor-copy-ear.patch      # silent when OK
+git apply echo-patch33-eq-editor-copy-ear.patch
+git apply --check echo-patch34-hearing-test-core.patch       # silent when OK
+git apply echo-patch34-hearing-test-core.patch
+dotnet test          # expect 333 passed locally too
 git add -A
-git commit -m "patch 32: 5.5 howl auto-duck — five of six notches holding while the limiter rides its ceiling ramps the master gain down 3 dB a second to a -12 dB floor; the chip names it, a volume press takes it back, a stopped engine releases it"
+git commit -m "patches 33+34: the EQ editor copies an ear; the hearing-test core lands — a threshold search, a tone-player contract and a guided session VM, unit-tested while the page waits for patch 35"
 git push
 ```
 
@@ -999,3 +1004,93 @@ gain that is ≥ 1 at a seventh frequency; the gain itself has to move.
 4. Nothing else moves: pace lines, underruns, the guard's notch line, the
    patch 31 readouts — all byte-for-byte patch 31. The SCO steady link
    still owns the next device round if it still bites.
+
+## Patch 33 — the EQ editor learns to copy an ear onto the other
+
+The editor keeps two per-ear curves, and tuning them from scratch meant
+typing one ear's nine values again by hand for the other ear. A button now
+sits under the ear switch: **"Copy left → right"** (flipping to **"Copy
+right → left"** with the switch) carries the viewed ear's nine band gains
+onto the other ear in one press, and a confirmation line names what moved.
+The direction always reads from the ear you are viewing, so the label is
+the contract.
+
+- **It behaves like any other edit.** The copied curve flows through the
+  same dirty-check, the same discard prompt on back, and the same
+  overwrite-or-copy save flow — nothing new in the persistence path. An
+  ear switch or a reload clears the confirmation, so it never describes a
+  stale copy.
+- **Nothing audible changes at the press.** The pipeline is mono — per
+  band, the louder ear's value is what both headphones play — and while
+  previewing, the preview plays the viewed ear while the copy writes the
+  other one. The point is keeping the two stored curves in sync for the
+  prescription and the stereo pipeline planned later, not moving the sound.
+- **Auto profiles refuse the button** (hidden with the rest of the editing
+  UI): they regenerate from the audiogram and must never be hand-edited.
+
+### On-device trial for patch 33
+
+1. Apply both patches of the round, `dotnet test` (333), Release build.
+2. EQ → any user profile: press "Copy left → right", switch to the right
+   ear — its values are the left's. The confirmation line appears; switch
+   ears and it clears. Copy back the other way the same way.
+3. Save (overwrite or copy) and reopen: the copied curve persisted. Back
+   out without saving after a copy: the discard prompt appears, the
+   original curve survives.
+4. An auto profile shows no copy button at all.
+5. Nothing else moves: pace lines, underruns, the guard's notch line, the
+   auto-duck lines, the patch 31 readouts — all byte-for-byte patch 32.
+
+## Patch 34 — the hearing test's core: measure the audiogram instead of typing it
+
+The app's missing leg was always the measurement: it consumes dB HL
+audiograms (per ear), prescribes half-gain from them, regenerates the
+Everyday/Party autos on every store write, caps the boosts at the whistle
+line — but the thresholds themselves had to be typed by hand from some
+outside clinic. This patch builds the measurement machinery. The page is
+deliberately NOT in it: the session view model is complete and unit-tested
+against a fake player, and patch 35 wires the navigation item, the page
+and the real Android tone player.
+
+- **The hunt, one frequency at a time.** `ThresholdSearch` is a simplified
+  Hughson–Westlake ascending procedure on the audiogram's own −10…120 dB
+  scale: start at 30 dB; a miss climbs 5 dB; the first heard brackets ten
+  below; the ascent then confirms two heard responses out of three
+  presentations at a level. Deterministic end to end — the tests script
+  whole hunts response-by-response, including the exact six-presentation
+  normal-hearing trace that lands at 5 dB.
+- **Two honest endings.** A wandering hunt is aborted at 24 presentations
+  as an *estimate* at the level it reached; nothing heard even at the
+  ceiling records 120 dB as *maxed out*. Both flags ride the result into
+  the summary ("1 needs a second look") — the audiogram still takes the
+  number, clearly labelled.
+- **The stimulus contract.** `ITonePlayer` plays one warbled tone at a
+  time on the audiometric scale and raises Ended once per play (or
+  immediately when aborted). The level→amplitude mapping is deliberately
+  the implementation's business: no two earphones produce the same SPL at
+  the same digital level, so these thresholds are device-relative — their
+  *shape* is what the half-gain prescription consumes, and any uniform
+  offset lands on the volume knob. The session VM marshals the player's
+  (possibly audio-thread) events through the UI context captured at
+  construction, the same pattern AmbientAutoSwitchService established.
+- **The save is a merge, not an overwrite.** Only the frequencies this
+  session actually measured are written, per ear, so hand-corrected rows
+  and skipped frequencies keep their values; the store's Changed event
+  then regenerates the autos exactly as an audiogram-page edit always has
+  (verified end-to-end in the tests: a full 5 dB sweep produces the 3 dB
+  half-gain Everyday auto, boost ceiling applied).
+- **Verified.** 333/333 — seventeen new tests: eight on the hunt (the
+  bracket, the 2-of-3 confirm, the 1-of-3 climb, the floor, the ceiling,
+  the cap-as-estimate, the done-no-op, a scripted fuzz asserting every
+  level stays on the −10…120 / 5 dB grid) and nine on the session (the
+  30 dB first tone, the lock until Ended, the trace, the interstitial,
+  the flagged right ear, skips, the merge, the autos end-to-end, and the
+  readouts' Western digits under an ar-EG locale).
+
+### On-device trial for patch 34
+
+Nothing on the device exercises this patch yet — the VM ships complete
+but pageless, exactly so patch 35 lands as pure UI + Android AudioTrack
+work. The trial for this round is therefore patch 33's checklist above,
+plus one build-level check: `dotnet test` prints **333** (the seventeen
+new hearing-test tests run on the fake player everywhere, phone included).

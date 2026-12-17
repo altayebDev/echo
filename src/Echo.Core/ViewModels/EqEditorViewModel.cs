@@ -165,6 +165,7 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         SavePromptVisible = false;
         DiscardPromptVisible = false;
         SaveMessage = null;
+        CopyNote = null;
         PreviewBlockedMessage = null;
 
         RebuildBands();
@@ -202,6 +203,7 @@ public sealed partial class EqEditorViewModel : ViewModelBase
 
     /// <summary>Left (false) / Right (true) ear sub-page switch.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CopyEarButtonText))]
     public partial bool IsRightEar { get; set; }
 
     /// <summary>The rows the editor shows: all nine when extended frequencies
@@ -249,6 +251,7 @@ public sealed partial class EqEditorViewModel : ViewModelBase
     {
         if (IsRightEar == !left) return;
         IsRightEar = !left;
+        CopyNote = null;   // the note describes the copy into the ear just left — gone now
         foreach (EqBandViewModel band in Bands)
         {
             band.Refresh();   // rows now mirror the other ear's array slots
@@ -258,6 +261,39 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         {
             ApplyPreviewAll();   // the preview follows the ear being edited
         }
+    }
+
+    // ---- Copy ear to ear (Patch 33) ---------------------------------------
+
+    /// <summary>One-line confirmation under the ear switch: what was just
+    /// copied where. An ear switch or a reload clears it, so it never
+    /// describes a stale copy.</summary>
+    [ObservableProperty]
+    public partial string? CopyNote { get; set; }
+
+    /// <summary>The copy button's caption: direction = from the ear being
+    /// viewed onto the other ear, so the label always says what a press does.</summary>
+    public string CopyEarButtonText => IsRightEar ? "Copy right → left" : "Copy left → right";
+
+    /// <summary>Copies the viewed ear's nine band gains onto the other ear —
+    /// for ears that hear the same, or as the starting point for tuning one
+    /// ear from the other. The press changes nothing audible: the preview
+    /// plays the viewed ear while the copy writes the other one, and the mono
+    /// pipeline already plays the louder ear's value per band. The copied
+    /// curve flows through the same dirty-check, discard prompt and
+    /// overwrite-or-copy save flow as any hand edit.</summary>
+    [RelayCommand]
+    private void CopyToOtherEar()
+    {
+        if (IsReadOnly) return;
+
+        int[] from = CurrentEarGains;
+        int[] to = IsRightEar ? _working.LeftBandGainDb : _working.RightBandGainDb;
+        Array.Copy(from, to, from.Length);
+
+        CopyNote = IsRightEar
+            ? "Right ear's band gains copied onto the left ear."
+            : "Left ear's band gains copied onto the right ear.";
     }
 
     [RelayCommand]

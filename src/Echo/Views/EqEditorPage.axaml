@@ -88,6 +88,17 @@
                      Command="{Binding SwitchRightCommand}"/>
       </StackPanel>
 
+      <!-- Copy the viewed ear's curve onto the other ear (Patch 33) -->
+      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsUserEditable}">
+        <Button Content="{Binding CopyEarButtonText}" Command="{Binding CopyToOtherEarCommand}"
+                ToolTip.Tip="Copy this ear's nine band gains onto the other ear"/>
+      </StackPanel>
+
+      <!-- Copy confirmation: names what moved; an ear switch or a reload clears it -->
+      <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                 Text="{Binding CopyNote}"
+                 IsVisible="{Binding CopyNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
       <!-- Mono-pipeline note: why both speakers move when either ear is edited -->
       <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
                  Text="The pipeline is mono: per band, the louder ear's value is what both headphones play, so editing either ear drives both speakers. The per-ear curves are kept for the stereo pipeline planned later."/>

@@ -428,4 +428,102 @@ public sealed class EqEditorViewModelTests
 
         Assert.Equal(3.5, fx.EqStage.Equalizer.Q);
     }
+
+    // ---- Patch 33: copy ear to ear ----------------------------------------
+
+    [Fact]
+    public void Copy_carries_the_viewed_ear_onto_the_other()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);   // left viewed; right = [9..1]
+
+        fx.Editor.CopyToOtherEarCommand.Execute(null);
+
+        // The right array now holds the left ear's curve — verify through the rows.
+        fx.Editor.SwitchRightCommand.Execute(null);
+        Assert.Equal(2, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);   // right 250 Hz = left's 2
+        Assert.Equal(5, fx.Editor.Bands.Single(b => b.Band == 4).GainDb);   // right 2 kHz = left's 5
+        Assert.True(fx.Editor.IsDirty);               // the copy is an edit like any other
+    }
+
+    [Fact]
+    public void Copy_direction_follows_the_viewed_ear()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+        fx.Editor.SwitchRightCommand.Execute(null);   // right viewed = [9..1]
+
+        fx.Editor.CopyToOtherEarCommand.Execute(null);
+
+        // The left array now holds the right ear's curve — verify through the rows.
+        fx.Editor.SwitchLeftCommand.Execute(null);
+        Assert.Equal(8, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);   // left 250 Hz = right's 8
+        Assert.Equal(7, fx.Editor.Bands.Single(b => b.Band == 2).GainDb);   // left 500 Hz = right's 7
+    }
+
+    [Fact]
+    public void The_copy_button_names_its_direction_and_flips_with_the_switch()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        Assert.Equal("Copy left → right", fx.Editor.CopyEarButtonText);
+        fx.Editor.SwitchRightCommand.Execute(null);
+        Assert.Equal("Copy right → left", fx.Editor.CopyEarButtonText);
+    }
+
+    [Fact]
+    public void Copy_is_refused_on_read_only_autos()
+    {
+        var fx = new Fixture();
+        var auto = new EqProfile
+        {
+            Name = EqProfileService.EverydayAutoName,
+            Source = EqProfileSource.Auto,
+            LeftBandGainDb = [1, 2, 3, 4, 5, 6, 7, 8, 9],
+            RightBandGainDb = [9, 8, 7, 6, 5, 4, 3, 2, 1],
+        };
+        fx.Editor.Load(auto, isNew: false);
+
+        fx.Editor.CopyToOtherEarCommand.Execute(null);
+
+        Assert.False(fx.Editor.IsDirty);              // nothing moved
+        Assert.Null(fx.Editor.CopyNote);              // and nothing was claimed
+    }
+
+    [Fact]
+    public void The_copy_note_names_what_moved_and_clears_on_ear_switch_or_reload()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        fx.Editor.CopyToOtherEarCommand.Execute(null);
+        Assert.Equal("Left ear's band gains copied onto the right ear.", fx.Editor.CopyNote);
+
+        fx.Editor.SwitchRightCommand.Execute(null);   // the note described the ear just left
+        Assert.Null(fx.Editor.CopyNote);
+
+        fx.Editor.CopyToOtherEarCommand.Execute(null);
+        Assert.Equal("Right ear's band gains copied onto the left ear.", fx.Editor.CopyNote);
+
+        fx.Editor.Load(SampleUser(), isNew: false);   // a reload clears it too
+        Assert.Null(fx.Editor.CopyNote);
+    }
+
+    [Fact]
+    public void Copy_leaves_the_previewed_sound_untouched()
+    {
+        var fx = new Fixture();
+        fx.Engine.State = EngineState.Running;
+        fx.Editor.Load(SampleUser(), isNew: false);
+        fx.Editor.TogglePreviewCommand.Execute(null); // previewing the LEFT ear
+        Assert.Equal(2f, fx.EqStage.Equalizer.GetBandGain(1));
+
+        fx.Editor.CopyToOtherEarCommand.Execute(null); // writes the right array…
+
+        Assert.Equal(2f, fx.EqStage.Equalizer.GetBandGain(1));   // …the previewed left curve is untouched
+
+        fx.Editor.SwitchRightCommand.Execute(null);   // switching ears re-applies the copied curve
+        Assert.Equal(2f, fx.EqStage.Equalizer.GetBandGain(1));   // right 250 Hz now = left's 2
+    }
 }
