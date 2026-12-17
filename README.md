@@ -4,8 +4,9 @@ This README doubles as the delivery log. Every patch gets a section here,
 **oldest first**, so the notes read in the order the work actually happened —
 patch 26 now sits before patch 27, and the newest patch is at the bottom.
 Apply every patch of the latest round, in order (this round ships
-patch 36 alone — patch 35 is already in your tree, but see the rescue block
-below: three of its files never made it into a commit).
+patch 37 alone — patch 36 is already in your tree, but see the rescue block
+below: six of its new files never made it into a commit, and the tone
+player's write mode still does not compile on the device).
 
 | Patch | One line |
 | --- | --- |
@@ -20,31 +21,40 @@ below: three of its files never made it into a commit).
 | 34 | hearing test core — a threshold search, a tone-player contract and a guided session VM (page lands in patch 35) |
 | 35 | hearing test on device — the audiogram page grows its measure card, the guided session gets its page and its AudioTrack voice |
 | 36 | the audiogram becomes a library — several graphs, one Main, a comparison overlay, and the tone player's on-device fix |
+| 37 | the tone player's write mode becomes Android.Media.WriteMode — verified against the real Mono.Android, which now also backs the sandbox gate |
 
-## Rescue commit first (patch 35's new files were never committed)
+## Rescue commit first (patch 36's new files were never committed — again)
 
-Your patch-35 round failed the Release build with CS1503 inside
-AndroidTonePlayer.cs — a file that is **untracked** in your clone. `git commit`
-without `git add` only records files git already tracks, so the three NEW files
-patch 35 brought (the tone player and the session page) stayed outside every
-commit and never got pushed. They exist in your working tree, which is why the
-build found them — and why a fresh clone would not even compile. Commit them
-once, before applying patch 36:
+Same trap as the patch-35 round, six files wide this time: `git commit`
+without `git add` records only files git already tracks, so every NEW file
+patch 36 brought — the profile model, the editor VM, the editor page pair,
+and the two test files — stayed untracked in your working tree. Your machine
+compiled them happily (they were on disk, which is why your build log lists
+them); a fresh clone cannot even build Echo.Core (`CS0246: AudiogramProfile
+could not be found`). Commit them once, before applying patch 37:
 
 ```bash
-git add src/Echo.Android/Audio/AndroidTonePlayer.cs src/Echo/Views/HearingTestPage.axaml src/Echo/Views/HearingTestPage.axaml.cs
-git commit -m "rescue: commit the patch-35 new files that git commit had left untracked"
+git add src/Echo.Core/Audiometry/AudiogramProfile.cs \
+        src/Echo.Core/ViewModels/AudiogramEditorViewModel.cs \
+        src/Echo/Views/AudiogramEditorPage.axaml \
+        src/Echo/Views/AudiogramEditorPage.axaml.cs \
+        tests/Echo.Core.Tests/AudiogramEditorViewModelTests.cs \
+        tests/Echo.Core.Tests/AudiogramLibraryTests.cs
+git commit -m "rescue: commit the patch-36 new files that git commit had left untracked"
 git push
 ```
+
+(If git answers "nothing to commit", the files were already tracked — carry
+straight on to the apply block.)
 
 ## Apply the latest round (repo root, next to the patch files)
 
 ```bash
-git apply --check echo-patch36-audiogram-library.patch          # silent when OK
-git apply echo-patch36-audiogram-library.patch
+git apply --check echo-patch37-toneplayer-write-mode-binding-fix.patch   # silent when OK
+git apply echo-patch37-toneplayer-write-mode-binding-fix.patch
 dotnet test          # expect 365 passed locally too
 git add -A
-git commit -m "patch 36: the audiogram becomes a library — several graphs, one Main, the editor overlays the Main graph for comparison, a hearing-test save lands as a new profile, and the tone player's AudioTrack.Write finally compiles on the device"
+git commit -m "patch 37: the tone player's write mode becomes Android.Media.WriteMode — every binding name the player touches verified against the real Mono.Android reference assembly, which also backs the sandbox compile gate"
 git push
 ```
 
@@ -809,3 +819,57 @@ has an honest answer instead of a new warning in your build output.
   handover and that a no-measurement save changes nothing.
 - The shared UI project compiles with the new page and template; the Android
   shim gate compiles the real tone player against the corrected surface.
+
+## Patch 37 — the binding, verified: Android.Media.WriteMode and a gate that cannot invent it
+
+### What your terminal report showed
+
+The Release build died on a single line:
+`AndroidTonePlayer.cs(122,70): error CS0117: 'AudioTrack' does not contain a
+definition for 'WriteMode'`. Everything else was green — Echo.Core clean, the
+Avalonia app clean, **365/365 tests** — so patch 36's fixes were right; one
+binding name was not.
+
+### Why the name was wrong
+
+Java's `AudioTrack` nests a `WriteMode` annotation; the Mono.Android binding
+flattens nested `@IntDef` annotations into top-level enums, and this one
+became `Android.Media.WriteMode`. There is no `AudioTrack.WriteMode` — and no
+`AudioTrackWriteMode` alias either — so the qualifying prefix patch 36 wrote
+was itself the bug. No guessing this time: the fix was checked against the
+binding itself, Microsoft.Android.Ref.36's Mono.Android reference assembly,
+member by member — the `Write` overloads (the float path really is the
+four-argument form), `SetTransferMode(AudioTrackMode)`, and every enum value
+the player touches (`PcmFloat`, `Stereo`, `Media`, `Music`, `Blocking`,
+`Static`) all verified present, with `WriteMode` a top-level type. The player
+now calls `Write(pcm, 0, pcm.Length, WriteMode.Blocking)`.
+
+### The gate now uses the real binding
+
+The sandbox compile gate had hand-written stubs for the Android.Media
+surface — and the stub is where both device errors were born: patch 35's
+invented three-argument float `Write`, and the invented nested `WriteMode`.
+The gate now compiles the real Android source files against the REAL
+Mono.Android reference assembly (vendored into the gate), so an invented
+binding name fails in the sandbox instead of on your phone. The exact check
+that waved this bug through is the check that now kills it.
+
+### The six files your clone is missing
+
+The `git commit`-without-`git add` trap that ate patch 35's files ate patch
+36's too: `AudiogramProfile.cs`, `AudiogramEditorViewModel.cs`,
+`AudiogramEditorPage.axaml(.cs)`, `AudiogramEditorViewModelTests.cs` and
+`AudiogramLibraryTests.cs` sit in your working tree but in no commit — your
+build compiled them from disk, while any fresh clone breaks with CS0246
+before it ever reaches the tone player. The rescue block at the top commits
+them once; patch 37 itself then applies as ordinary modifications.
+
+### Verified
+
+- **365/365** — the same count your device run produced, which doubles as
+  proof the missing files recovered here byte-for-byte from the original
+  patch 36 (same compile list, and the same AVLN5001 warning at
+  AudiogramEditorPage line 61 in the same spot your log shows).
+- The shared UI project builds with the recovered editor page.
+- The gate compiles the real tone player, capture source and audio module
+  against the real Mono.Android: **0 errors**.

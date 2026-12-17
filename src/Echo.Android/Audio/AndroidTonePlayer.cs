@@ -44,6 +44,15 @@ namespace Echo.Android.Audio;
 /// four-argument form with WriteMode.Blocking. The class also became
 /// IDisposable so CA1001's disposable-field complaint (_flight) has an
 /// honest answer instead of a suppression.
+///
+/// Patch 37 fixes the compile error patch 36 still shipped: the binding
+/// flattens Java's nested AudioTrack.WriteMode annotation to a TOP-LEVEL
+/// Android.Media.WriteMode enum — neither AudioTrack.WriteMode nor an
+/// AudioTrackWriteMode alias exists, so the qualifying prefix was itself
+/// the bug. Every other member the class touches was verified against the
+/// Mono.Android reference assembly (Microsoft.Android.Ref.36), which now
+/// also backs the verification shim, so invented binding names fail the
+/// local gate instead of a device build.
 /// </summary>
 internal sealed class AndroidTonePlayer : ITonePlayer, IDisposable
 {
@@ -118,8 +127,11 @@ internal sealed class AndroidTonePlayer : ITonePlayer, IDisposable
 
             // The float[] overload is four-argument by binding design (the
             // byte[]/short[] paths own the three-argument forms) — patch 36's
-            // on-device fix for the CS1503 the shim could not see.
-            int written = track.Write(pcm, 0, pcm.Length, AudioTrack.WriteMode.Blocking);
+            // on-device fix for the CS1503 the shim could not see. The mode
+            // argument is Android.Media.WriteMode, a top-level binding enum:
+            // Java's nested AudioTrack.WriteMode annotation is flattened out
+            // of existence (patch 37's CS0117 fix), so no qualifier.
+            int written = track.Write(pcm, 0, pcm.Length, WriteMode.Blocking);
             if (written < pcm.Length)
             {
                 throw new InvalidOperationException($"AudioTrack.Write short write: {written}/{pcm.Length} floats.");
