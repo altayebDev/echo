@@ -51,6 +51,7 @@
           <DataTemplate x:DataType="vm:EqEditorViewModel"><views:EqEditorPage/></DataTemplate>
           <DataTemplate x:DataType="vm:HearingTestViewModel"><views:HearingTestPage/></DataTemplate>
           <DataTemplate x:DataType="vm:AudiogramViewModel"><views:AudiogramPage/></DataTemplate>
+          <DataTemplate x:DataType="vm:AudiogramEditorViewModel"><views:AudiogramEditorPage/></DataTemplate>
           <DataTemplate x:DataType="vm:SettingsViewModel"><views:SettingsPage/></DataTemplate>
           <DataTemplate x:DataType="vm:AboutViewModel"><views:AboutPage/></DataTemplate>
         </ContentControl.DataTemplates>

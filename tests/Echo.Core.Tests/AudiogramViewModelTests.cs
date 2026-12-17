@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Echo.Core.Audiometry;
 using Echo.Core.Audiometry.HearingTest;
@@ -11,8 +12,13 @@ using Echo.Core.Audio.Pipeline;
 
 namespace Echo.Core.Tests;
 
-/// <summary>The editing rules: every row is editable, edits persist
-/// immediately, and hidden (extended-frequency) rows keep receiving edits.</summary>
+/// <summary>
+/// The audiogram LIST page (Patch 36): every stored graph as a card, the Main
+/// marker, create / activate / duplicate / delete, and the measure card that
+/// opens the guided session. The library itself is exercised through the real
+/// JSON store — the same policy as the EQ list tests — while the measure-card
+/// tests keep the hand-rolled fake (the page drives no library writes).
+/// </summary>
 public sealed class AudiogramViewModelTests
 {
     private sealed class FakeStore : IAudiogramStore
@@ -76,110 +82,200 @@ public sealed class AudiogramViewModelTests
         }
     }
 
-    private static (AudiogramViewModel Vm, FakeStore Store) Build()
+    private static SettingsViewModel Settings() => new(new FakeViewOptions());
+
+    /// <summary>The real-store shape: the list walks the actual library, so
+    /// create/activate/duplicate/delete assert what the device will do.</summary>
+    private static (AudiogramViewModel Vm, JsonAudiogramStore Store, AudiogramEditorViewModel Editor,
+        NavigationService Nav, string Dir) Build()
     {
-        var store = new FakeStore();
-        var settings = new SettingsViewModel(new FakeViewOptions());
-        var vm = new AudiogramViewModel(store, settings);
-        return (vm, store);
+        string dir = Path.Combine(Path.GetTempPath(), "echo-aud-list-" + Guid.NewGuid().ToString("N"));
+        var store = new JsonAudiogramStore(dir);
+        var settings = Settings();
+        var nav = new NavigationService();
+        var editor = new AudiogramEditorViewModel(store, settings, nav);
+        var vm = new AudiogramViewModel(store, editor, navigation: nav);
+        return (vm, store, editor, nav, dir);
     }
 
     /// <summary>The Android shape: a session VM rides on a tone player, and the
-    /// audiogram page gets both it and the navigation it walks home through.</summary>
-    private static (AudiogramViewModel Vm, FakeStore Store, NavigationService Nav, HearingTestViewModel Session, FakeTonePlayer Player) BuildWithSession()
+    /// audiogram page gets both it and the navigation it walks home through.
+    /// No real store here — the FakeStore's single-graph contract is all the
+    /// measure card needs.</summary>
+    private static (AudiogramViewModel Vm, FakeStore Store, NavigationService Nav,
+        HearingTestViewModel Session, FakeTonePlayer Player) BuildWithSession()
     {
         var store = new FakeStore();
-        var settings = new SettingsViewModel(new FakeViewOptions());
+        var settings = Settings();
         var nav = new NavigationService();
         var player = new FakeTonePlayer();
         var session = new HearingTestViewModel(player, store, settings, nav);
-        var vm = new AudiogramViewModel(store, settings, session, nav);
+        var editor = new AudiogramEditorViewModel(store, settings, nav);
+        var vm = new AudiogramViewModel(store, editor, session, nav);
         return (vm, store, nav, session, player);
     }
 
-    [Fact]
-    public void Starts_on_the_patient_audiogram_with_seed_rows()
-    {
-        var (vm, _) = Build();
+    // ---- the list itself ----------------------------------------------------
 
-        Assert.Equal(Audiogram.Frequencies.Length, vm.Rows.Count);
-        Assert.Equal(Audiogram.Frequencies, vm.Rows.Select(r => r.Hz));
+    [Fact]
+    public void A_fresh_library_shows_one_active_Main_profile()
+    {
+        var (vm, _, _, _, dir) = Build();
+        try
+        {
+            AudiogramProfileItemViewModel row = Assert.Single(vm.Profiles);
+            Assert.True(row.IsActive);
+            Assert.Equal(AudiogramProfile.MainName, row.Name);
+            Assert.Equal("0 of 9 bands measured", row.Subtitle[(row.Subtitle.IndexOf('·') + 2)..]);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]
-    public void Patient_edit_applies_and_persists_immediately()
+    public void The_subtitle_counts_measured_bands_and_the_saved_date()
     {
-        var (vm, store) = Build();
+        string dir = Path.Combine(Path.GetTempPath(), "echo-aud-list-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new JsonAudiogramStore(dir);
+            store.Save(new Audiogram(DateTimeOffset.UtcNow,
+                Audiogram.Frequencies.Select((hz, i) => new FrequencyThresholds(hz, i == 0 ? 20 : 0, 0)).ToList()));
 
-        vm.Rows[0].IncrementLeftCommand.Execute(null);
+            var settings = Settings();
+            var editor = new AudiogramEditorViewModel(store, settings);
+            var vm = new AudiogramViewModel(store, editor);
 
-        Assert.Equal(Audiogram.Seed().Rows[0].LeftDb + Audiogram.StepDb, vm.Rows[0].LeftDb);
-        Assert.Equal(1, store.SaveCount);
-        Assert.Equal(vm.Rows[0].LeftDb, store.Patient.Rows[0].LeftDb);
+            AudiogramProfileItemViewModel row = Assert.Single(vm.Profiles);
+            Assert.Contains("1 of 9 bands measured", row.Subtitle);
+            Assert.StartsWith("saved ", row.Subtitle);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]
-    public void Patient_edit_never_leaves_the_db_range()
+    public void CreateNew_adds_a_blank_inactive_profile_and_opens_the_editor()
     {
-        var (vm, _) = Build();
+        var (vm, store, editor, nav, dir) = Build();
+        try
+        {
+            vm.CreateNewCommand.Execute(null);
 
-        for (int i = 0; i < 40; i++) vm.Rows[6].IncrementRightCommand.Execute(null);
-        Assert.Equal(Audiogram.MaxDb, vm.Rows[6].RightDb);
+            Assert.Same(editor, nav.Current);                       // the editor page is on screen
+            IReadOnlyList<AudiogramProfile> all = store.LoadAll();
+            Assert.Equal(2, all.Count);
 
-        for (int i = 0; i < 40; i++) vm.Rows[6].DecrementLeftCommand.Execute(null);
-        Assert.Equal(Audiogram.MinDb, vm.Rows[6].LeftDb);
+            AudiogramProfile created = all.Single(p => !p.IsActive);
+            Assert.Equal("Audiogram 2", created.Name);
+            Assert.Equal(Audiogram.Seed().Rows, created.Rows);      // honest "never measured"
+
+            Assert.Equal(created.Name, editor.Name);                // the editor shows it
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]
-    public void Extended_frequencies_are_hidden_by_default_but_present_in_the_model()
+    public void Activate_hands_the_Main_spot_over()
     {
-        var (vm, _) = Build();
+        var (vm, store, _, _, dir) = Build();
+        try
+        {
+            vm.CreateNewCommand.Execute(null);
+            AudiogramProfileItemViewModel created = vm.Profiles.Single(p => !p.IsActive);
 
-        Assert.False(vm.ShowExtended);
-        Assert.Equal(Audiogram.Frequencies.Length, vm.Rows.Count);          // all 9 rows exist
-        Assert.Equal(Audiogram.VisibleFrequencies(false).Count, vm.VisibleRows.Count);
-        Assert.DoesNotContain(vm.VisibleRows, r => Audiogram.IsExtended(r.Hz));
+            vm.ActivateCommand.Execute(created);
+
+            AudiogramProfile main = Assert.Single(store.LoadAll(), p => p.IsActive);
+            Assert.Equal(created.Profile.Id, main.Id);
+            Assert.True(vm.Profiles.Single(p => p.Profile.Id == created.Profile.Id).IsActive);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]
-    public void Toggling_extended_frequencies_shows_all_nine_rows()
+    public void Duplicate_copies_the_rows_under_a_fresh_name_and_never_steals_Main()
     {
-        var (vm, _) = Build();
+        var (vm, store, _, _, dir) = Build();
+        try
+        {
+            store.Save(new Audiogram(DateTimeOffset.UtcNow,
+                Audiogram.Frequencies.Select(hz => new FrequencyThresholds(hz, 35, 45)).ToList()));
+            vm.CreateNewCommand.Execute(null);                      // the library now holds two
+            AudiogramProfileItemViewModel main = vm.Profiles.Single(p => p.IsActive);
 
-        vm.ToggleShowExtendedCommand.Execute(null);
+            vm.DuplicateCommand.Execute(main);
 
-        Assert.True(vm.ShowExtended);
-        Assert.Equal(Audiogram.Frequencies.Length, vm.VisibleRows.Count);
-        Assert.Equal(125, vm.VisibleRows[0].Hz);
-        Assert.Equal(3000, vm.VisibleRows[5].Hz);
-
-        vm.ToggleShowExtendedCommand.Execute(null);
-
-        Assert.False(vm.ShowExtended);
-        Assert.Equal(Audiogram.VisibleFrequencies(false).Count, vm.VisibleRows.Count);
+            IReadOnlyList<AudiogramProfile> all = store.LoadAll();
+            Assert.Equal(3, all.Count);
+            AudiogramProfile copy = all.Single(p => p.Name == "Main copy");
+            Assert.False(copy.IsActive);
+            Assert.Equal(35, copy.Rows.Single(r => r.Hz == 1000).LeftDb);
+            Assert.Equal(45, copy.Rows.Single(r => r.Hz == 8000).RightDb);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]
-    public void Visible_rows_reuse_the_same_row_models_so_hidden_edits_still_persist()
+    public void The_last_remaining_graph_cannot_be_deleted()
     {
-        var (vm, store) = Build();
+        var (vm, _, _, _, dir) = Build();
+        try
+        {
+            vm.RequestDeleteCommand.Execute(vm.Profiles[0]);
 
-        vm.ToggleShowExtendedCommand.Execute(null);
-        vm.VisibleRows[0].IncrementLeftCommand.Execute(null);   // 125 Hz row, now visible
-        vm.ToggleShowExtendedCommand.Execute(null);             // hide again
-        vm.VisibleRows[0].IncrementLeftCommand.Execute(null);   // now the 250 Hz row
-
-        Assert.Equal(2, store.SaveCount);
-        Assert.Equal(Audiogram.Seed().Rows[0].LeftDb + Audiogram.StepDb,
-            store.Patient.Rows[0].LeftDb);
+            Assert.Null(vm.DeleteCandidate);                        // no confirm card, ever
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
+
+    [Fact]
+    public void Deleting_the_Main_graph_promotes_the_most_recent_remaining_one()
+    {
+        var (vm, store, _, _, dir) = Build();
+        try
+        {
+            vm.CreateNewCommand.Execute(null);
+            AudiogramProfileItemViewModel main = vm.Profiles.Single(p => p.IsActive);
+            vm.RequestDeleteCommand.Execute(main);
+            vm.ConfirmDeleteCommand.Execute(null);
+
+            IReadOnlyList<AudiogramProfile> all = store.LoadAll();
+            AudiogramProfile remaining = Assert.Single(all);
+            Assert.True(remaining.IsActive);                        // the prescription keeps a graph
+            Assert.Equal("Audiogram 2", remaining.Name);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // ---- the measure card ----------------------------------------------------
 
     [Fact]
     public void Without_a_tone_player_the_measure_card_hides()
     {
         // The desktop shape: the constructor runs, the page loads — only the
         // measurement leg is absent.
-        var (vm, _) = Build();
+        var store = new FakeStore();
+        var vm = new AudiogramViewModel(store, new AudiogramEditorViewModel(store, Settings()));
 
         Assert.False(vm.CanMeasure);
     }
@@ -222,29 +318,5 @@ public sealed class AudiogramViewModelTests
         Assert.Same(session, nav.Current);
         Assert.Equal(HearingTestPhase.Intro, session.Phase);
         Assert.Empty(session.Results);
-    }
-
-    [Fact]
-    public void A_save_from_the_session_refreshes_the_rows()
-    {
-        var (vm, store, _, _, _) = BuildWithSession();
-
-        store.Patient = new Audiogram(DateTimeOffset.UtcNow,
-            Audiogram.Frequencies.Select(hz => new FrequencyThresholds(hz, 15, 25)).ToList());
-        store.RaiseChanged();                           // exactly what the session's Save raises
-
-        Assert.Equal(15, vm.Rows.Single(r => r.Hz == Audiogram.Frequencies[0]).LeftDb);
-        Assert.Equal(25, vm.Rows.Single(r => r.Hz == Audiogram.Frequencies[0]).RightDb);
-    }
-
-    [Fact]
-    public void Own_edits_do_not_rebuild_the_row_under_the_finger()
-    {
-        var (vm, _) = Build();
-
-        AudiogramRowViewModel row = vm.Rows[0];
-        row.IncrementLeftCommand.Execute(null);         // persists → Changed → guarded
-
-        Assert.Same(row, vm.Rows[0]);                   // no reload churn on the tapped row
     }
 }

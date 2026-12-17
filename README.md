@@ -4,20 +4,11 @@ This README doubles as the delivery log. Every patch gets a section here,
 **oldest first**, so the notes read in the order the work actually happened —
 patch 26 now sits before patch 27, and the newest patch is at the bottom.
 Apply every patch of the latest round, in order (this round ships
-patch 35 alone — patches 33 and 34 are already in your tree).
+patch 36 alone — patch 35 is already in your tree, but see the rescue block
+below: three of its files never made it into a commit).
 
 | Patch | One line |
 | --- | --- |
-| 15 | Phase 5.1 — burst-profile instrumentation + Release AOT (the 78 % → 100 % turn) |
-| 17 | scene pickers stacked (UI-only) |
-| 18 | overflow menu drops "Set active" (UI-only) |
-| 19 | volume nudge buttons + tick-snapped sliders |
-| 20 | the About page tells the story |
-| 21 | Phase 5.2 — per-band compression (WDRC) |
-| 22 | Phase 5.2 — the zero-allocation test counts only its own thread |
-| 23 | Phase 5.3 — desktop loopback EQ (system audio as the second input) |
-| 24 | Phase 5.3 — the Android head fills the keyed factory's second slot |
-| 25 | Phase 5.4 — settings persistence & safety limits |
 | 26 | device report — the headset mic, finally + EQ overflow-menu fix |
 | 27 | device report — SCO capture at the link's native rate + delivery probe |
 | 28 | device report — the SCO candidate matrix + mic delivery telemetry |
@@ -28,15 +19,32 @@ patch 35 alone — patches 33 and 34 are already in your tree).
 | 33 | EQ editor — a copy button carries the viewed ear's curve onto the other ear |
 | 34 | hearing test core — a threshold search, a tone-player contract and a guided session VM (page lands in patch 35) |
 | 35 | hearing test on device — the audiogram page grows its measure card, the guided session gets its page and its AudioTrack voice |
+| 36 | the audiogram becomes a library — several graphs, one Main, a comparison overlay, and the tone player's on-device fix |
+
+## Rescue commit first (patch 35's new files were never committed)
+
+Your patch-35 round failed the Release build with CS1503 inside
+AndroidTonePlayer.cs — a file that is **untracked** in your clone. `git commit`
+without `git add` only records files git already tracks, so the three NEW files
+patch 35 brought (the tone player and the session page) stayed outside every
+commit and never got pushed. They exist in your working tree, which is why the
+build found them — and why a fresh clone would not even compile. Commit them
+once, before applying patch 36:
+
+```bash
+git add src/Echo.Android/Audio/AndroidTonePlayer.cs src/Echo/Views/HearingTestPage.axaml src/Echo/Views/HearingTestPage.axaml.cs
+git commit -m "rescue: commit the patch-35 new files that git commit had left untracked"
+git push
+```
 
 ## Apply the latest round (repo root, next to the patch files)
 
 ```bash
-git apply --check echo-patch35-hearing-test-page.patch       # silent when OK
-git apply echo-patch35-hearing-test-page.patch
-dotnet test          # expect 340 passed locally too
+git apply --check echo-patch36-audiogram-library.patch          # silent when OK
+git apply echo-patch36-audiogram-library.patch
+dotnet test          # expect 365 passed locally too
 git add -A
-git commit -m "patch 35: the hearing test lands on the device — the audiogram page grows its measure card, the guided session gets its page and its AudioTrack voice, and Done/Discard walk the journal back home"
+git commit -m "patch 36: the audiogram becomes a library — several graphs, one Main, the editor overlays the Main graph for comparison, a hearing-test save lands as a new profile, and the tone player's AudioTrack.Write finally compiles on the device"
 git push
 ```
 
@@ -53,469 +61,6 @@ headset, `adb logcat -s echo`, raise gain into the howl, stop after ~30 s —
 and replace `logcat.txt`.
 
 ---
-
-## Patch 15 — Phase 5.1: burst-profile instrumentation & Release AOT
-
-Patches 12 and 13 each removed real per-Write work — and your new logcat
-shows the pace moved from 74 % to 78 %. Four percent. When two structural
-fixes buy four points, the deficit was never in the audio path's *work*; it
-is in the *runtime executing that work*. This patch stops guessing about
-that: it instruments the loop so the next logcat attributes the deficit
-exactly, and it makes Release builds compile the whole DSP chain to native
-code — which is the fix.
-
-### What your logcat proved
-
-The good news first: patch 14 is verified. `dotnet test` → **188/188**, the
-prescription is live, and the guard is fighting where your audiogram said it
-would — notches planted at **6000, 4172, 6375, 516 and 6047 Hz**, planted
-*and* released, exactly the 6 kHz / 500 Hz bands the half-gain rule pushes
-hardest. Prime-then-play works too: `playback started · 2880 frames (60 ms)
-pre-queued`.
-
-The bad news is the same story as patch 12, only slightly less of it:
-
-- `pipeline stopped · frames 1119360` over the 29.99 s session = **37 327
-  frames/s — 77.8 % of realtime**. Playback consumed ~1 439 400 frames; the
-  pipeline delivered 1 119 360. The missing **320 000 frames (6.7 s of
-  silence, 22 % of the session) are the "low noise" you hear** — choppy,
-  gap-filled audio reads as rough static.
-- **`ring overruns 668`** — 668 × 480 = 320 640 mic frames deleted at the
-  ring. That matches the playback deficit to within 0.2 %: the capture side
-  is healthy, the process loop simply cannot keep up.
-- **`sink buffered ~0/8208`** on every pace line, **`sink underruns` climbing
-  105 → 695** — the device buffer never holds anything; the mixer eats every
-  frame the moment it lands.
-- Pace lines 73 → 76 → 77 → 78 → 78 → 78 %: it is pinned below 100 %, not
-  oscillating. A CPU-bound loop, not a pacing bug.
-
-### Why patches 12–13 could not fix this
-
-Patch 13 removed the per-Write `UnderrunCount` poll and the per-change log
-lines — genuinely wasteful work — and the pace rose 74.25 % → 77.8 %. So the
-per-Write telemetry was worth ~4 %, not the ~30 % the lockstep math assumed;
-it was a *symptom amplifier*, not the engine. What remains is the loop's own
-cost: per burst of 480 frames the chain runs a 9-biquad EQ over every sample,
-a **1024-point FFT every 5.3 ms** in the howl guard, the notch cascade, the
-limiter and the RMS classifier — on a phone — while the csproj said
-`AndroidEnableProfiledAot=false`. Debug deploys run Mono JIT; that flag
-additionally kept every Release build off profiled AOT. The DSP chain has
-been running on the softest possible runtime the whole time, and a ~10 ms
-per-burst budget cannot absorb that.
-
-### What the patch does
-
-1. **`Echo.Android.csproj` — Release builds AOT the DSP.**
-   `AndroidEnableProfiledAot` → `true`. A Release build pre-compiles the
-   profiled assemblies to native code: the EQ biquads, the guard's FFT and
-   the whole stage chain stop being interpreted IL. **Listen-test a Release
-   build** (commands below). Debug still deploys and debugs normally — just
-   do not judge the pace from it.
-2. **The pace line now ends in a burst profile.** Every 5 s line carries
-   where the loop actually spent its time, in milliseconds per burst:
-   `· burst profile: wait 0.00, ring 0.02, AmbientClassifierStage 0.05,
-   EqualizerStage 0.31, GainStage 0.01, FeedbackSuppressorStage 1.20,
-   SoftLimiterStage 0.08, write 11.85 ms/burst`
-   — wait (no data), ring (copy), one entry per stage by name, and the sink
-   write. If pace is ever below 100 % again, that line names the guilty
-   phase directly; no more hypothesis patches. The profile costs a handful
-   of clock reads per burst and allocates nothing.
-3. **The guard's FFT duty is halved.** Analysis stride `Hop` 256 → 512
-   (one FFT per ~10.7 ms instead of ~5.3 ms), `DwellFrames` 12 → 6 and the
-   streak decay 3 → 6 — the wall-clock dwell (~64 ms) and release
-   responsiveness are *identical*, so detection latency is unchanged, at
-   half the detector's CPU cost. This matters most in a Debug build, and it
-   buys margin even under AOT.
-4. **The guard hears 125 Hz now.** Your audiogram patch prescribes +33 dB at
-   125 Hz and 250 Hz, so a Larsen loop there is reachable — and the old
-   300 Hz detection floor was blind to it. `MinFreqHz` 300 → 90 (mains hum
-   at 50/60 Hz stays out of range one bin below), and low-band notches widen
-   to cover at least 1.5 FFT bins: a fixed Q 30 notch at 140 Hz was a 4.7 Hz
-   sliver a half-bin-off howl could slip past. High bands are unchanged
-   (Q 30 ≈ 200 Hz wide at 6 kHz); a ~70 Hz cut at 500 Hz is still surgical
-   next to the ~115 Hz 1/3-octave notches commercial suppressors use.
-5. **Tests: 190/190 green** (188 before: two new — a 125 Hz howl gets a
-   notch, and that notch eats it by ≥ 6 dB despite parking a bin away).
-
-### What you should see and hear
-
-In a **Release** build: `pipeline pace: 48000 frames/s (100%)` on every 5 s
-line, `sink underruns` standing still, `headset stopped · underruns: 0` (or
-a handful). The low static should be **gone** — it was the 22 % of audio the
-loop could not deliver. The whistles should be quieter or absent, and any
-that survive get named by `notch planted @ …` lines, now including the low
-bands.
-
-If pace is still below 100 %: send the pace lines verbatim. The burst
-profile will say `write 11.9 ms/burst` (HAL per-call cost → the next patch
-batches writes), or a stage name dominating (we optimize that stage), or all
-numbers tiny with pace still low (a scheduler problem — a different fix, and
-we will know it is one).
-
-### What to capture next
-
-One wired Release session, ~30 s, gain raised into the howl:
-
-- **`pipeline pace: 48000 frames/s (100%)`** on every pace line and
-  `headset stopped · underruns: 0` (or a handful) → the loop is fixed; the
-  burst profile is now just confirmation, and what you still hear is pure
-  acoustics at the high-gain bands — the notch lines name those frequencies.
-- **Pace still < 100 %** → the `burst profile` fields are the verdict; paste
-  the pace lines and the next patch targets exactly what they name.
-
-## Patch 17 — scene pickers stacked (UI-only)
-
-The Settings page put the Quiet-scene and Loud-scene pickers side by side in
-two fixed 280 px columns. On a phone the card is ~300 px of usable width, so
-the Loud picker (label, dropdown and all) ran off the right edge — the
-screenshot shows the truncation. Patch 17 stacks them:
-
-- **One picker per line**, each stretching the full card width — no fixed
-  pixel widths anywhere.
-- A **label above each dropdown**: `Quiet scene (everyday)` and
-  `Loud scene (party)`, slightly bolder so the pairing reads at a glance.
-- No logic changes: same bindings (`SelectedQuietProfile` /
-  `SelectedLoudProfile`), same auto-switch behavior, same tests
-  (205 passing).
-
-Apply, rebuild, and check Settings — both pickers with their labels should
-now be fully on screen, and the ambient note ("Quiet environment detected ·
-… is active") keeps updating underneath as before.
-
-## Patch 18 — overflow menu drops "Set active" (UI-only)
-
-The profile row offered "Set active" in **two places**: the one-tap button
-next to the name and the first entry of the three-dots menu. Patch 18
-removes the menu entry — the menu is now exactly
-**Edit / view · Duplicate · Delete** — and the row's visible **Set active**
-button stays as the one way to activate (it hides itself while the profile
-is already active, same as before).
-
-No logic changes: same `ActivateCommand`, same tests (205 passing).
-
-About the two listen tests: the 'tweeks' session is the expected clean
-picture (no howl, `sink underruns 0`, `headset stopped · underruns: 0`);
-the 'Everyday -auto' session is the known behavior — the audiogram-driven
-gains push the loop into howling at 3–6 kHz and the guard chases it with up
-to six concurrent notches before the room settles. That gap between your
-tuned profile and the auto profile is exactly what Phase 5.2 (per-band
-compression) will narrow.
-
-## Patch 19 — volume nudge buttons + tick-snapped sliders
-
-Dragging a 240 px slider across a 500 % stage cannot land on exactly
-100 % — and 100 % (unity, "as heard") is precisely the value you want when
-comparing profiles. Patch 19 gives the volume control exact stops:
-
-- **Three buttons under the sliders**: `−10 %` · `100 %` · `+10 %`.
-  The step is a fixed 10 points — the same grid the slider ticks already
-  use, so every press lands on a mark. A relative step (say 50 % of the
-  current value) was considered and rejected: at 1000 % it would jump 500
-  points, half the first stage, in one tap. Big moves stay the slider's
-  job; the buttons are for precision.
-- **`100 %` resets to unity** — the exact passthrough reference point,
-  one tap.
-- **The sliders now snap to ticks** (`IsSnapToTickEnabled`): dragging also
-  lands on multiples of 10, including 100, and stops being a precision
-  sport everywhere.
-- Buttons clamp at mute (0) and the 1500 % ceiling; stage sliders still
-  reveal exactly as before (500 %, 1000 %). 3 new VM tests → 208 passing.
-
-Apply, rebuild, and on Home tap `100 %` after any listening experiment to
-return to the exact room-passthrough reference.
-
-## Patch 20 — the About page tells the story
-
-The About page was still the Avalonia template ("Welcome to Avalonia!").
-Patch 20 fills it with what the app actually is, in the same card layout
-the rest of the pages use:
-
-- **Identity** — Echo, one-line pitch, and the version
-  (`0.1.0 (Phase 5.1)`, bumped from the stale "Phase 1").
-- **What Echo is** — phone + headset → on-device 48 kHz pipeline: 9-band EQ
-  (125 Hz – 8 kHz), master volume to 1500 %, feedback suppressor, soft
-  limiter; nothing leaves the device.
-- **What it does** — amplify, prescribe from the audiogram (half-gain /
-  Byrne, neighbour-fill for unmeasured rows), Everyday + Party with the
-  ambient auto-switch, user profiles with steppers and live preview, and
-  the guard rails (howl notches, limiter, no-headset warning).
-- **Use it safely** — start at 100 % and raise slowly; wear headphones;
-  stop first, tune second.
-- **Important** — the PSAP disclaimer from the view model, amber-bordered
-  so it reads as the legal line it is.
-- **Under the hood** — Avalonia + .NET, plain-C# DSP over
-  AudioRecord/AudioTrack, Release AOT, unit-tested suite.
-
-Text only — every claim maps to shipped code; no logic changes (208
-passing).
-
-## Patch 21 — Phase 5.2: per-band compression (WDRC)
-
-The half-gain prescription is a static compromise, and the reason it is
-*half* is recruitment: a damaged ear compresses loudness on its own, so
-full gain hurts on loud passages. The 4.4 limiter only reacts at full
-scale, far above the comfortable range. Patch 21 ships the WDRC layer
-every hearing aid runs, exactly as planned in 5.2:
-
-- **3 frequency channels, not 9** — low ≈ 125–750 Hz, mid ≈ 750 Hz–3 kHz,
-  high ≥ 3 kHz, split by two 4th-order Linkwitz-Riley crossovers
-  (`LinkwitzRiley3Way`: two cascaded 2nd-order Butterworth sections per
-  leg). LR4 legs are power-complementary, so the recombined signal has no
-  comb filtering — the test sweeps 12 sine probes across the spectrum and
-  pins the sum to ±1.5 dB (measured worst ≈ −1 dB just above 750 Hz: the
-  3-way mid leg carries the second split's filter phase; the textbook
-  mathematically-flat claim is the 2-way case). More channels later means
-  more crossovers, not a redesign.
-- **Per channel**: peak envelope follower (5 ms attack / 100 ms release)
-  feeding a Zölzer soft-knee compressor — the same curve construction the
-  SoftLimiter uses, generalised from the limiter's brickwall (ratio ∞) to
-  **2:1 at −30 dBFS** with the same 6 dB knee. Below the knee the channel
-  is an identity; above it, over-threshold dB are halved. Downward only,
-  no makeup gain.
-- **Chain**: Classifier → EQ → **Compressor** → Gain → Guard → Limiter in
-  both heads. It sees the EQ-shaped signal but acts input-referred, before
-  the master boost; the limiter stays last as the never-exceed net — the
-  test shows a hot passage through 15× lands at less than half the
-  limiter's engagement once compression ran first.
-- **No user-facing knob** (same call as the 4.4 limiter). All constants
-  public (`PerBandCompressor.ThresholdDb`, `Ratio`, `AttackTauSec`…), plus
-  `MaxGainReductionDb` diagnostics for the next logcat — the pace line now
-  also carries the `CompressorStage` ms/burst slot.
-- **Tests +11 → 219**: crossover flatness sweep and band rejection (200 Hz
-  down 40+ dB in mid, 70+ dB in high), quiet-passes / loud-compressed,
-  compression confined to its own channel (6 kHz component untouched
-  within 0.5 dB while the 200 Hz burst yields ≥ 5 dB), attack within 30 ms
-  and release inside 600 ms, limiter relief, bit-exact silence, frame
-  count, zero-allocation steady state.
-
-### On-device trial for 5.2 (after apply)
-
-Speech in quiet should feel unchanged. Then the same speech against a loud
-fan or in traffic: loud consonants should duck less harshly (the loud band
-gives back gain instead of you riding the volume slider). Then the 4.4
-loud-passage test at high volume — the limiter should barely engage now
-(the pace line shows `CompressorStage` cost per burst; expect roughly the
-Equalizer's order of magnitude).
-
-## Patch 22 — Phase 5.2: the zero-allocation test counts only its own thread
-
-Your `dotnet test` came back **218/219** with one red test — and it was the
-newest one: `PerBandCompressionTests.Steady_state_allocates_nothing`,
-expecting gen-0 to hold still during 2 000 compressor bursts and watching it
-climb 32 → 45. The stage was never leaking; the failure was in how the test
-looked.
-
-`GC.CollectionCount(0)` is a **process-wide** counter, and xUnit runs test
-classes in parallel. While the burst loop ran its 1.6 s on one thread, the
-allocation-heavy DSP tests (sine generators, cloned buffers) ran on other
-threads — their garbage filled gen-0 **13 collections** deep. The loop could
-have been perfectly clean and the counter would still climb. The sandbox
-passed the same code: fewer cores, luckier scheduling. A test that passes by
-scheduling luck is a flake, and this one failed on exactly that luck.
-
-The fix measures what the claim actually is:
-
-- `GC.GetAllocatedBytesForCurrentThread()` sampled before and after the
-  burst loop — **this thread's** bytes, so parallel test classes can no
-  longer count each other's garbage. The claim is also byte-exact now,
-  instead of collection-count-approximate.
-- The burst lives in a `NoInlining` helper called once for warm-up (200
-  bursts — tiered compilation and the loop's on-stack replacement settle
-  before the measured pass) and once for the measurement itself.
-- Verified on a repro of the exact device condition — an allocation-free
-  loop with another thread pouring ~MBs of garbage alongside it: the old
-  counter climbed **+11…+12 collections** on every run; the new counter read
-  **+0 bytes**, every run. Same workload, same pressure, deterministic
-  verdict.
-
-No production code changed — `CompressorStage.Process` →
-`PerBandCompressor.ProcessSample` → `LinkwitzRiley3Way.Process` is scalar
-float math end to end, and now the suite *proves* that on the audio
-thread's own ledger instead of borrowing the heap's. Suite stays **219**:
-the test got better, not more numerous.
-
-## Patch 23 — Phase 5.3: desktop loopback EQ (system audio as the second input)
-
-The microphone pipeline amplifies the room. The other big thing Echo can
-amplify is *what the computer plays* — a video call's dialogue, music, a
-talk — through your own EQ, your per-band compression and your volume.
-Patch 23 adds that second input on the desktop head: an **Input** card on
-Home — **Microphone / System audio** — backed by Windows WASAPI loopback.
-
-- **One selector, two pipelines, same stages.** `AudioInputSelector`
-  (Echo.Core) is now the `IAudioEngine` the UI already talks to — the
-  ViewModels did not change shape. It owns two `AudioPipeline` instances
-  (mic capture, WASAPI loopback) that share the stage singletons and the
-  sink, and makes them mutually exclusive: switching while running stops
-  the active pipeline first (same guard pattern the latency probe uses),
-  clears the stages' **filter memory** — biquad state, envelopes, the
-  classifier's scene window, the guard's notches, via the new
-  `IResettableStage` — and starts the other one immediately, so the
-  amplified sound follows the selector without a manual stop/start. While
-  stopped the switch only steers the next Start. Parameters survive the
-  switch: the prescription's band gains, the compression threshold and the
-  limiter ceiling are deliberate state, not filter memory.
-- **No native shim — pure C# COM interop.** The plan expected a native
-  WASAPI shim like the PortAudio runtime; the built-in COM hosting of
-  modern .NET made it unnecessary: `WasapiLoopbackSource` declares the
-  smallest WASAPI surface by hand (`[ComImport]`, vtable order commented)
-  and compiles on every platform while activating only on Windows. No MSVC,
-  no extra build step on your machine. The capture thread owns all COM
-  (CoInitializeEx → device → client → capture client), signals readiness —
-  or the failure — back to `Start()`, so a bad device becomes
-  `EngineState.Failed` with the real message in the red banner.
-- **Format handling.** We request 48 kHz stereo IEEE float with
-  `AUTOCONVERTPCM | SRC_DEFAULT_QUALITY`, so the engine converts whatever
-  the endpoint really runs; if it refuses the flag we take the mix format
-  as-is and log exactly what we got. The first console line of every
-  loopback session names it:
-  `[echo] loopback: capturing the default output · 48000 Hz, 2 ch float32 → mono 48 kHz`
-  (and, if the engine refused 48 kHz, a line that says so with the fix).
-- **Downmix at the boundary.** N channels → mono by plain average — stereo
-  is exactly (L+R)/2, which cannot clip. The math lives in Echo.Core
-  (`Downmix`) next to the WAVEFORMATEX/EXTENSIBLE parser (`PcmFormat`), so
-  the suite pins the conversion and the byte layouts sample-exactly while
-  only the pointer passing stays desktop-side.
-- **Safety carried over.** System audio is gated on a connected headset —
-  the loopback signal is already at listening level, so open speakers
-  would take the whole boost directly; the VM enforces the gate (disabled
-  radio + refused switch), the 2 s poll re-checks it live, and the howl
-  warning now only applies to microphone mode: loopback has no open mic in
-  the path, so there is no acoustic loop. The EQ, compression, master
-  volume and limiter apply identically in both modes — that is the point.
-- **Android untouched by behavior.** The Android head registers the same
-  selector with a null loopback pipeline: `HasSystemAudio` false, the Home
-  card hides itself, `SwitchTo(SystemAudio)` is a safe no-op. Registration
-  change only — the phone's chain, behavior and pace lines are byte-for-byte
-  what patch 22 shipped.
-- **Tests +22 → 241**: downmix math (stereo average, mono identity, 5.1,
-  clamping), native format parsing (float tag, EXTENSIBLE-with-subformat
-  — what mix formats really are — int16, unknown tags), the selector's
-  mutual exclusion with exact stop-before-start ordering, filter-state
-  reset with surviving parameters, error forwarding, the head-without-
-  loopback no-op, and the VM's card visibility, gating, description and
-  warning changes.
-
-### On-device trial for 5.3 (your Windows machine)
-
-The sandbox compiles the WASAPI path everywhere but can only *run* it on
-Windows — so this trial is yours:
-
-1. `dotnet run` the Desktop head (or `dotnet build src/Echo.Desktop -c
-   Release` and run it). Home should show the Input card.
-2. Mic mode: normal listening as before. Then switch to **System audio**
-   (headphones on) while running — the sound should cross over without a
-   manual stop/start, and the console shows the `loopback: capturing…`
-   line.
-3. Play a video with quiet dialogue: the Everyday curve should raise it,
-   the volume slider rides it, and no echo of the output should leak in
-   (loopback latency ≈ one device period).
-4. Pull the headphones and check the System-audio radio disables itself;
-   switch back to Microphone and confirm the howl warning still appears
-   there when running without headphones.
-5. The phone build is unchanged in behavior — a quick smoke test that the
-   Home card is *absent* on Android and listening works as before is
-   enough.
-
-## Patch 24 — Phase 5.3: the Android head fills the keyed factory's second slot
-
-The first on-device build of 5.3 never reached the phone:
-`AndroidAudioModule.cs(67,68): error CS1593: Delegate
-'Func<IServiceProvider, object?, AudioPipeline>' does not take 1
-arguments`. Patch 23 turned the mic pipeline into a keyed registration,
-and the keyed overload's factory is `Func<IServiceProvider, object?, T>`
-— the second parameter is **the service key**, not noise. The desktop
-head wrote its factories as `(sp, _) => …` and compiled; the Android
-head kept the old one-parameter lambda and did not.
-
-The fix is one token plus a comment: `sp =>` → `(sp, _) =>`, the same
-shape `PortAudioModule` already shipped. The key is discarded exactly
-like on the desktop; nothing about the registration's behavior changes,
-and the phone's chain, pacing lines and logcat output are byte-for-byte
-what patch 22 verified.
-
-Why the sandbox did not catch it: there is no Android SDK here, so the
-Android head never compiled in the sandbox — `dotnet test` builds Core
-and the tests only, and 241/241 passed on your machine too, minutes
-before the Android build failed. The fix was verified the honest way:
-the **real** `AndroidAudioModule.cs` compiled against the real
-Echo.Core and the real DI abstractions package with only its three
-hardware adapters stubbed. The old lambda reproduces your error exactly
-(same line, same column, same message); the fixed lambda builds clean.
-Desktop and shared-UI heads still build; the suite stays **241/241** —
-a compile error is pinned by the compiler itself, not by tests.
-
-## Patch 25 — Phase 5.4: settings persistence & safety limits
-
-The Settings page's old hint promised "persistence, amplification presets
-and safety limits arrive in Phase 5" — this closes it, and collects the
-knobs 5.1/5.2/5.3 introduced into one place.
-
-- **The full settings surface (`IAppSettings`).** `IViewOptions` grew up and
-  was renamed — same `viewoptions.json` file, same per-key defaults, so
-  every older file keeps loading unchanged, and the DTO now carries a
-  `Version` (2 from here on). New keys: last-used volume percent, master-
-  volume ceiling, EQ boost ceiling, compression on/off (default on), ambient
-  sensitivity offset, last-used desktop input mode. The store also caches
-  the file in memory now — the old one re-read the disk on every property
-  get, which the volume slider (a write per drag tick) would have paid
-  read-plus-write for. Safety limits are re-clamped defensively on load: a
-  hand-edited file can never widen a ceiling (100–1500 %, 0–40 dB, ±12 dB).
-- **Volume survives a restart.** Home restores the persisted percent (and
-  ceiling) at construction and writes through on every change. No more
-  "everything reset to 100 % on every launch".
-- **Safety limits card.** The master-volume ceiling (100–1500 %) narrows
-  `GainStage.Ceiling` at runtime — and lowering it clamps the *current*
-  gain down in the same setter, so live audio obeys before you leave the
-  page. The EQ boost ceiling (+0…+40 dB) clamps boosts in
-  `ApplyActiveToEngine`, read live: drop the ceiling and touch any profile
-  and the boosts drop with it. Cuts are never limited — a ceiling limits
-  how loud, never how corrective.
-- **Per-band compression on/off.** Default on; off bypasses the stage
-  bit-exactly (a straight passthrough, not the below-knee identity). The
-  limiter stays last either way.
-- **Ambient sensitivity.** A −12…+12 dB offset slides *both* classifier
-  thresholds together — the hysteresis gap that prevents flapping never
-  changes — so you can make auto-switching eager or conservative without
-  touching its stability.
-- **Last input mode restores on start.** Desktop only, and gated exactly
-  like a manual switch: system audio restores only with a headset connected
-  (the persisted mode is kept for the next plugged-in launch otherwise).
-- **Recalibrate from audiogram** now lives on the EQ page, right above the
-  profile list — the one-tap regenerate that Settings used to bury.
-- **The plan's pipeline-housekeeping item needs no code**: the
-  `Thread.Sleep(2)` poll and its TODO were already replaced by the semaphore
-  wake-up in the patch 13/15 era — the design note below predates that.
-- **Tests +27 → 268**: store round-trip/defaults/defensive clamps/version,
-  gain ceiling behavior (including the live retro-clamp and saturation),
-  compressor bypass bit-exactness, volume restore/persist/ceiling clamps,
-  persisted input mode, EQ ceiling clamps-boosts-not-cuts, classifier
-  offset both directions + clamp, the one-tap recalibrate, and the
-  composition-root startup path now mirrors App's Phase 5.4 restore block.
-
-### On-device trial for 5.4
-
-1. Set the volume to something non-default (say 320 %), switch auto-switch
-   on, then force-stop the app (or reboot the phone) and relaunch: Home
-   should come back at 320 % — not 100 %.
-2. Settings → Safety limits: drag the master-volume ceiling to 600 % —
-   the current volume (and the sound) drops immediately; the +10 button
-   refuses to go past 600 %; after another restart Home's third slider
-   never reaches beyond 600 %.
-3. Drag the EQ boost ceiling to +12 dB and open the EQ page: the active
-   profile's boosts collapse to +12; band cuts keep their depth.
-4. Toggle per-band compression off while listening to speech in noise: the
-   sound relaxes to the pre-5.2 EQ-and-volume chain; toggle back on and
-   quiet consonants lift again. The choice survives a restart.
-5. Ambient sensitivity: +6 should make auto-switch reach "loud" in a
-   moderately noisy room noticeably sooner; −6 should need a genuinely
-   loud place. Passing noise must still never flap the EQ (the dwell and
-   the hysteresis gap are untouched).
-6. Desktop: switch to System audio, quit, relaunch with headphones on — it
-   should come back in system-audio mode; relaunch with headphones off —
-   it should come back on the microphone, with the persisted mode intact.
-7. The latency card and the pace lines must be unchanged — this patch
-   touches no steady-state audio path except the compressor bypass.
 
 ## Patch 26 — device report round: the headset mic, finally
 
@@ -1166,3 +711,101 @@ re-entry resets the session first, so a stale summary can never greet you.
    masking yourself — the tones mix with the loop output at the system
    level; if it pollutes the hunt, the next patch can quiet the engine
    while a session is live.
+
+---
+
+## Patch 36 — the audiogram becomes a library: several graphs, one Main
+
+This patch has two jobs: it fixes the on-device compile error your report
+captured, and it reshapes the audiogram into what you actually asked for — a
+library of graphs like the EQ profile list, where a new measurement joins the
+old ones instead of overwriting them, and "Recalibrate from audiogram" reads
+exactly the graph you picked as the Main one.
+
+### What your terminal report showed
+
+The Release build died with `AndroidTonePlayer.cs(96,39): error CS1503:
+cannot convert from 'float[]' to 'byte[]'`. Two causes, both mine:
+
+- **The write overload.** Mono.Android's `AudioTrack.Write` gives the
+  three-argument form to `byte[]` and `short[]` only; the `float[]` path takes
+  the four-argument `Write(..., WriteMode.Blocking)`. The sandbox shim had
+  invented a three-argument float overload, so the compile gate waved the call
+  through and the phone build refused it. Both sides are fixed now: the player
+  calls the real overload, and the shim mirrors the real binding (wrong calls
+  fail in the gate again, not on your machine).
+- **The missing files.** Patch 35's three NEW files were never committed —
+  `git commit` without `git add` records only tracked files, so the tone
+  player and the session page sat untracked in your working tree. The build
+  compiled them (they were on disk), the CS1503 then killed the whole
+  Echo.Android compile, no APK left the machine, and the app you opened was
+  the old build — hence no measure card on the audiogram page. The rescue
+  block at the top of this README commits them once; patch 36 then applies on
+  top as ordinary modifications.
+
+### The library
+
+- **`AudiogramProfile`** — a graph with identity: name, rows, created/edited
+  timestamps, and the `IsActive` flag the UI renders as **Main**. Exactly one
+  profile carries it (store-enforced on every save).
+- **`IAudiogramStore` grows the library** while keeping its old face: `Load()`
+  and `Save()` still mean "the Main graph's rows", so the prescription,
+  `EqProfileService`'s auto regeneration, and the recalibrate button needed no
+  changes at all — they simply follow whichever graph is Main. The new members
+  (`LoadAll`, `SaveProfile`, `Activate`, `Delete`) are default-implemented as
+  inert so every existing test fake compiles untouched.
+- **`JsonAudiogramStore` now stores `audiograms.json`** (one file, all
+  profiles). On first read it imports the old `patient.json` as a profile
+  named **Main** and leaves that file on disk untouched — nothing is deleted,
+  and a pre-36 app version would still find its data. The Patch 14 robustness
+  rules carry over per profile: missing/corrupt file falls back to the seed
+  graph, bad rows are re-seeded row-wise, and a library that somehow lost its
+  Main flag gets the most recently edited profile promoted.
+- **Deleting the Main graph promotes the most recently edited remaining one** —
+  the prescription always has a real graph to read. The list refuses to delete
+  the last remaining graph outright.
+
+### The pages
+
+- **The audiogram page is the list.** Heading, (+) button, one card per graph
+  — name, Main chip, "saved 17 Dec, 14:05 · n of 9 bands measured" — with the
+  EQ list's interaction rules: tap to edit, per-row overflow menu (edit /
+  duplicate / delete), an inline delete confirmation, and a visible
+  **Set as Main** button. The measure card now leads the page.
+- **The editor page is the old single-graph page**, one profile at a time:
+  name box, chart, the 9-row stepper table. Every accepted edit persists
+  immediately, exactly as before; edits never touch the Main flag.
+- **The comparison overlay.** Editing a graph that is not Main draws the Main
+  graph as thin dashed gray curves with a small dashed "main" legend entry and
+  a one-line note naming it — the two graphs you wanted to compare, on one
+  chart. Editing the Main graph shows no overlay (nothing to compare against).
+- **The hearing test saves as a new profile.** The session's measured rows
+  merge over the *current Main graph's* rows (skipped frequencies keep the
+  previous graph's values, per ear), the result lands as a profile named
+  "Measured 17 Dec, 14:05", and it takes the Main spot — the previous graph
+  survives byte-for-byte for comparison, and the autos regenerate from the new
+  Main through the Changed event as always.
+- **"Recalibrate from audiogram"** now names its input: it reads the Main
+  audiogram (the store's `Load()` — unchanged code, clearer words on the EQ
+  page and in its explainer flyout).
+
+### AndroidTonePlayer, fixed
+
+`Write(pcm, 0, pcm.Length, AudioTrack.WriteMode.Blocking)` — same PCM float
+static-track design (warble, 15 ms fades, wall-clock end, one Ended per Play),
+now with a signature the binding actually has. The class also implements
+`IDisposable` so CA1001's complaint about the in-flight `CancellationTokenSource`
+has an honest answer instead of a new warning in your build output.
+
+### Verified
+
+- **365/365** — twenty-five new tests: the store library (seed, single-Main
+  invariant, activate, delete-with-promotion, legacy import, corrupt-file and
+  lost-Main-flag repair), the editor VM (persist-on-tap, clamps, hidden-band
+  edits, the no-rebuild guard, the comparison overlay, rename, the
+  deleted-profile walk-back), the list VM (seed profile, create, activate,
+  duplicate, the last-graph delete guard, the measure card and its session
+  round trip), and two hearing-test save tests asserting the new-profile
+  handover and that a no-measurement save changes nothing.
+- The shared UI project compiles with the new page and template; the Android
+  shim gate compiles the real tone player against the corrected surface.

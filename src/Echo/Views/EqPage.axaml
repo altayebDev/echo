@@ -59,7 +59,7 @@
               <Button.Flyout>
                 <Flyout>
                   <TextBlock MaxWidth="300" TextWrapping="Wrap"
-                             Text="Recomputes the two generated profiles (&quot;Everyday -auto&quot;, &quot;Party -auto&quot;) from your current audiogram — also the way back after deleting them. Every accepted audiogram edit already does this automatically; this button applies it right now."/>
+                             Text="Recomputes the two generated profiles (&quot;Everyday -auto&quot;, &quot;Party -auto&quot;) from your Main audiogram — the one marked Main on the Audiograms page; also the way back after deleting them. Every accepted audiogram edit already does this automatically; this button applies it right now."/>
                 </Flyout>
               </Button.Flyout>
             </Button>

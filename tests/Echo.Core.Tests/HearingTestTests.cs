@@ -400,12 +400,22 @@ public sealed class HearingTestViewModelTests
         fx.Session.SaveCommand.Execute(null);
 
         Audiogram stored = fx.Audiograms.Load();
-        Assert.Equal(30, stored.Rows.Single(r => r.Hz == 250).LeftDb);   // skipped → seed kept
+        Assert.Equal(30, stored.Rows.Single(r => r.Hz == 250).LeftDb);   // skipped → the Main graph's value
         Assert.Equal(30, stored.Rows.Single(r => r.Hz == 500).LeftDb);
         Assert.Equal(5, stored.Rows.Single(r => r.Hz == 1000).LeftDb);   // measured → 5 dB
         Assert.Equal(5, stored.Rows.Single(r => r.Hz == 8000).LeftDb);
         Assert.All(stored.Rows, r => Assert.Equal(20, r.RightDb));       // right ear untouched
         Assert.NotNull(fx.Session.SavedNote);
+
+        // Patch 36: the save is a NEW profile taking the Main spot — the
+        // previous graph survives untouched for comparison.
+        IReadOnlyList<AudiogramProfile> library = fx.Audiograms.LoadAll();
+        Assert.Equal(2, library.Count);
+        AudiogramProfile measured = Assert.Single(library, p => p.IsActive);
+        Assert.StartsWith("Measured ", measured.Name);
+        AudiogramProfile previous = Assert.Single(library, p => !p.IsActive);
+        Assert.Equal(AudiogramProfile.MainName, previous.Name);
+        Assert.Equal(30, previous.Rows.Single(r => r.Hz == 250).LeftDb);
     }
 
     [Fact]
@@ -434,6 +444,74 @@ public sealed class HearingTestViewModelTests
         EqProfile everyday = profiles.Single(p => p.Name == EqProfileService.EverydayAutoName);
         Assert.All(everyday.LeftBandGainDb, g => Assert.Equal(3, g));    // half of 5, rounded up
         Assert.All(everyday.RightBandGainDb, g => Assert.Equal(3, g));
+    }
+
+    [Fact]
+    public void A_save_becomes_a_new_active_profile_and_the_previous_graph_survives()
+    {
+        var fx = new Fixture();
+        fx.Audiograms.Save(new Audiogram(DateTimeOffset.UtcNow,
+            Audiogram.Frequencies.Select(hz => new FrequencyThresholds(hz, 40, 10)).ToList()));
+
+        fx.Session.StartCommand.Execute(null);
+        for (int i = 0; i < 7; i++)
+        {
+            fx.Answer(NormalHearing);
+        }
+
+        fx.Session.ContinueToRightEarCommand.Execute(null);
+        for (int i = 0; i < 7; i++)
+        {
+            fx.Answer(NormalHearing);
+        }
+
+        fx.Session.SaveCommand.Execute(null);
+
+        IReadOnlyList<AudiogramProfile> library = fx.Audiograms.LoadAll();
+        Assert.Equal(2, library.Count);
+
+        AudiogramProfile measured = library.Single(p => p.IsActive);
+        Assert.StartsWith("Measured ", measured.Name);
+        // The seven standard frequencies were measured at 5 dB…
+        Assert.All(measured.Rows.Where(r => !Audiogram.IsExtended(r.Hz)),
+            r => Assert.Equal(5, r.LeftDb));
+        Assert.All(measured.Rows.Where(r => !Audiogram.IsExtended(r.Hz)),
+            r => Assert.Equal(5, r.RightDb));
+        // …while the hidden 125 Hz / 3 kHz rows carry the previous graph's values.
+        Assert.Equal(40, measured.Rows.Single(r => r.Hz == 125).LeftDb);
+        Assert.Equal(10, measured.Rows.Single(r => r.Hz == 125).RightDb);
+
+        AudiogramProfile previous = library.Single(p => !p.IsActive);
+        Assert.Equal(AudiogramProfile.MainName, previous.Name);
+        Assert.All(previous.Rows, r => Assert.Equal(40, r.LeftDb));   // byte-for-byte the old graph
+        Assert.All(previous.Rows, r => Assert.Equal(10, r.RightDb));
+
+        Assert.Contains("Main audiogram", fx.Session.SavedNote);
+    }
+
+    [Fact]
+    public void A_save_with_no_measurements_changes_nothing()
+    {
+        var fx = new Fixture();
+        fx.Audiograms.Save(new Audiogram(DateTimeOffset.UtcNow,
+            Audiogram.Frequencies.Select(hz => new FrequencyThresholds(hz, 40, 10)).ToList()));
+
+        fx.Session.StartCommand.Execute(null);
+        for (int i = 0; i < 7; i++)
+        {
+            fx.Session.SkipFrequencyCommand.Execute(null);          // nothing measured at all
+        }
+
+        fx.Session.ContinueToRightEarCommand.Execute(null);
+        for (int i = 0; i < 7; i++)
+        {
+            fx.Session.SkipFrequencyCommand.Execute(null);
+        }
+
+        fx.Session.SaveCommand.Execute(null);                       // _results empty → guarded
+
+        Assert.Single(fx.Audiograms.LoadAll());                     // no profile was created
+        Assert.Null(fx.Session.SavedNote);
     }
 
     [Fact]

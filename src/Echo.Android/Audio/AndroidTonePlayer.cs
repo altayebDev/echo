@@ -37,8 +37,15 @@ namespace Echo.Android.Audio;
 /// the math says it ends). Abort pauses the track and cancels the wait.
 /// Exactly one Ended fires per Play, on a worker thread, failures included —
 /// a refused track must still unlock the session, not strand it presenting.
+///
+/// Patch 36 fixes the only on-device compile error patch 35 shipped:
+/// AudioTrack.Write has no three-argument float[] overload in the binding
+/// (the shim's invented one let it pass) — the float path takes the
+/// four-argument form with WriteMode.Blocking. The class also became
+/// IDisposable so CA1001's disposable-field complaint (_flight) has an
+/// honest answer instead of a suppression.
 /// </summary>
-internal sealed class AndroidTonePlayer : ITonePlayer
+internal sealed class AndroidTonePlayer : ITonePlayer, IDisposable
 {
     private const string Tag = "echo";
     private const int SampleRateHz = 48_000;
@@ -82,6 +89,22 @@ internal sealed class AndroidTonePlayer : ITonePlayer
         }
     }
 
+    /// <summary>DI never disposes singletons, so this runs only in tests and
+    /// teardown paths — the honest answer to owning a CancellationTokenSource
+    /// field (CA1001): abort anything in flight and release the flight.</summary>
+    public void Dispose()
+    {
+        CancellationTokenSource? flight;
+        lock (_gate)
+        {
+            try { _track?.Pause(); } catch { }
+            flight = _flight;
+            _flight?.Cancel();
+        }
+
+        flight?.Dispose();
+    }
+
     private void RunPresentation(TestToneRequest request, CancellationTokenSource flight)
     {
         try
@@ -93,7 +116,10 @@ internal sealed class AndroidTonePlayer : ITonePlayer
 
             if (flight.IsCancellationRequested) return;   // aborted before the mixer ever started
 
-            int written = track.Write(pcm, 0, pcm.Length);
+            // The float[] overload is four-argument by binding design (the
+            // byte[]/short[] paths own the three-argument forms) — patch 36's
+            // on-device fix for the CS1503 the shim could not see.
+            int written = track.Write(pcm, 0, pcm.Length, AudioTrack.WriteMode.Blocking);
             if (written < pcm.Length)
             {
                 throw new InvalidOperationException($"AudioTrack.Write short write: {written}/{pcm.Length} floats.");

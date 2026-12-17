@@ -28,12 +28,20 @@ public sealed class AudiogramPlot : Control
     public static readonly StyledProperty<IEnumerable?> RowsProperty =
         AvaloniaProperty.Register<AudiogramPlot, IEnumerable?>(nameof(Rows));
 
+    /// <summary>Patch 36: an optional second graph — the Main audiogram —
+    /// drawn as thin dashed gray curves under the edited one, the comparison
+    /// the profile library exists for. The rows arrive as a plain rebuilt
+    /// list (not a live collection), so unlike Rows they need no change
+    /// observation: the property swap itself is what triggers the redraw.</summary>
+    public static readonly StyledProperty<IEnumerable?> CompareRowsProperty =
+        AvaloniaProperty.Register<AudiogramPlot, IEnumerable?>(nameof(CompareRows));
+
     public static readonly StyledProperty<bool> ShowExtendedProperty =
         AvaloniaProperty.Register<AudiogramPlot, bool>(nameof(ShowExtended));
 
     static AudiogramPlot()
     {
-        AffectsRender<AudiogramPlot>(RowsProperty, ShowExtendedProperty);
+        AffectsRender<AudiogramPlot>(RowsProperty, CompareRowsProperty, ShowExtendedProperty);
     }
 
     /// <summary>ItemsSource of AudiogramRowViewModel (or anything with Hz, LeftDb, RightDb).</summary>
@@ -41,6 +49,13 @@ public sealed class AudiogramPlot : Control
     {
         get => GetValue(RowsProperty);
         set => SetValue(RowsProperty, value);
+    }
+
+    /// <summary>The comparison graph (Main), same row shape as Rows.</summary>
+    public IEnumerable? CompareRows
+    {
+        get => GetValue(CompareRowsProperty);
+        set => SetValue(CompareRowsProperty, value);
     }
 
     /// <summary>Whether the extended frequencies (125 Hz / 3 kHz) get their own
@@ -171,10 +186,34 @@ public sealed class AudiogramPlot : Control
             rows.Select(r => new Point(X(r.Hz), Y(r.RightDb))).ToArray(),
             new Pen(rightBrush, 2, null, PenLineCap.Round, PenLineJoin.Round), 'O', rightBrush);
 
+        // Patch 36: the Main graph as thin dashed gray, both ears, no markers —
+        // clearly secondary to the solid blue/red curves it is compared against.
+        List<AudiogramRowViewModel> compare = CompareRows?.OfType<AudiogramRowViewModel>()
+            .Where(r => frequencies.Contains(r.Hz))
+            .OrderBy(r => r.Hz).ToList() ?? [];
+        bool hasCompare = compare.Count > 0;
+        var compareBrush = new SolidColorBrush(Color.FromUInt32(0x8A000000));
+        var comparePen = new Pen(compareBrush, 1.2, DashStyle.Dash, PenLineCap.Round, PenLineJoin.Round);
+        if (hasCompare)
+        {
+            DrawCurve(context,
+                compare.Select(r => new Point(X(r.Hz), Y(r.LeftDb))).ToArray(), comparePen);
+            DrawCurve(context,
+                compare.Select(r => new Point(X(r.Hz), Y(r.RightDb))).ToArray(), comparePen);
+        }
+
         clip.Dispose();
 
-        // Compact legend, top-right.
+        // Compact legend, top-right — with a dashed "main" sample preceding the
+        // ear markers when a comparison is on screen.
         double lx = padLeft + plotW - 108, ly = padTop + 8;
+        if (hasCompare)
+        {
+            context.DrawLine(comparePen, new Point(lx - 46, ly), new Point(lx - 22, ly));
+            var mainLabel = Text("main", compareBrush);
+            context.DrawText(mainLabel, new Point(lx - 19, ly - mainLabel.Height / 2));
+        }
+
         DrawMarker(context, new Point(lx, ly), 'X', leftBrush);
         DrawMarker(context, new Point(lx + 44, ly), 'O', rightBrush);
         var leftLabel = Text("left", leftBrush);
@@ -196,6 +235,15 @@ public sealed class AudiogramPlot : Control
             {
                 DrawMarker(context, p, marker.Value, markerBrush);
             }
+        }
+    }
+
+    /// <summary>The comparison overlay's line-only variant (no markers).</summary>
+    private static void DrawCurve(DrawingContext context, Point[] pts, Pen linePen)
+    {
+        for (int i = 0; i + 1 < pts.Length; i++)
+        {
+            context.DrawLine(linePen, pts[i], pts[i + 1]);
         }
     }
 

@@ -38,8 +38,8 @@ public sealed record HearingTestResult(int Hz, bool RightEar, int ThresholdDb, b
 /// <summary>
 /// The guided hearing test (Patch 34 core) — measure the user's own
 /// audiogram instead of typing one, then let the existing pipeline do the
-/// rest: rows land in <see cref="IAudiogramStore"/> whose Changed event
-/// already regenerates the Everyday/Party auto profiles through
+/// rest: a save lands a NEW profile in <see cref="IAudiogramStore"/> whose
+/// Changed event already regenerates the Everyday/Party auto profiles through
 /// <c>EqProfileService</c>, boost ceiling included. Nothing downstream
 /// changes; this adds the measurement leg the app never had.
 ///
@@ -212,10 +212,12 @@ public sealed partial class HearingTestViewModel : ViewModelBase, IDisposable
         BeginFrequency();
     }
 
-    /// <summary>Merges the measured rows into the stored audiogram and saves
-    /// it — only the frequencies this session measured are overwritten, per
-    /// ear, so hand-corrected rows and skipped frequencies keep their values.
-    /// The store's Changed event regenerates the auto profiles from there.</summary>
+    /// <summary>Saves the session as a NEW audiogram profile (Patch 36) and
+    /// hands it the Main spot: the measured rows merge over the CURRENT Main
+    /// graph's rows (only the frequencies this session measured are
+    /// overwritten, per ear — skipped frequencies carry the previous graph's
+    /// values), the previous graph itself stays untouched for comparison, and
+    /// the store's Changed event regenerates the auto profiles from there.</summary>
     [RelayCommand]
     private void Save()
     {
@@ -226,15 +228,28 @@ public sealed partial class HearingTestViewModel : ViewModelBase, IDisposable
         Dictionary<int, HearingTestResult> right = _results.Where(r => r.RightEar)
             .GroupBy(r => r.Hz).ToDictionary(g => g.Key, g => g.Last());
 
-        List<FrequencyThresholds> rows = _store.Load().Rows
+        IReadOnlyList<FrequencyThresholds> baseRows = _store.LoadAll()
+            .FirstOrDefault(p => p.IsActive)?.Rows ?? Audiogram.Seed().Rows;
+
+        List<FrequencyThresholds> rows = baseRows
             .Select(row => new FrequencyThresholds(
                 row.Hz,
                 left.TryGetValue(row.Hz, out HearingTestResult? l) ? l.ThresholdDb : row.LeftDb,
                 right.TryGetValue(row.Hz, out HearingTestResult? r) ? r.ThresholdDb : row.RightDb))
             .ToList();
 
-        _store.Save(new Audiogram(DateTimeOffset.UtcNow, rows));
-        SavedNote = "Saved to the audiogram — the auto profiles now follow from it.";
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var measured = new AudiogramProfile
+        {
+            Name = string.Format(CultureInfo.InvariantCulture, "Measured {0:dd MMM, HH:mm}", now),
+            IsActive = true,   // the measurement takes the Main spot — the previous graph stays for comparison
+            Rows = rows,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+        };
+
+        _store.SaveProfile(measured);
+        SavedNote = $"Saved as \"{measured.Name}\" — now the Main audiogram; the auto profiles follow it.";
     }
 
     /// <summary>Parks the session back on the intro card — the reset both exits

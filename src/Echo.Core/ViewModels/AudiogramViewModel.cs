@@ -1,3 +1,4 @@
+// src/Echo.Core/ViewModels/AudiogramViewModel.cs
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -11,7 +12,8 @@ namespace Echo.Core.ViewModels;
 
 /// <summary>One row of the audiogram table: a frequency and its left/right
 /// thresholds in dB HL. Edits are clamped to the audiometric range and the
-/// parent view model persists them immediately.</summary>
+/// parent view model persists them immediately. (Patch 36: the row lives on
+/// the audiogram editor page now — the list page shows profiles.)</summary>
 public sealed partial class AudiogramRowViewModel : ObservableObject
 {
     public AudiogramRowViewModel(int hz, int leftDb, int rightDb)
@@ -59,103 +61,117 @@ public sealed partial class AudiogramRowViewModel : ObservableObject
     }
 }
 
+/// <summary>One row of the audiogram list: the underlying profile plus its
+/// presentation strings. Rows are rebuilt wholesale whenever the store
+/// changes, so they never need per-property change tracking — the same
+/// wholesale-reload rule the EQ list follows. The Owner handle exists for
+/// the per-row overflow menu, whose items live in a popup outside the
+/// ItemsControl's visual tree (Patch 26's lesson, re-applied here).</summary>
+public sealed class AudiogramProfileItemViewModel
+{
+    private readonly AudiogramViewModel? _owner;
+
+    public AudiogramProfileItemViewModel(AudiogramProfile profile, AudiogramViewModel? owner = null)
+    {
+        Profile = profile;
+        _owner = owner;
+    }
+
+    public AudiogramProfile Profile { get; }
+
+    /// <summary>The owning list's view model, for flyout/popup command
+    /// bindings that cannot walk the visual tree.</summary>
+    public AudiogramViewModel? Owner => _owner;
+
+    public string Name => Profile.Name;
+
+    /// <summary>The Main marker: the graph the prescription follows.</summary>
+    public bool IsActive => Profile.IsActive;
+
+    /// <summary>"saved 17 Dec, 14:05 · 3 of 9 bands measured" — the saved
+    /// date is display text (localized month names intended), the counts are
+    /// Western digits on every locale, exactly like the audiogram labels.</summary>
+    public string Subtitle =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"saved {Profile.UpdatedAtUtc.ToLocalTime():ddd d MMM, HH:mm} · ") +
+        string.Format(CultureInfo.InvariantCulture, "{0} of {1} bands measured",
+            Profile.MeasuredBandCount, Audiogram.Frequencies.Length);
+}
+
 /// <summary>
-/// The audiogram page — the patient's thresholds, always editable. Every
-/// accepted edit persists immediately, so a crash can never lose corrected
-/// values. A band left at 0 counts as "never measured"; the prescription fills
-/// such bands from the measured neighbours (Patch 14), and the app carries no
-/// separate normal-hearing audiogram anymore — dB HL is already referenced to
-/// audiometric zero.
+/// The audiogram page (drawer, Patch 36): every stored graph as a card —
+/// name, Main marker, how much was measured — with a per-row menu (edit,
+/// duplicate, delete), the "Set as Main" one-tap, and the (+) button that
+/// creates a blank graph and opens the editor. Approved EQ-page rules apply:
+/// exactly one Main profile (enforced by the store), deletions ask inline,
+/// and the last remaining graph cannot be deleted — the prescription always
+/// has a graph to read.
 ///
-/// Patch 35 gives the page its measurement leg: where a tone player exists
-/// (the Android head registers one; the desktop head does not), a
-/// "Measure your own audiogram" card sits under the chart and opens the
-/// guided session. A save from the session flows through the store's
-/// Changed event back into this page — the rows reload, and the auto EQ
-/// profiles regenerate through the same event as always. This VM's own
-/// writes suppress that reload (it already knows the values it wrote),
-/// so a stepper tap never rebuilds the row the finger is on.
+/// Patch 36's reason to exist: a finished hearing test saves as a NEW
+/// profile and takes the Main spot, so earlier graphs survive for
+/// comparison. "Recalibrate from audiogram" on the EQ page reads the Main
+/// graph through the store's single-graph facade — this page only decides
+/// WHICH graph is Main.
+///
+/// The measure card rides here (it moved up from under the chart, where
+/// patch 35 put it): where a tone player exists (the Android head registers
+/// one; the desktop head does not) the card opens the guided session; the
+/// session's save lands as a new profile and the store's Changed event
+/// rebuilds this list.
 /// </summary>
 public sealed partial class AudiogramViewModel : ViewModelBase
 {
     private readonly IAudiogramStore _store;
-    private readonly SettingsViewModel _settingsPage;
+    private readonly AudiogramEditorViewModel _editor;
     private readonly HearingTestViewModel? _hearingTest;
     private readonly INavigationService? _navigation;
-
-    /// <summary>Set while this VM persists its own edit: the Changed event that
-    /// comes back is this write, the rows already mirror it, and a reload would
-    /// rebuild the row view model under the finger that just tapped.</summary>
-    private bool _persisting;
+    private readonly SynchronizationContext? _uiContext;
 
     // NOTE: this view model is itself resolved BY a NavigationItem factory, so it
     // must never take IEnumerable<NavigationItem> as a constructor parameter —
     // that re-enters the item being built and recurses forever (StackOverflow at
-    // startup, invisible to logcat). Injecting the Settings page directly keeps
-    // the dependency chain finite: AudiogramViewModel → SettingsViewModel →
-    // IAppSettings.
+    // startup, invisible to logcat). The editor is injected as the concrete
+    // singleton view model, the same way EqProfilesViewModel takes its editor.
     //
     // hearingTest / navigation are optional because they are platform-shaped:
     // the Android head registers the tone player and the session VM, the
     // desktop head registers neither — the container falls back to the default
     // null and the measure card hides itself (CanMeasure).
-    public AudiogramViewModel(IAudiogramStore store, SettingsViewModel settingsPage,
+    public AudiogramViewModel(IAudiogramStore store, AudiogramEditorViewModel editor,
         HearingTestViewModel? hearingTest = null, INavigationService? navigation = null)
     {
         _store = store;
-        _settingsPage = settingsPage;
+        _editor = editor;
         _hearingTest = hearingTest;
         _navigation = navigation;
+        _uiContext = SynchronizationContext.Current;   // captured on the UI thread
 
-        // The extended-frequency preference lives on the settings page (it is
-        // also reachable from Settings itself); mirror it into this page.
-        _settingsPage.PropertyChanged += OnSettingsPropertyChanged;
-
-        // A save from the guided hearing test lands while this page is not
-        // current — reload from the store so the rows and the chart show the
-        // measured thresholds the moment the user walks back.
+        // A save from the guided hearing test (or any other writer) lands
+        // while this page may not be current — rebuild the list so the new
+        // profile and the Main marker are current the moment the user walks back.
         _store.Changed += OnStoreChanged;
 
-        Load();
+        Reload();
     }
 
     public override string Title => "Audiogram";
 
     [ObservableProperty]
-    public partial ObservableCollection<AudiogramRowViewModel> Rows { get; set; } = [];
+    public partial ObservableCollection<AudiogramProfileItemViewModel> Profiles { get; set; } = [];
 
-    /// <summary>The rows the chart and table display: all nine when extended
-    /// frequencies are shown, otherwise only the seven standard ones. The row
-    /// view models themselves are reused either way, so edits persist
-    /// identically in both modes; hidden rows still exist (and still feed the
-    /// prescription) — visibility is a pure display concern.</summary>
+    /// <summary>The profile waiting for the user to confirm deletion (inline card).</summary>
     [ObservableProperty]
-    public partial ObservableCollection<AudiogramRowViewModel> VisibleRows { get; set; } = [];
+    public partial AudiogramProfileItemViewModel? DeleteCandidate { get; set; }
 
-    /// <summary>Whether 125 Hz / 3 kHz are shown, proxied from the settings
-    /// page so the page menu and the Settings toggle always agree.</summary>
-    public bool ShowExtended => _settingsPage.ShowExtended;
-
-    /// <summary>The three-dots caption must reflect the current state — a static
-    /// "Show …" label gave no feedback once the bands were already visible.
-    /// The header flips between Show and Hide with the preference.</summary>
-    public string ShowExtendedMenuHeader =>
-        ShowExtended ? "Hide 125 Hz & 3 kHz" : "Show 125 Hz & 3 kHz";
-
-    public string Heading => "Patient audiogram";
+    public string Heading => "Audiograms";
 
     public string Subtitle =>
-        "Your measured thresholds in dB HL. Tap − / + to correct a value — changes save automatically. "
-        + "A band left at 0 counts as not measured; the EQ fills it from its measured neighbours.";
+        "Every graph you measured or typed. The Main one drives the EQ prescription — "
+        + "a new measurement becomes Main and the previous graph stays for comparison.";
 
-    [ObservableProperty]
-    public partial string SavedNote { get; set; } = "";
-
-    [RelayCommand]
-    private void Save() => Persist();
-
-    [RelayCommand]
-    private void ToggleShowExtended() => _settingsPage.ToggleShowExtendedCommand.Execute(null);
+    public string EmptyStateText => Profiles.Count == 0
+        ? "No audiograms yet. Tap + to add one — or measure your own below."
+        : "";
 
     /// <summary>Whether the guided measurement is available — a tone player and
     /// the session VM exist only where a platform head registers them (the
@@ -173,63 +189,90 @@ public sealed partial class AudiogramViewModel : ViewModelBase
         _navigation.NavigateTo(_hearingTest);
     }
 
+    [RelayCommand]
+    private void CreateNew()
+    {
+        // A blank graph exists the moment (+) is tapped — auto-persist means
+        // the editor has nothing to save-or-discard, so the profile is born
+        // here. A fresh install's second graph is "Audiogram 2", etc.
+        string name = string.Create(CultureInfo.InvariantCulture,
+            $"Audiogram {_store.LoadAll().Count + 1}");
+        var profile = new AudiogramProfile
+        {
+            Name = name,
+            Rows = Audiogram.Seed().Rows,   // all-zero rows: "never measured", honest
+        };
+        _store.SaveProfile(profile);
+        OpenEditor(new AudiogramProfileItemViewModel(profile, this));
+    }
+
+    [RelayCommand]
+    private void OpenEditor(AudiogramProfileItemViewModel item)
+    {
+        _editor.Load(item.Profile);
+        _navigation?.NavigateTo(_editor);
+    }
+
+    /// <summary>"Set as Main": hands the prescription (and the recalibrate
+    /// button) to this graph. The store enforces the single-Main invariant.</summary>
+    [RelayCommand]
+    private void Activate(AudiogramProfileItemViewModel item)
+    {
+        if (item.IsActive) return;
+        _store.Activate(item.Profile.Id);
+    }
+
+    [RelayCommand]
+    private void Duplicate(AudiogramProfileItemViewModel item)
+    {
+        // Copies are inactive and saved under a fresh name immediately —
+        // auto-persist means there is no editor checkmark to defer to.
+        AudiogramProfile copy = item.Profile.DeepCopy();
+        _store.SaveProfile(copy);
+        OpenEditor(new AudiogramProfileItemViewModel(copy, this));
+    }
+
+    [RelayCommand]
+    private void RequestDelete(AudiogramProfileItemViewModel item)
+    {
+        if (Profiles.Count <= 1) return;   // the last graph is not deletable
+        DeleteCandidate = item;
+    }
+
+    [RelayCommand]
+    private void ConfirmDelete()
+    {
+        if (DeleteCandidate is null) return;
+        _store.Delete(DeleteCandidate.Profile.Id);
+        DeleteCandidate = null;
+    }
+
+    [RelayCommand]
+    private void CancelDelete() => DeleteCandidate = null;
+
     private void OnStoreChanged(object? sender, EventArgs e)
     {
-        if (_persisting) return;   // our own write — the rows already carry the values
-        Load();
-    }
-
-    private void Load()
-    {
-        Audiogram audiogram = _store.Load();
-        Rows = new ObservableCollection<AudiogramRowViewModel>(
-            audiogram.Rows.Select(r => new AudiogramRowViewModel(r.Hz, r.LeftDb, r.RightDb)));
-        foreach (AudiogramRowViewModel row in Rows)
+        if (SynchronizationContext.Current == _uiContext || _uiContext is null)
         {
-            row.PropertyChanged += OnRowChanged;
+            Reload();
         }
-
-        SavedNote = $"Saved {Local(audiogram.SavedAt)} · edits save automatically";
-        RebuildVisibleRows();
-    }
-
-    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(SettingsViewModel.ShowExtended)) return;
-        OnPropertyChanged(nameof(ShowExtended));
-        OnPropertyChanged(nameof(ShowExtendedMenuHeader));   // keep the menu caption in sync (also when flipped from Settings)
-        RebuildVisibleRows();
-    }
-
-    private void RebuildVisibleRows() =>
-        VisibleRows = new ObservableCollection<AudiogramRowViewModel>(
-            _settingsPage.ShowExtended ? Rows : Rows.Where(r => !Audiogram.IsExtended(r.Hz)));
-
-    private void OnRowChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(AudiogramRowViewModel.LeftDb) or nameof(AudiogramRowViewModel.RightDb))
+        else
         {
-            Persist();
+            _uiContext.Post(_ => Reload(), null);
         }
     }
 
-    private void Persist()
+    private void Reload()
     {
-        var audiogram = new Audiogram(DateTimeOffset.UtcNow,
-            Rows.Select(r => new FrequencyThresholds(r.Hz, r.LeftDb, r.RightDb)).ToList());
-        _persisting = true;
-        try
-        {
-            _store.Save(audiogram);
-        }
-        finally
-        {
-            _persisting = false;
-        }
+        Profiles = new ObservableCollection<AudiogramProfileItemViewModel>(
+            _store.LoadAll().Select(p => new AudiogramProfileItemViewModel(p, this)));
+        OnPropertyChanged(nameof(EmptyStateText));
 
-        SavedNote = $"Saved {Local(audiogram.SavedAt)} · edits save automatically";
+        // A reload that drops the candidate (deleted elsewhere, or the store
+        // reseeded) must not leave a stale confirm card behind.
+        if (DeleteCandidate is not null && Profiles.All(p => p.Profile.Id != DeleteCandidate.Profile.Id))
+        {
+            DeleteCandidate = null;
+        }
     }
-
-    // Explicit CurrentCulture: display text, so localized day/month names are intended.
-    private static string Local(DateTimeOffset t) => t.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture);
 }

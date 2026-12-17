@@ -217,6 +217,7 @@ public sealed class CompositionRootTests
         using var provider = BuildContainer();
 
         Assert.IsType<AudiogramViewModel>(provider.GetRequiredService<AudiogramViewModel>());
+        Assert.IsType<AudiogramEditorViewModel>(provider.GetRequiredService<AudiogramEditorViewModel>());
         Assert.IsType<SettingsViewModel>(provider.GetRequiredService<SettingsViewModel>());
         Assert.IsType<EqProfilesViewModel>(provider.GetRequiredService<EqProfilesViewModel>());
         Assert.IsType<EqEditorViewModel>(provider.GetRequiredService<EqEditorViewModel>());

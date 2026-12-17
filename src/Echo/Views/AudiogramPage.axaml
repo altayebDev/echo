@@ -1,117 +1,132 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Echo.Core.ViewModels;assembly=Echo.Core"
-             xmlns:controls="clr-namespace:Echo.Controls"
              x:Class="Echo.Views.AudiogramPage"
              x:DataType="vm:AudiogramViewModel">
 
-  <!-- Page-local styles live right here: <UserControl.Styles>. App-wide
-       classes (card, iconButton, navItem, …) live in App.axaml under
-       <Application.Styles>. -->
+  <!-- Page-local styles: the whole-card "open" hit target and the Main chip,
+       the same patterns the EQ profile list uses. -->
   <UserControl.Styles>
-    <!-- +/- steppers: fixed square hit target, glyph centred in the box -->
-    <Style Selector="Button.stepper">
-      <Setter Property="Width" Value="34"/>
-      <Setter Property="Height" Value="34"/>
+    <Style Selector="Button.openProfile">
+      <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Padding" Value="0"/>
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Border.chip">
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="8,2"/>
+      <Setter Property="Margin" Value="8,0,0,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.chip.active">
+      <Setter Property="Background" Value="#240078D4"/>
     </Style>
   </UserControl.Styles>
 
   <ScrollViewer Padding="20,16">
     <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
 
-      <!-- Heading + 3-dots overflow menu -->
+      <!-- Heading + (+) add button -->
       <Grid x:Name="HeaderArea" ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Spacing="2">
           <TextBlock Text="{Binding Heading}" FontSize="24" FontWeight="Bold"/>
           <TextBlock Text="{Binding Subtitle}" Opacity="0.7" TextWrapping="Wrap"/>
         </StackPanel>
-        <Button Grid.Column="1" Classes="iconButton" VerticalAlignment="Top">
+        <Button Grid.Column="1" Classes="iconButton" VerticalAlignment="Top"
+                Command="{Binding CreateNewCommand}"
+                ToolTip.Tip="New audiogram">
           <PathIcon Width="22" Height="22"
-                    Data="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
-          <Button.Flyout>
-            <MenuFlyout Placement="BottomEdgeAlignedLeft">
-              <MenuItem Header="Save now" Command="{Binding SaveCommand}"/>
-              <Separator/>
-              <!-- Caption swaps Show/Hide with the current state; IsChecked adds
-                   the check glyph for menu hosts that render it. -->
-              <MenuItem Header="{Binding ShowExtendedMenuHeader}"
-                        IsChecked="{Binding ShowExtended, Mode=OneWay}"
-                        Command="{Binding ToggleShowExtendedCommand}"/>
-            </MenuFlyout>
-          </Button.Flyout>
+                    Data="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
         </Button>
       </Grid>
 
-      <!-- Threshold curves (Phase 3.4); extended frequencies only when shown -->
-      <Border Classes="card" Padding="12,10">
-        <StackPanel Spacing="8">
-          <controls:AudiogramPlot Rows="{Binding VisibleRows}" ShowExtended="{Binding ShowExtended}"
-                                  Height="260"/>
-          <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
-                     Text="X = left ear · O = right ear · dB HL, worse hearing lower"/>
-        </StackPanel>
-      </Border>
-
-      <!-- Patch 35: the measurement leg. The guided session writes exactly
-            the table below (merged per ear, skipped rows untouched), and the
-            store's Changed event regenerates the auto profiles. Hidden where
-            no tone player exists (the desktop head) via CanMeasure. -->
+      <!-- Patch 36: the measurement leg now leads the list. The guided
+           session saves as a NEW graph and takes the Main spot; the list
+           below rebuilds through the store's Changed event. Hidden where
+           no tone player exists (the desktop head) via CanMeasure. -->
       <Border Classes="card" Padding="12,10" IsVisible="{Binding CanMeasure}">
         <StackPanel Spacing="8">
           <TextBlock Text="Measure your own audiogram" FontWeight="SemiBold"/>
           <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap"
-                     Text="Answer short warbled tones, ear by ear, and Echo fills the table below — the auto EQ profiles follow on their own. Best with the listening loop stopped, in a quiet room, both earphones in."/>
+                     Text="Answer short warbled tones, ear by ear — the result saves as a new graph and becomes the Main one, so your previous audiogram stays for comparison. Best with the listening loop stopped, in a quiet room, both earphones in."/>
           <Button Content="Measure your own audiogram" Command="{Binding MeasureCommand}"
                   HorizontalAlignment="Left"/>
         </StackPanel>
       </Border>
 
-      <!-- Threshold table: 9 frequencies x (left, right) steppers, 5 dB steps;
-           125 Hz / 3 kHz stay hidden until shown via the page menu or Settings -->
-      <ItemsControl ItemsSource="{Binding VisibleRows}">
+      <!-- Delete confirmation (inline, same pattern as the EQ list) -->
+      <Border Classes="card" BorderThickness="1" BorderBrush="#66D32F2F"
+              IsVisible="{Binding DeleteCandidate, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel Spacing="8">
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="Delete &quot;"/><Run Text="{Binding DeleteCandidate.Name}"/><Run Text="&quot;? This cannot be undone. If it is the Main graph, the most recent remaining one becomes Main."/>
+          </TextBlock>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Delete" Command="{Binding ConfirmDeleteCommand}"/>
+            <Button Content="Cancel" Command="{Binding CancelDeleteCommand}"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Empty state -->
+      <TextBlock Text="{Binding EmptyStateText}" Opacity="0.6" TextWrapping="Wrap"/>
+
+      <!-- Profile list -->
+      <ItemsControl ItemsSource="{Binding Profiles}">
         <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:AudiogramRowViewModel">
-            <!-- Each stepper is a 34,*,34 grid: the − / + buttons stay pinned to
-                 its own column, so they can never spill into the neighbour and
-                 overlap (a 360 dp phone only leaves ~112 px per ear column). -->
+          <DataTemplate x:DataType="vm:AudiogramProfileItemViewModel">
             <Border Classes="card" Padding="12,8" Margin="0,0,0,8">
-              <Grid ColumnDefinitions="48,*,*" ColumnSpacing="12">
-                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Label}" FontSize="16" FontWeight="SemiBold"/>
-                  <TextBlock Text="Hz" FontSize="10" Opacity="0.5"/>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="2">
-                  <TextBlock Text="Left" FontSize="10" Opacity="0.5" TextAlignment="Center"/>
-                  <Grid ColumnDefinitions="34,*,34" MaxWidth="160">
-                    <Button Classes="stepper" Content="-"
-                            Command="{Binding DecrementLeftCommand}"/>
-                    <TextBlock Grid.Column="1" Text="{Binding LeftDb}" FontSize="15"
-                               TextAlignment="Center" VerticalAlignment="Center"/>
-                    <Button Grid.Column="2" Classes="stepper" Content="+"
-                            Command="{Binding IncrementLeftCommand}"/>
-                  </Grid>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="2">
-                  <TextBlock Text="Right" FontSize="10" Opacity="0.5" TextAlignment="Center"/>
-                  <Grid ColumnDefinitions="34,*,34" MaxWidth="160">
-                    <Button Classes="stepper" Content="-"
-                            Command="{Binding DecrementRightCommand}"/>
-                    <TextBlock Grid.Column="1" Text="{Binding RightDb}" FontSize="15"
-                               TextAlignment="Center" VerticalAlignment="Center"/>
-                    <Button Grid.Column="2" Classes="stepper" Content="+"
-                            Command="{Binding IncrementRightCommand}"/>
-                  </Grid>
-                </StackPanel>
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <!-- Body: opens the editor -->
+                <Button Grid.Column="0" Classes="openProfile"
+                        Command="{Binding $parent[ItemsControl].((vm:AudiogramViewModel)DataContext).OpenEditorCommand}"
+                        CommandParameter="{Binding}">
+                  <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold"
+                                 VerticalAlignment="Center"/>
+                      <Border Classes="chip active" IsVisible="{Binding IsActive}">
+                        <TextBlock Text="Main" FontSize="11" FontWeight="SemiBold"/>
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Subtitle}" Opacity="0.6" FontSize="12"/>
+                  </StackPanel>
+                </Button>
+                <!-- Set as Main: a visible one-tap button (the EQ list's
+                     "Set active", wearing this page's vocabulary) -->
+                <Button Grid.Column="1" Content="Set as Main" VerticalAlignment="Center"
+                        IsVisible="{Binding !IsActive}"
+                        Command="{Binding $parent[ItemsControl].((vm:AudiogramViewModel)DataContext).ActivateCommand}"
+                        CommandParameter="{Binding}"/>
+                <!-- Per-row overflow menu. The items bind through the row's
+                     Owner — a MenuFlyout hosts its items in a popup outside
+                     the ItemsControl's visual tree, so $parent[ItemsControl]
+                     lookups resolve to null there (Patch 26's finding). -->
+                <Button Grid.Column="2" Classes="iconButton" VerticalAlignment="Center">
+                  <PathIcon Width="20" Height="20"
+                            Data="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+                  <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                      <MenuItem Header="Edit / view"
+                                Command="{Binding Owner.OpenEditorCommand}"
+                                CommandParameter="{Binding}"/>
+                      <MenuItem Header="Duplicate"
+                                Command="{Binding Owner.DuplicateCommand}"
+                                CommandParameter="{Binding}"/>
+                      <MenuItem Header="Delete"
+                                Command="{Binding Owner.RequestDeleteCommand}"
+                                CommandParameter="{Binding}"/>
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
               </Grid>
             </Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
-      <TextBlock Text="{Binding SavedNote}" FontSize="11" Opacity="0.6"/>
+      <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                 Text="Tap a graph to view or correct its thresholds — edits save as you tap. “Recalibrate from audiogram” on the EQ page always reads the Main graph."/>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

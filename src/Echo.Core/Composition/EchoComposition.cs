@@ -43,6 +43,9 @@ public static class EchoComposition
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<HomeViewModel>();
         services.AddSingleton<AudiogramViewModel>();
+        // Patch 36: the audiogram list page opens this editor the way the EQ
+        // list opens the EQ editor — one shared singleton, Load()ed per visit.
+        services.AddSingleton<AudiogramEditorViewModel>();
         services.AddSingleton<EqProfilesViewModel>();
         services.AddSingleton<EqEditorViewModel>();
         services.AddSingleton<SettingsViewModel>();

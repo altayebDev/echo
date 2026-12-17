@@ -164,7 +164,9 @@ public sealed partial class EqProfilesViewModel : ViewModelBase
     {
         if (_eqService is null) return;
         _eqService.RegenerateAutos();
-        RecalibrateNote = "Auto profiles recalibrated from the current audiogram — Everyday -auto is active unless another profile is.";
+        // Patch 36: "the audiogram" is now a library — this reads the Main one,
+        // exactly what the store's single-graph facade has always returned.
+        RecalibrateNote = "Auto profiles recalibrated from the Main audiogram — Everyday -auto is active unless another profile is.";
     }
 
     private void OnStoreChanged(object? sender, EventArgs e)
