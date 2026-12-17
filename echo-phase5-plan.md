@@ -442,13 +442,19 @@ classifier to "loud", which is correct behavior but confounds the test.
    starts instead of throwing when no headset exists.
 
 **Remaining (folded into 5.4 / later).**
-1. **Howl auto-duck (belt-and-braces).** The notch guard handles the howl
-   itself; a gain-ramp safety net for *pathological* cases (howls spread over
-   many frequencies, six notches exhausted) can still come later: sustained
-   near-ceiling limiter reduction while no headset is attached → ramp the
-   master gain down smoothly, surface a chip message, let the user raise it
-   again. Needs a limiter-reduction API on `SoftLimiterStage` + ramped
-   GainStage writes + tests with synthetic oscillation.
+1. **Howl auto-duck (belt-and-braces) — shipped as Patch 32.** The notch
+   guard handles the howl itself; the gain-ramp safety net for *pathological*
+   cases (howls spread over many frequencies, six notches exhausted) landed
+   when the device evidence arrived: the patch 31 trial ran whole sessions
+   with five of six notches holding, wired and SCO alike. Trigger refined to
+   match that evidence — notch bank ≥ 5 of 6 while the limiter rides its
+   ceiling (the short-domain chain's reduction tops out near 1.3 dB, so
+   "near-ceiling" means full-scale signal, not −6 dB) — then the master gain
+   ramps down 3 dB a second to a −12 dB floor via a `GainStage.Duck`
+   multiplier, a Home chip names it, and the user's next volume press takes
+   it back (a stopped engine always releases). `SoftLimiterStage` itself
+   needed no new API — `SoftLimiter.GainReductionDb` was already the
+   diagnostics read; the ramp rides the gain stage, not the limiter.
 2. **Optional `VoiceCommunication` capture experiment.** A Settings toggle:
    capture from the voice-call source (platform AEC/NS/AGC processing chain)
    instead of raw `Mic` for stubborn devices. Trade-offs: added latency,

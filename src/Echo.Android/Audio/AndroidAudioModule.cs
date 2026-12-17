@@ -52,6 +52,20 @@ public static class AndroidAudioModule
             return guard;
         });
 
+        // Shared instance: Patch 32 (5.5 howl auto-duck) — the belt-and-braces
+        // behind the guard. The thirteenth report showed the notch bank riding
+        // five of six on this headset, wired and SCO alike; when that crowding
+        // holds while the limiter rides its ceiling, this controller ramps the
+        // master gain down 3 dB a second to a −12 dB floor and the Home chip
+        // names it. The engine-state lambda keeps the poll cheap (the selector
+        // singleton already exists) and releases the duck on every stop.
+        services.AddSingleton<HowlAutoDuck>(sp => new HowlAutoDuck(
+            sp.GetRequiredService<FeedbackSuppressorStage>(),
+            sp.GetRequiredService<SoftLimiterStage>(),
+            sp.GetRequiredService<GainStage>(),
+            engineState: () => sp.GetRequiredService<IAudioEngine>().State,
+            log: msg => Log.Info(Tag, msg)));
+
         // Shared ports: the pipeline and the Settings latency probe both drive the
         // same AudioRecord/AudioTrack pair (never simultaneously — the probe
         // refuses to run while the engine is not stopped). Patch 26: the source

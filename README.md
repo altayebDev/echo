@@ -23,15 +23,16 @@ Apply only the latest patch (it builds on every earlier one).
 | 29 | device report — settle re-probe for the cold link · Bandwidth explainer · README reorganized |
 | 30 | device report — the prescription stays under the whistle line · the band row takes its owner's values |
 | 31 | device report — the ceiling sliders read out (dB / % next to their labels) |
+| 32 | Phase 5.5 — howl auto-duck (the notch bank's belt-and-braces) |
 
 ## Apply the latest patch (repo root, next to the patch file)
 
 ```bash
-git apply --check echo-patch31-device-report-ceiling-readouts.patch   # silent when OK
-git apply echo-patch31-device-report-ceiling-readouts.patch
-dotnet test          # expect 296 passed locally too
+git apply --check echo-patch32-device-report-howl-auto-duck.patch   # silent when OK
+git apply echo-patch32-device-report-howl-auto-duck.patch
+dotnet test          # expect 310 passed locally too
 git add -A
-git commit -m "patch 31: the ceiling sliders read out — +15 dB rides the EQ boost ceiling's thumb, 600 % the master volume's, signed dB the sensitivity's; Western digits on every locale"
+git commit -m "patch 32: 5.5 howl auto-duck — five of six notches holding while the limiter rides its ceiling ramps the master gain down 3 dB a second to a -12 dB floor; the chip names it, a volume press takes it back, a stopped engine releases it"
 git push
 ```
 
@@ -935,3 +936,66 @@ reading of thumb position, not a readout.
    all byte-for-byte patch 30. If the wired session stays this quiet,
    the SCO steady link (~11.5k/16k fps from the patch 28/29 rounds) still
    owns the next device round.
+
+## Patch 32 — Phase 5.5: howl auto-duck, the notch bank's belt-and-braces
+
+The patch 31 trial report verified the readouts (296/296, both sessions at
+98–101 % pace, zero sink underruns, mic device-side overruns down from 448
+to 0) and handed 5.5 its trigger evidence: the guard ran the whole wired
+session with **five of six notches** holding, 6000 Hz replanting every few
+seconds, and the SCO session reached the same five after its cold-link
+settle. The bank sat one howl away from full — exactly the pathological
+case the plan's auto-duck item was written for: "howls spread over many
+frequencies, six notches exhausted". Six 18 dB cuts cannot buy back loop
+gain that is ≥ 1 at a seventh frequency; the gain itself has to move.
+
+- **A −12 dB safety ramp behind the guard.** `HowlAutoDuck` polls once a
+  second, off the audio thread (both counters are documented safe to read
+  with a one-burst lag). Five crowded ticks — notches ≥ 5 of 6 AND the
+  limiter shaving ≥ 0.75 dB; the short-domain chain tops out at ≈ 1.3 dB
+  of reduction, so this means the signal is genuinely slamming full scale —
+  engage the duck at −3 dB, and while the bank stays crowded it deepens
+  3 dB per second to the −12 dB floor. The duck rides a new `GainStage.Duck`
+  multiplier (volatile, the same one-burst-stale contract as Gain), so the
+  user's volume is untouched state: raising it afterwards restores the duck
+  to unity in one write, with no slider desync.
+- **Confirmation is slow; recovery is deliberate.** Three seconds of
+  sustained crowding before anything moves — a passing truck never ducks
+  the volume — and once the crowding clears the duck HOLDS: the plan's
+  "let the user raise it again". Any volume control press releases it, and
+  if the howl is still alive the duck simply re-engages after its window;
+  a stopped engine always releases. The amber Home chip names the duck and
+  its undo: "Howl dampened −6 dB — Echo is lowering the volume to break the
+  whistle. Raise it back when the sound stays clean."
+- **Logcat joins the story.** `howl auto-duck: engaged at -3 dB — notch
+  bank crowded (5/6), limiter riding its ceiling`, one line per ramp step,
+  `released (volume raised)` / `released (engine stopped)` — the next
+  report can attribute a quiet passage to the ramp instead of the notches.
+- **Android-only, always on, no state.** The desktop loopback has no
+  acoustic loop and no guard, so the desktop head never registers the
+  controller and the chip binding stays permanently empty. No settings, no
+  persistence: a safety net that owns no preferences cannot be turned off
+  by accident.
+- **Verified.** 310/310 — fourteen new tests: the duck multiplier on
+  GainStage (default unity bit-exact, clamps, scales, mutes, combines into
+  one saturating scale) and the controller driven by hand (timer off) with
+  a synthetic five-howl bank the guard really plants on: engagement after
+  exactly three ticks, the ratchet and its floor, the one-howl negative,
+  the no-limiter negative, the hold after the bank clears, both releases,
+  and the chip end-to-end through HomeViewModel. The shared UI project and
+  the Android shim harness both build clean.
+
+### On-device trial for patch 32
+
+1. Apply, `dotnet test` (310), Release build.
+2. Reproduce the crowded bank the way the report did: wired headset,
+   1500 %, handle the phone / cup the earpiece until the guard's line
+   shows `active notches 5`. Three seconds later the chip should appear
+   and the volume should fade — roughly −3 dB per second, stopping at
+   −12 dB — while logcat prints the `howl auto-duck` lines.
+3. Press 100 % (or any volume control): the chip clears and the gain
+   returns to your slider value. If the howl was still alive, expect the
+   duck to re-engage after its 3 s window — that is the design, not a bug.
+4. Nothing else moves: pace lines, underruns, the guard's notch line, the
+   patch 31 readouts — all byte-for-byte patch 31. The SCO steady link
+   still owns the next device round if it still bites.

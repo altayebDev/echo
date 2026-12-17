@@ -89,4 +89,73 @@ public sealed class GainStageTests
         Assert.Equal(short.MinValue, buffer[0]);    // -240000 clamps, never wraps positive
         Assert.Equal(32767, buffer[1]);
     }
+
+    // ---- Patch 32: the howl auto-duck multiplier ----------------------------
+
+    [Fact]
+    public void Duck_defaults_to_unity_and_leaves_the_samples_bit_exact()
+    {
+        var stage = new GainStage();
+        stage.Gain = 3f;
+
+        Assert.Equal(1f, stage.Duck);
+
+        short[] buffer = [123, -456, 7890];
+        stage.Process(buffer, buffer.Length);
+
+        Assert.Equal([369, -1368, 23670], buffer);  // 3.0 × 1.0 — exactly the slider's own sound, duck adds nothing
+    }
+
+    [Fact]
+    public void Duck_clamps_into_the_unit_range()
+    {
+        var stage = new GainStage();
+
+        stage.Duck = 1.5f;
+        Assert.Equal(1f, stage.Duck);               // a duck cannot boost
+
+        stage.Duck = -0.2f;
+        Assert.Equal(0f, stage.Duck);
+    }
+
+    [Fact]
+    public void Duck_scales_the_output_on_top_of_the_gain()
+    {
+        var stage = new GainStage { Duck = 0.5f };  // −6 dB of duck, unity gain
+
+        short[] buffer = [1000, -1000, 8000, -8000];
+        stage.Process(buffer, buffer.Length);
+
+        Assert.Equal(500, buffer[0]);
+        Assert.Equal(-500, buffer[1]);
+        Assert.Equal(4000, buffer[2]);
+        Assert.Equal(-4000, buffer[3]);
+    }
+
+    [Fact]
+    public void Duck_zero_mutes_even_at_full_gain()
+    {
+        var stage = new GainStage();
+        stage.Gain = 15f;
+
+        stage.Duck = 0f;
+
+        short[] buffer = [1000, -1000, 30000];
+        stage.Process(buffer, buffer.Length);
+
+        Assert.Equal([0, 0, 0], buffer);            // the −∞ dB end of the ramp
+    }
+
+    [Fact]
+    public void Gain_and_duck_multiply_into_one_saturating_scale()
+    {
+        var stage = new GainStage();
+        stage.Gain = 2f;
+        stage.Duck = 0.5f;                          // net unity → the fast path's product
+
+        short[] buffer = [1000, -1000];
+        stage.Process(buffer, buffer.Length);
+
+        Assert.Equal([1000, -1000], buffer);        // 2.0 × 0.5 = exactly the original
+    }
 }

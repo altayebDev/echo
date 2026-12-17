@@ -13,6 +13,12 @@ namespace Echo.Core.Audio.Pipeline;
 /// it). The ceiling uses the same volatile-float contract as the gain: a
 /// one-burst stale value is inaudible, and the clamp can only ever be
 /// conservative while the write lands.
+/// Patch 32 (5.5 howl auto-duck): the instance <see cref="Duck"/> is a second
+/// multiplier (0–1, default 1) the HowlAutoDuck controller ramps down when
+/// the notch bank crowds and the limiter rides its ceiling. It multiplies
+/// INTO the same saturating scale — the user's volume (Gain) stays the
+/// source of truth the sliders wrote, so raising the volume afterwards
+/// can restore the duck to unity without desyncing the UI.
 /// </summary>
 public sealed class GainStage : IAudioStage
 {
@@ -24,6 +30,7 @@ public sealed class GainStage : IAudioStage
 
     private volatile float _gain = 1f;
     private volatile float _ceiling = MaxGain;
+    private volatile float _duck = 1f;
 
     /// <summary>This instance's loudest allowed gain. Defaults to (and can
     /// never exceed) <see cref="MaxGain"/>; Settings' volume ceiling lowers
@@ -48,10 +55,21 @@ public sealed class GainStage : IAudioStage
         set => _gain = Math.Clamp(value, MinGain, _ceiling);
     }
 
+    /// <summary>Howl auto-duck multiplier (Patch 32), 0–1, default 1 = no
+    /// duck. Written only by the <see cref="HowlAutoDuck"/> controller (its
+    /// ramp) and reset to 1 when the user touches the volume or the engine
+    /// stops. Same volatile contract as Gain: one burst (~10 ms) of stale
+    /// duck is inaudible.</summary>
+    public float Duck
+    {
+        get => _duck;
+        set => _duck = Math.Clamp(value, 0f, 1f);
+    }
+
     public int Process(short[] buffer, int frames)
     {
-        float gain = _gain;
-        if (gain == 1f) return frames;   // fast path: unity costs nothing
+        float gain = _gain * _duck;
+        if (gain == 1f) return frames;   // fast path: unity (no boost, no duck) costs nothing
 
         for (int i = 0; i < frames; i++)
         {

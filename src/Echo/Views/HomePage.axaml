@@ -61,6 +61,15 @@
                  IsVisible="{Binding FeedbackWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                  TextWrapping="Wrap" />
 
+      <!-- Howl auto-duck (Patch 32): the belt-and-braces behind the notch
+           guard — shown only while the controller holds the master gain
+           down; any volume control press clears it. -->
+      <TextBlock Text="{Binding HowlDuckStatus}"
+                 FontSize="13"
+                 Foreground="#B45309"
+                 IsVisible="{Binding HowlDuckStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 TextWrapping="Wrap" />
+
       <!-- Phase 5.1 ambient chip: hidden (empty text) while auto-switch is
            off or the engine is stopped; shows the live scene + profile. -->
       <TextBlock Text="{Binding AmbientStatus}"

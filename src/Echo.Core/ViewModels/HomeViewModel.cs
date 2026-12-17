@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -18,6 +19,7 @@ public partial class HomeViewModel : ViewModelBase
 
     private readonly IAudioEngine _engine;
     private readonly GainStage? _gainStage;
+    private readonly HowlAutoDuck? _howlDuck;
     private readonly AmbientAutoSwitchService? _ambient;
     private readonly IHeadsetMonitor? _headset;
     private readonly AudioInputSelector? _inputSelector;
@@ -26,11 +28,13 @@ public partial class HomeViewModel : ViewModelBase
     private readonly Timer? _headsetPoll;
 
     public HomeViewModel(IAudioEngine engine, GainStage? gainStage = null,
-        AmbientAutoSwitchService? ambient = null, IHeadsetMonitor? headset = null,
-        AudioInputSelector? inputSelector = null, IAppSettings? settings = null)
+        HowlAutoDuck? howlDuck = null, AmbientAutoSwitchService? ambient = null,
+        IHeadsetMonitor? headset = null, AudioInputSelector? inputSelector = null,
+        IAppSettings? settings = null)
     {
         _engine = engine;
         _gainStage = gainStage;
+        _howlDuck = howlDuck;
         _ambient = ambient;
         _headset = headset;
         _inputSelector = inputSelector;
@@ -39,6 +43,10 @@ public partial class HomeViewModel : ViewModelBase
         _engine.StateChanged += OnEngineStateChanged;
         if (ambient is not null) ambient.StateChanged += OnAmbientStateChanged;
         if (inputSelector is not null) inputSelector.ModeChanged += OnInputModeChanged;
+        // Patch 32: the duck chip listens to the controller (a registration
+        // the Android head makes; heads without a guard pass null and the
+        // chip stays hidden forever).
+        if (howlDuck is not null) howlDuck.Changed += OnHowlDuckChanged;
 
         // Phase 5.4: the persisted volume ceiling narrows the gain stage's
         // range BEFORE the last volume is restored, so a ceiling lowered while
@@ -141,6 +149,14 @@ public partial class HomeViewModel : ViewModelBase
     [ObservableProperty]
     private string _feedbackWarning = "";
 
+    /// <summary>Howl auto-duck chip (Patch 32) — empty when hidden. Shown
+    /// while the belt-and-braces controller holds the master gain down: the
+    /// notch bank was crowded and the limiter was riding its ceiling for long
+    /// enough that lowering the loop gain beat planting a seventh notch that
+    /// does not exist. Any volume control press clears it.</summary>
+    [ObservableProperty]
+    private string _howlDuckStatus = "";
+
     /// <summary>Phase 5.4 safety limit: the loudest volume the UI and the
     /// engine allow (100–1500 %; persisted in settings, re-clamped there on
     /// load). Read live from settings, so a ceiling lowered in this session
@@ -182,9 +198,13 @@ public partial class HomeViewModel : ViewModelBase
     public bool ShowStage3 => VolumePercent >= 2 * StageSpanPercent;
 
     // Slider → GainStage. 0 = mute, 100 = unity (no change), ceiling = the
-    // persisted safety limit (default 1500 = 15.0×).
+    // persisted safety limit (default 1500 = 15.0×). Every control funnels
+    // through here — sliders, −/+ steps, the 100 % reset — which also makes
+    // it the one place to tell the duck the user spoke (Patch 32): raising
+    // the volume after an auto-duck releases the duck and clears its chip.
     partial void OnVolumePercentChanged(int value)
     {
+        _howlDuck?.NotifyUserVolumeChanged();
         int clamped = Math.Clamp(value, 0, VolumeCeilingPercent);
         _gainStage?.Gain = clamped / 100f;
         if (_settings is not null) _settings.LastVolumePercent = clamped;
@@ -276,6 +296,21 @@ public partial class HomeViewModel : ViewModelBase
     {
         if (SynchronizationContext.Current == _uiContext) RefreshAmbientStatus();
         else _uiContext?.Post(_ => RefreshAmbientStatus(), null);
+    }
+
+    /// <summary>The duck chip mirrors the controller's state. Fires on the
+    /// timer thread — marshalled to the UI context like every other
+    /// cross-thread arrival in this view model.</summary>
+    private void OnHowlDuckChanged(object? sender, HowlDuckEventArgs e)
+    {
+        void Apply()
+        {
+            HowlDuckStatus = e.Engaged
+                ? $"Howl dampened -{e.DuckDb.ToString("F0", CultureInfo.InvariantCulture)} dB — Echo is lowering the volume to break the whistle. Raise it back when the sound stays clean."
+                : "";
+        }
+        if (SynchronizationContext.Current == _uiContext) Apply();
+        else _uiContext?.Post(_ => Apply(), null);
     }
 
     /// <summary>The Phase 5.1 ambient chip: visible only while the engine runs
