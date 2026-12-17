@@ -31,44 +31,7 @@ patch 36 brought — the profile model, the editor VM, the editor page pair,
 and the two test files — stayed untracked in your working tree. Your machine
 compiled them happily (they were on disk, which is why your build log lists
 them); a fresh clone cannot even build Echo.Core (`CS0246: AudiogramProfile
-could not be found`). Commit them once, before applying patch 37:
-
-```bash
-git add src/Echo.Core/Audiometry/AudiogramProfile.cs \
-        src/Echo.Core/ViewModels/AudiogramEditorViewModel.cs \
-        src/Echo/Views/AudiogramEditorPage.axaml \
-        src/Echo/Views/AudiogramEditorPage.axaml.cs \
-        tests/Echo.Core.Tests/AudiogramEditorViewModelTests.cs \
-        tests/Echo.Core.Tests/AudiogramLibraryTests.cs
-git commit -m "rescue: commit the patch-36 new files that git commit had left untracked"
-git push
-```
-
-(If git answers "nothing to commit", the files were already tracked — carry
-straight on to the apply block.)
-
-## Apply the latest round (repo root, next to the patch files)
-
-```bash
-git apply --check echo-patch37-toneplayer-write-mode-binding-fix.patch   # silent when OK
-git apply echo-patch37-toneplayer-write-mode-binding-fix.patch
-dotnet test          # expect 365 passed locally too
-git add -A
-git commit -m "patch 37: the tone player's write mode becomes Android.Media.WriteMode — every binding name the player touches verified against the real Mono.Android reference assembly, which also backs the sandbox compile gate"
-git push
-```
-
-## Build and listen-test in Release
-
-```bash
-dotnet build src/Echo.Android -t:Run -c Release -f net10.0-android
-```
-
-or in Rider: switch the run configuration from Debug to **Release**, then
-Run. The first Release build is slower (the AOT step compiles ahead of
-time); every launch after that is normal. Then the usual session — wired
-headset, `adb logcat -s echo`, raise gain into the howl, stop after ~30 s —
-and replace `logcat.txt`.
+could not be found`). 
 
 ---
 
