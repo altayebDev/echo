@@ -88,16 +88,24 @@
                      Command="{Binding SwitchRightCommand}"/>
       </StackPanel>
 
-      <!-- Copy the viewed ear's curve onto the other ear (Patch 33) -->
-      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsUserEditable}">
+      <!-- Copy the viewed ear's curve onto the other ear (Patch 33); the
+           link checkbox (Patch 39) keeps both ears' band gains identical
+           while on — the copy button steps aside while it is checked -->
+      <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding IsUserEditable}">
         <Button Content="{Binding CopyEarButtonText}" Command="{Binding CopyToOtherEarCommand}"
                 ToolTip.Tip="Copy this ear's nine band gains onto the other ear"/>
+        <CheckBox Content="Link both ears" IsChecked="{Binding LinkEars}" VerticalAlignment="Center"
+                  ToolTip.Tip="While linked, changing a band on one ear sets the same band on the other ear to the same value — no copy presses needed. The copy button is disabled while linked."/>
       </StackPanel>
 
       <!-- Copy confirmation: names what moved; an ear switch or a reload clears it -->
       <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap"
                  Text="{Binding CopyNote}"
                  IsVisible="{Binding CopyNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+      <!-- What the link does (Patch 39): the recipe, and how to leave it -->
+      <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
+                 Text="Link both ears: while checked, editing a band — slider or − / + stepper — writes the same band on the other ear too, and the copy button is disabled, because every edit already lands on both ears. To start linked editing from the curve you are viewing, press copy first, then check the box. Uncheck to tune one ear alone."/>
 
       <!-- Mono-pipeline note: why both speakers move when either ear is edited -->
       <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"

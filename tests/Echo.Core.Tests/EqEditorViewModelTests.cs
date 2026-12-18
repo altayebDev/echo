@@ -529,4 +529,114 @@ public sealed class EqEditorViewModelTests
         fx.Editor.SwitchRightCommand.Execute(null);   // switching ears re-applies the copied curve
         Assert.Equal(2f, fx.EqStage.Equalizer.GetBandGain(1));   // right 250 Hz now = left's 2
     }
+
+    // ---- Patch 39: linked ears ---------------------------------------------
+
+    [Fact]
+    public void Link_starts_off_and_resets_on_reload()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+        Assert.False(fx.Editor.LinkEars);             // a fresh session is unlinked
+
+        fx.Editor.LinkEars = true;
+        fx.Editor.Load(SampleUser(), isNew: false);   // the next session starts clean
+        Assert.False(fx.Editor.LinkEars);
+    }
+
+    [Fact]
+    public void A_linked_edit_lands_on_both_ears()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);   // left = [1..9], right = [9..1]
+        fx.Editor.LinkEars = true;
+
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 12;   // left 250 Hz drag
+
+        // The same band on the far ear took the value; its neighbours did not.
+        fx.Editor.SwitchRightCommand.Execute(null);
+        Assert.Equal(12, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);
+        Assert.Equal(7, fx.Editor.Bands.Single(b => b.Band == 2).GainDb);   // right 500 Hz untouched (right[2] = 7)
+        Assert.True(fx.Editor.IsDirty);               // a linked edit dirties like any other
+    }
+
+    [Fact]
+    public void A_linked_edit_follows_the_viewed_ear()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+        fx.Editor.LinkEars = true;
+        fx.Editor.SwitchRightCommand.Execute(null);   // viewing right = [9..1]
+
+        fx.Editor.Bands.Single(b => b.Band == 4).GainDb = 0;   // right 2 kHz drag
+
+        fx.Editor.SwitchLeftCommand.Execute(null);
+        Assert.Equal(0, fx.Editor.Bands.Single(b => b.Band == 4).GainDb);   // left 2 kHz followed
+    }
+
+    [Fact]
+    public void The_steppers_obey_the_link_too()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);   // left 1 kHz (band 2) = 3
+        fx.Editor.LinkEars = true;
+
+        var row = fx.Editor.Bands.Single(b => b.Band == 2);
+        row.StepUpCommand.Execute(null);   // one dB up on the left array…
+
+        fx.Editor.SwitchRightCommand.Execute(null);
+        Assert.Equal(4, fx.Editor.Bands.Single(b => b.Band == 2).GainDb);   // …and the right follows
+    }
+
+    [Fact]
+    public void The_copy_button_steps_aside_while_linked()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+
+        Assert.True(fx.Editor.CopyToOtherEarCommand.CanExecute(null));
+        fx.Editor.LinkEars = true;
+        Assert.False(fx.Editor.CopyToOtherEarCommand.CanExecute(null));   // nothing left to copy
+        fx.Editor.LinkEars = false;
+        Assert.True(fx.Editor.CopyToOtherEarCommand.CanExecute(null));   // back when unlinked
+    }
+
+    [Fact]
+    public void A_copy_press_while_linked_changes_nothing()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);
+        fx.Editor.LinkEars = true;
+
+        fx.Editor.CopyToOtherEarCommand.Execute(null);   // CanExecute is false: the command refuses
+
+        Assert.Null(fx.Editor.CopyNote);              // nothing was claimed…
+        Assert.False(fx.Editor.IsDirty);              // …and nothing moved
+    }
+
+    [Fact]
+    public void An_unlinked_edit_still_stays_on_one_ear()
+    {
+        var fx = new Fixture();
+        fx.Editor.Load(SampleUser(), isNew: false);   // the link is off by default
+
+        fx.Editor.Bands.Single(b => b.Band == 1).GainDb = 12;   // left 250 Hz drag
+
+        fx.Editor.SwitchRightCommand.Execute(null);
+        Assert.Equal(8, fx.Editor.Bands.Single(b => b.Band == 1).GainDb);   // right 250 Hz keeps its own value (right[1] = 8)
+    }
+
+    [Fact]
+    public void A_linked_edit_reaches_the_live_preview()
+    {
+        var fx = new Fixture();
+        fx.Engine.State = EngineState.Running;
+        fx.Editor.Load(SampleUser(), isNew: false);
+        fx.Editor.TogglePreviewCommand.Execute(null);   // previewing the LEFT ear
+        fx.Editor.LinkEars = true;
+
+        fx.Editor.Bands.Single(b => b.Band == 3).GainDb = 10;   // left 1 kHz drag
+
+        Assert.Equal(10f, fx.EqStage.Equalizer.GetBandGain(3));   // the preview hears it at once
+    }
 }

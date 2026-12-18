@@ -88,6 +88,9 @@ public sealed partial class EqBandViewModel : ObservableObject
 ///    this profile the one the pipeline plays — the missing piece that kept
 ///    a freshly tuned profile usable only through live preview. Off for new
 ///    profiles, so a duplicate never steals the active spot unless asked.
+///  • "Link both ears" (Patch 39): while checked, every band edit lands on
+///    both ears at once and the copy button steps aside — with the ears
+///    moving together there is nothing left to copy.
 /// </summary>
 public sealed partial class EqEditorViewModel : ViewModelBase
 {
@@ -166,6 +169,7 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         DiscardPromptVisible = false;
         SaveMessage = null;
         CopyNote = null;
+        LinkEars = false;   // a fresh session starts unlinked (per-session aid)
         PreviewBlockedMessage = null;
 
         RebuildBands();
@@ -263,7 +267,7 @@ public sealed partial class EqEditorViewModel : ViewModelBase
         }
     }
 
-    // ---- Copy ear to ear (Patch 33) ---------------------------------------
+    // ---- Copy ear to ear (Patch 33) · linked ears (Patch 39) ---------------
 
     /// <summary>One-line confirmation under the ear switch: what was just
     /// copied where. An ear switch or a reload clears it, so it never
@@ -275,6 +279,25 @@ public sealed partial class EqEditorViewModel : ViewModelBase
     /// viewed onto the other ear, so the label always says what a press does.</summary>
     public string CopyEarButtonText => IsRightEar ? "Copy right → left" : "Copy left → right";
 
+    /// <summary>Linked ears (Patch 39): while on, every band edit — slider
+    /// drag or − / + stepper — writes the same band on BOTH ears' arrays, so
+    /// a shared curve needs no copy presses. Enabling it moves nothing by
+    /// itself (the link speaks through the next edit); to start linked
+    /// editing from the viewed ear's existing curve, press copy first, then
+    /// check this. While the link is on the copy button is disabled — every
+    /// edit already lands on both ears, there is nothing left to copy.
+    /// Off again on the next Load: linking is a per-session aid, not a
+    /// stored preference.</summary>
+    [ObservableProperty]
+    public partial bool LinkEars { get; set; }
+
+    partial void OnLinkEarsChanged(bool value) => CopyToOtherEarCommand.NotifyCanExecuteChanged();
+
+    /// <summary>The copy button's gate (Patch 39's request a): meaningless
+    /// while the ears are linked — a press would write what the next edit
+    /// writes anyway — so the link takes it out.</summary>
+    private bool CanCopyToOtherEar() => !LinkEars;
+
     /// <summary>Copies the viewed ear's nine band gains onto the other ear —
     /// for ears that hear the same, or as the starting point for tuning one
     /// ear from the other. The press changes nothing audible: the preview
@@ -282,10 +305,13 @@ public sealed partial class EqEditorViewModel : ViewModelBase
     /// pipeline already plays the louder ear's value per band. The copied
     /// curve flows through the same dirty-check, discard prompt and
     /// overwrite-or-copy save flow as any hand edit.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanCopyToOtherEar))]
     private void CopyToOtherEar()
     {
-        if (IsReadOnly) return;
+        // The CanExecute gate disables the BUTTON (the UI polls it); Execute
+        // itself does not consult it in this toolkit, so the body repeats the
+        // guard — same shape as the read-only refusal below.
+        if (IsReadOnly || LinkEars) return;
 
         int[] from = CurrentEarGains;
         int[] to = IsRightEar ? _working.LeftBandGainDb : _working.RightBandGainDb;
@@ -452,7 +478,18 @@ public sealed partial class EqEditorViewModel : ViewModelBase
     private void OnWorkingGainChanged(int band, double value)
     {
         if (_loading) return;
-        CurrentEarGains[band] = (int)Math.Round(value);
+        int rounded = (int)Math.Round(value);
+        CurrentEarGains[band] = rounded;
+
+        // The link (Patch 39): while the ears are tied, the same band slot on
+        // the far ear takes the value just written here. The preview needs no
+        // second write — both arrays now agree, and an ear switch re-applies
+        // whichever curve it shows.
+        if (LinkEars)
+        {
+            int[] otherEar = IsRightEar ? _working.LeftBandGainDb : _working.RightBandGainDb;
+            otherEar[band] = rounded;
+        }
 
         if (IsPreviewing && _eqStage is not null)
         {

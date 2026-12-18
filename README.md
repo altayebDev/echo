@@ -4,9 +4,9 @@ This README doubles as the delivery log. Every patch gets a section here,
 **oldest first**, so the notes read in the order the work actually happened —
 patch 26 now sits before patch 27, and the newest patch is at the bottom.
 Apply every patch of the latest round, in order (this round ships
-patch 38 alone — the signal-chain switches and the app's new face; the
-rescue block below is history from the patch-36 round, already committed on
-your side as `74a33d6`).
+patch 39 alone — the EQ editor's linked-ears switch; patch 38 went in on
+your side as `1604924`, and the rescue block below is history from the
+patch-36 round, already committed as `74a33d6`).
 
 | Patch | One line |
 | --- | --- |
@@ -23,6 +23,7 @@ your side as `74a33d6`).
 | 36 | the audiogram becomes a library — several graphs, one Main, a comparison overlay, and the tone player's on-device fix |
 | 37 | the tone player's write mode becomes Android.Media.WriteMode — verified against the real Mono.Android, which now also backs the sandbox gate |
 | 38 | the signal chain takes orders — limiter, compression, howl guard and auto-duck each get a Settings switch; the ear-of-bars becomes the launcher icon and the splash |
+| 39 | the EQ editor listens with both ears — a link checkbox mirrors every band edit onto the far ear, and the copy button steps aside while the link holds |
 
 ## Rescue commit first (patch 36's new files were never committed — again)
 
@@ -943,3 +944,49 @@ commit-without-add trap has bitten this repo twice already.
   same 54 bars inside the API 31 splash safe zone, and the eight bitmaps
   are at their expected sizes. aapt2 on your build machine has the final
   word — the resource errors, if any, will name the file.
+
+---
+
+## Patch 39 — the EQ editor listens with both ears: linked band edits, one checkbox
+
+The follow-up to the copy button's round: copy-then-edit is two presses per
+curve when you actually want the two ears to move together. The row that
+holds the copy button grows a **"Link both ears"** checkbox, and while it is
+checked every band edit — slider drag or the − / + steppers — writes the
+same band on BOTH ears' arrays at once: change 250 Hz on the left ear and
+the right ear's 250 Hz takes that very value the moment you move it. No
+copy presses, ever, while the link is on.
+
+The copy button steps aside while the link holds — disabled, because with
+every edit already landing on both ears there is nothing left to copy (your
+request a, and then some: the one button serves both directions, so
+"copy right → left" and "copy left → right" are both out while linked).
+Uncheck the box and the button returns. The recipe for starting linked
+editing from a curve you already tuned: press copy first, then check the
+box — the link itself moves nothing when it turns on, so enabling it never
+rearranges the curves behind your back; it only speaks through your next
+edit.
+
+House rules, same as ever: linking is a per-session aid, not a stored
+preference — every Load starts unlinked; a linked edit feeds the
+dirty-check, discard prompt and overwrite-or-copy save flow like any hand
+edit; and the live preview needs no second write, since both arrays agree
+and an ear switch re-applies whichever curve it shows. One toolkit finding
+worth recording: `RelayCommand.Execute` in CommunityToolkit.Mvvm 8.4.2 does
+not consult `CanExecute` — the gate works because the UI polls it, so the
+command body repeats the guard, the same shape the read-only refusal has
+always had. No new files this round: three tracked sources and this README
+move in the patch, so the commit-without-add trap has nothing to bite.
+
+### Verified
+
+- **383/375+8** — the eight new tests: the link starts off and resets on
+  reload; a linked edit lands on both ears while the neighbouring bands
+  keep theirs (left → right AND right → left); the − / + steppers obey the
+  link too; the copy button's CanExecute flips with the checkbox and back;
+  a copy press while linked is refused by the body guard; the unlinked
+  path still edits one ear alone; and a linked edit reaches the live
+  preview the moment the slider moves.
+- The Avalonia build is clean — the lone AVLN5001 watermark warning is the
+  patch-36-era one, unchanged — and the sandbox shim gate compiles the
+  real Android sources against the real Mono.Android with 0 errors.
