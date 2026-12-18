@@ -56,6 +56,9 @@ public sealed class AudiogramViewModelTests
         public int MaxVolumePercent { get; set; } = 1500;
         public float MaxEqBoostDb { get; set; } = 40f;
         public bool CompressionEnabled { get; set; } = true;
+        public bool HowlGuardEnabled { get; set; } = true;
+        public bool HowlAutoDuckEnabled { get; set; } = true;
+        public bool LimiterEnabled { get; set; } = true;
         public AudioInputMode LastInputMode { get; set; }
         public bool AllowPhoneMic { get; set; }   // interface member; tests default to off
     }

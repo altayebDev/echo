@@ -21,7 +21,11 @@ namespace Echo.Core.Settings;
 /// (clamped in EqProfileService.ApplyActiveToEngine). Both re-clamped
 /// defensively on load, so a hand-edited file can never widen the limits.</item>
 /// <item>Processing: per-band compression on/off (default on — 5.2's WDRC
-/// is part of the sound unless the user turns it off).</item>
+/// is part of the sound unless the user turns it off). Patch 38 grows this
+/// group into the full signal-chain surface: the howl guard's notches, the
+/// howl auto-duck ramp and the safety limiter each get their own on/off —
+/// every processor that can hand loudness back to the user is now a switch,
+/// all defaulting to the shipped sound.</item>
 /// <item>Input: the last-used desktop input mode, restored on start
 /// (Android has no loopback; the value is written but never applied).</item>
 /// <item>Microphone routing (Patch 26, Android): whether the phone's
@@ -81,6 +85,27 @@ public interface IAppSettings
     /// Default on — turning it off returns the chain to the pre-5.2 sound
     /// (EQ → master gain), bypassing the stage bit-exactly.</summary>
     bool CompressionEnabled { get; set; }
+
+    /// <summary>Patch 38: the howl guard's adaptive notches on/off. Default
+    /// on — the guard is Phase 5.1's protection against the speaker→room→mic
+    /// loop this app cannot avoid (amplified passthrough). Off removes the
+    /// notches bit-exactly; with a live speaker-into-mic setup the whistle
+    /// then only the auto-duck's ramp can stop, if that is on too.</summary>
+    bool HowlGuardEnabled { get; set; }
+
+    /// <summary>Patch 38: the howl auto-duck (Patch 32's −3 dB/s master-gain
+    /// ramp to a −12 dB floor) on/off. Default on. Off disarms the controller:
+    /// no crowding condition ever moves the volume. This is the setting to
+    /// flip when the volume "mysteriously" drifted down — the duck holds its
+    /// depth until a volume press, which reads as wasted loudness.</summary>
+    bool HowlAutoDuckEnabled { get; set; }
+
+    /// <summary>Patch 38: the safety limiter (Phase 4.4's peak ceiling at
+    /// −0.9 dBFS) on/off. Default on. Off returns the last stage to raw
+    /// passthrough: full loudness at 1500 %, and hard clipping instead of the
+    /// ceiling whenever the boost outruns the headset. Heads without the
+    /// stage ignore the value (it is written but never applied).</summary>
+    bool LimiterEnabled { get; set; }
 
     /// <summary>Phase 5.4: the input the desktop last listened to. Restored
     /// on start — gated on a connected headset, like every manual switch to

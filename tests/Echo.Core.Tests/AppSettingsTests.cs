@@ -238,4 +238,58 @@ public sealed class JsonAppSettingsStoreTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    // ---- Patch 38: the signal-chain switches ---------------------------------
+
+    [Fact]
+    public void Signal_chain_switches_default_on_and_round_trip_across_instances()
+    {
+        string dir = FreshDir();
+        try
+        {
+            var first = new JsonAppSettingsStore(dir);
+            Assert.True(first.HowlGuardEnabled);           // the shipped sound, all four on
+            Assert.True(first.HowlAutoDuckEnabled);
+            Assert.True(first.LimiterEnabled);
+
+            first.HowlGuardEnabled = false;
+            first.HowlAutoDuckEnabled = false;
+            first.LimiterEnabled = false;
+
+            var second = new JsonAppSettingsStore(dir);   // simulates an app restart
+
+            Assert.False(second.HowlGuardEnabled);
+            Assert.False(second.HowlAutoDuckEnabled);
+            Assert.False(second.LimiterEnabled);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_pre_patch_38_file_loads_with_every_signal_chain_switch_on()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            // exactly what the Patch 25-37 era app wrote — no chain keys yet
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"ShowExtendedFrequencies\":false,\"CompressionEnabled\":false,\"AllowPhoneMic\":true}");
+
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.False(store.CompressionEnabled);        // old keys still load
+            Assert.True(store.AllowPhoneMic);
+            Assert.True(store.HowlGuardEnabled);           // the new keys fall to "the shipped sound"
+            Assert.True(store.HowlAutoDuckEnabled);
+            Assert.True(store.LimiterEnabled);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

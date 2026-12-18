@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patch 38: the launcher identity. The tan ground + the bar-ear foreground
+     are composed by the launcher itself (any mask it picks — circle, squircle
+     — crops background, never motif). The density mipmap PNGs remain only for
+     the API 23-25 devices that predate adaptive icons. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@color/icon_background"/>
+  <foreground android:drawable="@drawable/icon_foreground"/>
+</adaptive-icon>

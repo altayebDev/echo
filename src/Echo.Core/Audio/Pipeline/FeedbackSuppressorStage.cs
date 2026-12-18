@@ -34,6 +34,16 @@ namespace Echo.Core.Audio.Pipeline;
 /// not even copied to float), so headphone listening — the normal case — pays
 /// nothing. Threading: all state lives on the echo-process thread; the UI can
 /// read <see cref="ActiveNotchCount"/>/frequencies and may lag one burst.
+///
+/// Patch 38: <see cref="Enabled"/> (default on) takes the whole guard out of
+/// the chain — detection AND suppression — as a straight passthrough, the same
+/// contract <see cref="CompressorStage.Enabled"/> established. The flag is
+/// flipped on the UI thread and read once per Process on the audio thread; the
+/// audio side also clears any planted notches on the first disabled burst, so
+/// the notch bank can never outlive the switch (the next Start listening or a
+/// re-enable begins clean, and the diagnostics read zero immediately). The
+/// howl auto-duck reads <see cref="ActiveNotchCount"/>, so a disabled guard
+/// also disarms the duck automatically — the two settings stay independent.
 /// </summary>
 public sealed class FeedbackSuppressorStage : IAudioStage, IResettableStage
 {
@@ -141,6 +151,20 @@ public sealed class FeedbackSuppressorStage : IAudioStage, IResettableStage
     private readonly Notch?[] _notches = new Notch?[MaxNotches];
     private int _activeNotches;
 
+    private volatile bool _enabled = true;
+
+    /// <summary>Whether the howl guard is in the chain. False bypasses Process
+    /// bit-exactly (the buffer is returned untouched) and clears the planted
+    /// notch bank on the first disabled burst — the audio thread owns the
+    /// clear, so no cross-thread state juggling. Default on (Phase 5.1's
+    /// sound); Settings flips it at runtime (Patch 38). While off, the howl
+    /// auto-duck sees an empty notch bank and never engages.</summary>
+    public bool Enabled
+    {
+        get => _enabled;
+        set => _enabled = value;
+    }
+
     /// <summary>Raised on the audio thread whenever a notch is planted or released —
     /// one small payload per event, which is rare by design.</summary>
     public event EventHandler<HowlGuardEvent>? GuardChanged;
@@ -243,6 +267,16 @@ public sealed class FeedbackSuppressorStage : IAudioStage, IResettableStage
 
     public int Process(short[] buffer, int frames)
     {
+        // Patch 38 bypass: the whole guard out of the chain, bit-exact. The
+        // notch bank is cleared HERE (audio thread) rather than in the Enabled
+        // setter (UI thread) — one thread owns all state, the same reason the
+        // detector listens to the raw signal below.
+        if (!_enabled)
+        {
+            if (_activeNotches > 0) Reset();
+            return frames;
+        }
+
         // 1) Feed the RAW (pre-notch) signal to the detector — a planted notch
         //    removes the howl from the output, and if the detector listened to
         //    the filtered signal it would release the notch and let the howl

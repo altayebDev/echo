@@ -59,4 +59,21 @@ public sealed class SoftLimiterStageTests
         Assert.Equal(480, frames);
         Assert.All(buffer, s => Assert.Equal(0, s));
     }
+
+    // ---- Patch 38: the Enabled switch ---------------------------------------
+
+    [Fact]
+    public void A_disabled_stage_is_bit_identical_even_at_full_scale()
+    {
+        var stage = new SoftLimiterStage(48000) { Enabled = false };
+        var buffer = ToShorts(Enumerable.Range(0, 4800).Select(i =>
+            0.98f * MathF.Sin(2 * MathF.PI * 997 * i / 48000f)).ToArray());   // the enabled stage shaves this
+        short[] original = (short[])buffer.Clone();
+
+        int frames = stage.Process(buffer, buffer.Length);
+
+        Assert.Equal(original.Length, frames);
+        Assert.Equal(original, buffer);            // untouched: no float round trip, no ceiling
+        Assert.Equal(0f, stage.Limiter.GainReductionDb);   // envelope reset too: fresh on re-enable
+    }
 }

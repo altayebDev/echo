@@ -4,9 +4,9 @@ This README doubles as the delivery log. Every patch gets a section here,
 **oldest first**, so the notes read in the order the work actually happened —
 patch 26 now sits before patch 27, and the newest patch is at the bottom.
 Apply every patch of the latest round, in order (this round ships
-patch 37 alone — patch 36 is already in your tree, but see the rescue block
-below: six of its new files never made it into a commit, and the tone
-player's write mode still does not compile on the device).
+patch 38 alone — the signal-chain switches and the app's new face; the
+rescue block below is history from the patch-36 round, already committed on
+your side as `74a33d6`).
 
 | Patch | One line |
 | --- | --- |
@@ -22,6 +22,7 @@ player's write mode still does not compile on the device).
 | 35 | hearing test on device — the audiogram page grows its measure card, the guided session gets its page and its AudioTrack voice |
 | 36 | the audiogram becomes a library — several graphs, one Main, a comparison overlay, and the tone player's on-device fix |
 | 37 | the tone player's write mode becomes Android.Media.WriteMode — verified against the real Mono.Android, which now also backs the sandbox gate |
+| 38 | the signal chain takes orders — limiter, compression, howl guard and auto-duck each get a Settings switch; the ear-of-bars becomes the launcher icon and the splash |
 
 ## Rescue commit first (patch 36's new files were never committed — again)
 
@@ -873,3 +874,109 @@ them once; patch 37 itself then applies as ordinary modifications.
 - The shared UI project builds with the recovered editor page.
 - The gate compiles the real tone player, capture source and audio module
   against the real Mono.Android: **0 errors**.
+
+## Patch 38 — the chain takes orders, and the ear of bars becomes the face
+
+Two requests in one round: make the 1500 % loudness honest, and give the app
+its own face.
+
+### Why the 1500 % felt rationed
+
+Nothing was broken — four processors between the microphone and the headset
+each shave gain by design, and at full master volume their combined bite is
+exactly what you heard:
+
+- **Per-band compression (5.2's WDRC)** — 2:1 above −30 dBFS: loud input
+  gives loudness back before the master boost ever sees it.
+- **The howl guard's notches (5.1)** — up to six −18 dB cuts at ringing
+  frequencies; your logs caught 94 Hz and 3188 Hz planted.
+- **The howl auto-duck (5.5)** — when five of six notches hold while the
+  limiter rides its ceiling, the master volume itself ramps down 3 dB a
+  second to a −12 dB floor and HOLDS there until a volume press. If the
+  volume ever seemed to "waste" the 1500 %, this was the likeliest hand —
+  it reads as mysterious gain loss because nothing on screen names it
+  unless you notice the Home chip.
+- **The peak limiter (4.4)** — holds peaks at −0.9 dBFS; sustained loud
+  passages sit against that ceiling at 1500 %.
+
+Every one now has a switch. Settings grew a **Signal chain** card (the
+compression card's successor) with four toggles — peak limiter, per-band
+compression, howl guard notches, howl auto-duck — each shipping ON (the
+sound you know), each flipping its live stage the moment it moves (no Stop
+needed, the same contract the compression toggle has had since 5.4), each
+persisted to `viewoptions.json` for the next launch. Turn all four off and
+the chain is plain EQ × volume. The card says so too, and says what you
+give up: the limiter is the last guard between a boosted signal and hard
+clipping, and with the guard off a live speaker-into-mic whistle has
+nothing to stop it. Heads without a stage hide their row — the desktop
+head has no howl guard and no auto-duck (headphones do not howl).
+
+Implementation notes, in the repo's usual style: the guard's disable clears
+the notch bank on the AUDIO thread's first disabled burst (no cross-thread
+state juggling; the diagnostics read zero immediately); the limiter bypass
+is bit-exact and resets its envelope the same way; the auto-duck's off
+position releases any held duck on its next poll and clears the Home chip
+with the usual log line (`howl auto-duck: released (howl auto-duck
+disabled)`). The three new settings keys default to true from the same
+`?? true` pattern `CompressionEnabled` established, so a pre-38 file loads
+with every switch on. Startup restore joins the 5.4 leftovers in
+App.axaml.cs via GetService — the desktop head legitimately lacks two of
+the three singletons.
+
+### The ear of bars
+
+The icon is no longer the Avalonia template's blue glyph. The new mark is
+candidate A's concept, taken at its word: **the ear IS the equalizer** —
+no drawn ear at all. Fifty-four vertical rounded-cap bars walk the helix
+hook (up the left side, over the apex, down the right, curling under into
+a fat lobe), a smaller chain draws the concha curl inside, two bars trail
+off to the left as the incoming sound, and the canal stays open at the
+lower-left — the negative space carries the reading. Palette unchanged
+from the candidate you picked: warm tan ground `#EEC29C`, deep teal bars.
+
+Where it lands:
+
+- **Launcher**: a real adaptive icon — `mipmap-anydpi-v26/icon.xml`
+  composes the tan ground (`@color/icon_background`) with a vector
+  foreground (`drawable/icon_foreground.xml`, the bars as round-cap stroke
+  paths), so whatever mask your launcher picks crops colour, never motif.
+  Density PNGs (mdpi…xxxhdpi) remain only for the pre-26 fallback, and the
+  manifest plus MainActivity point at `@mipmap/icon`.
+- **Splash (your device, API < 31)**: `drawable/splash_screen.xml` centres
+  the rounded tile (`drawable/splash_logo.png`) on the warm tan — the tile
+  ground and the splash ground are the SAME colour, so the bars float.
+  Night gets the dark-teal tile on charcoal (`drawable-night/`,
+  `values-night`).
+- **Splash (API 31+)**: `values-v31` now points at
+  `drawable[-night]-v31/splash_icon.xml` — the same bars as a static
+  vector. Android 12 animates the splash icon in by itself; the template's
+  Avalonia-logo animated vector is retired rather than hand-rolled, one
+  malformed target away from crashing the launch theme.
+- **Desktop/shared**: `src/Echo/Assets/Icon.png` and the multi-size
+  `avalonia-logo.ico` wear the new tile. The root `Echo.Android/Icon.png`
+  and its csproj include are gone.
+
+`git add -A` before committing — this patch adds twenty-plus new files
+(two PNG tiles, five mipmap PNGs, four vector XMLs, the adaptive icon) and
+deletes three (the root icon, the two animated vectors); the
+commit-without-add trap has bitten this repo twice already.
+
+### Verified
+
+- **375/375** — ten new tests: the guard's off position (plants nothing,
+  passes bit-exactly; a disable empties a running bank), the limiter's
+  bypass (full-scale input survives untouched), the duck's off position
+  (never engages; a held duck releases on the next poll with the log line
+  and the chip clear), the store's defaults and round-trip, and the
+  Settings card wiring (flip persists + reaches the live stage; the ctor
+  mirrors without touching stages; stage-less heads hide the rows but keep
+  persisting).
+- The gate compiles the real Android sources against the real Mono.Android
+  with **0 errors** — and the gate's own Info-only `Log` fake is retired:
+  it shadowed the real binding and cost the gate the sources' `Log.Warn`
+  calls (patch 38's field logging tripped over it first; now every log
+  call binds to the real `Android.Util.Log`).
+- All nine touched resource XMLs parse clean, the three vectors carry the
+  same 54 bars inside the API 31 splash safe zone, and the eight bitmaps
+  are at their expected sizes. aapt2 on your build machine has the final
+  word — the resource errors, if any, will name the file.

@@ -338,4 +338,37 @@ public sealed class FeedbackSuppressorStageTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new FeedbackSuppressorStage(SampleRate, dwellFrames: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new FeedbackSuppressorStage(SampleRate, holdMs: 0));
     }
+
+    // ---- Patch 38: the Enabled switch ---------------------------------------
+
+    [Fact]
+    public void A_disabled_guard_plants_nothing_and_passes_bit_exactly()
+    {
+        var stage = new FeedbackSuppressorStage(SampleRate) { Enabled = false };
+        short[] howl = ToneMix((0.4, 1500));           // a howl the enabled guard would notch
+        short[] original = (short[])howl.Clone();
+
+        Run(stage, howl);
+
+        Assert.Equal(0, stage.ActiveNotchCount);       // no detection
+        Assert.Equal(original, howl);                  // and no suppression: bit-exact
+    }
+
+    [Fact]
+    public void Disabling_a_running_guard_empties_the_notch_bank()
+    {
+        var stage = new FeedbackSuppressorStage(SampleRate);
+        Run(stage, ToneMix((0.4, 1500)));
+        Assert.True(stage.ActiveNotchCount >= 1, "guard should have planted a notch before the disable");
+
+        stage.Enabled = false;                         // the Settings toggle, mid-session
+        Run(stage, Sine(0.2, 997, Burst));             // one burst — the clear rides the audio side
+
+        Assert.Equal(0, stage.ActiveNotchCount);       // bank out of the chain immediately
+        Assert.Empty(stage.GetNotchFrequencies());
+
+        stage.Enabled = true;                          // re-enable starts from zero
+        Run(stage, new short[Burst]);
+        Assert.Equal(0, stage.ActiveNotchCount);
+    }
 }

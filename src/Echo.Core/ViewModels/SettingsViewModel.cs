@@ -29,6 +29,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly GainStage? _gainStage;
     private readonly CompressorStage? _compressor;
     private readonly AmbientClassifierStage? _classifier;
+    private readonly FeedbackSuppressorStage? _howlGuard;
+    private readonly SoftLimiterStage? _limiter;
+    private readonly HowlAutoDuck? _howlDuck;
 
     public SettingsViewModel(IAppSettings viewOptions,
         EqProfileService? eqService = null,
@@ -38,7 +41,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IEqProfileStore? profileStore = null,
         GainStage? gainStage = null,
         CompressorStage? compressor = null,
-        AmbientClassifierStage? classifier = null)
+        AmbientClassifierStage? classifier = null,
+        FeedbackSuppressorStage? howlGuard = null,
+        SoftLimiterStage? limiter = null,
+        HowlAutoDuck? howlDuck = null)
     {
         _viewOptions = viewOptions;
         _eqService = eqService;
@@ -49,6 +55,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _gainStage = gainStage;
         _compressor = compressor;
         _classifier = classifier;
+        _howlGuard = howlGuard;
+        _limiter = limiter;
+        _howlDuck = howlDuck;
         ShowExtended = _viewOptions.ShowExtendedFrequencies;
 
         // Field writes, not property writes: the ctor mirrors persisted state
@@ -59,6 +68,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _ambientSensitivityDb = (int)Math.Clamp(viewOptions.AmbientSensitivityOffsetDb,
             -AmbientClassifierStage.MaxSensitivityOffsetDb, AmbientClassifierStage.MaxSensitivityOffsetDb);
         _compressionEnabled = viewOptions.CompressionEnabled;
+        _howlGuardEnabled = viewOptions.HowlGuardEnabled;
+        _howlAutoDuckEnabled = viewOptions.HowlAutoDuckEnabled;
+        _limiterEnabled = viewOptions.LimiterEnabled;
         _usePhoneMic = viewOptions.AllowPhoneMic;
 
         if (ambient is not null)
@@ -293,6 +305,57 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         _viewOptions.CompressionEnabled = value;
         if (_compressor is not null) _compressor.Enabled = value;
+    }
+
+    // ---- Signal chain (Patch 38) ---------------------------------------------
+
+    /// <summary>The four processors that can hand loudness back to the user
+    /// (limiter, per-band compression, howl guard, howl auto-duck) each ship
+    /// on and each flip its live stage the moment the toggle moves, the same
+    /// contract the compression toggle established in 5.4. Heads without a
+    /// stage hide their toggle via the Has… flags below — the desktop head
+    /// has no howl guard or auto-duck (headphones do not howl); Android has
+    /// all four.</summary>
+    public bool HasHowlGuard => _howlGuard is not null;
+
+    public bool HasHowlAutoDuck => _howlDuck is not null;
+
+    public bool HasLimiter => _limiter is not null;
+
+    /// <summary>Howl guard (Phase 5.1's adaptive notches) on/off. Persisted;
+    /// flips the live stage immediately — a disable also empties the notch
+    /// bank on the audio thread, so the guard is fully out of the chain
+    /// within one burst (~10 ms).</summary>
+    [ObservableProperty]
+    private bool _howlGuardEnabled;
+
+    partial void OnHowlGuardEnabledChanged(bool value)
+    {
+        _viewOptions.HowlGuardEnabled = value;
+        if (_howlGuard is not null) _howlGuard.Enabled = value;
+    }
+
+    /// <summary>Howl auto-duck (Patch 32's −3 dB/s ramp) on/off. Persisted;
+    /// flips the live controller immediately — a disable releases any held
+    /// duck to unity on its next poll (≤ 1 s) and clears the Home chip.</summary>
+    [ObservableProperty]
+    private bool _howlAutoDuckEnabled;
+
+    partial void OnHowlAutoDuckEnabledChanged(bool value)
+    {
+        _viewOptions.HowlAutoDuckEnabled = value;
+        if (_howlDuck is not null) _howlDuck.Enabled = value;
+    }
+
+    /// <summary>Safety limiter (Phase 4.4's peak ceiling) on/off. Persisted;
+    /// flips the live stage immediately.</summary>
+    [ObservableProperty]
+    private bool _limiterEnabled;
+
+    partial void OnLimiterEnabledChanged(bool value)
+    {
+        _viewOptions.LimiterEnabled = value;
+        if (_limiter is not null) _limiter.Enabled = value;
     }
 
     /// <summary>Ambient sensitivity, whole dB (−12…+12; 0 = the shipped

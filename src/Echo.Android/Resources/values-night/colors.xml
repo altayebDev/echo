@@ -1,4 +1,8 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="splash_background">#212121</color>
+  <!-- Patch 38: night splash. The tile's own ground is a deep teal, so on
+       the charcoal splash it reads as a rounded app tile. icon_background is
+       deliberately NOT overridden — the launcher icon keeps one identity in
+       both themes. -->
+  <color name="splash_background">#14222B</color>
 </resources>

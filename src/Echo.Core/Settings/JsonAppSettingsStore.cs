@@ -45,7 +45,10 @@ public sealed class JsonAppSettingsStore : IAppSettings
         float? MaxEqBoostDb,
         bool? CompressionEnabled,
         int? LastInputMode,
-        bool? AllowPhoneMic);
+        bool? AllowPhoneMic,
+        bool? HowlGuardEnabled,
+        bool? HowlAutoDuckEnabled,
+        bool? LimiterEnabled);
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private readonly string _path;
@@ -70,7 +73,7 @@ public sealed class JsonAppSettingsStore : IAppSettings
         }
     }
 
-    private static FileDto Empty => new(null, null, null, null, null, null, null, null, null, null, null, null);
+    private static FileDto Empty => new(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     private void Write(Func<FileDto, FileDto> update)
     {
@@ -139,6 +142,29 @@ public sealed class JsonAppSettingsStore : IAppSettings
     {
         get => _cache.CompressionEnabled ?? true;
         set => Write(dto => dto with { CompressionEnabled = value });
+    }
+
+    // Patch 38: the signal-chain switches. All default on — the shipped
+    // sound until the user hands a piece of it back. Missing keys in an
+    // older file fall out of the same `?? true` pattern CompressionEnabled
+    // established, so nothing re-reads as off after an upgrade.
+
+    public bool HowlGuardEnabled
+    {
+        get => _cache.HowlGuardEnabled ?? true;
+        set => Write(dto => dto with { HowlGuardEnabled = value });
+    }
+
+    public bool HowlAutoDuckEnabled
+    {
+        get => _cache.HowlAutoDuckEnabled ?? true;
+        set => Write(dto => dto with { HowlAutoDuckEnabled = value });
+    }
+
+    public bool LimiterEnabled
+    {
+        get => _cache.LimiterEnabled ?? true;
+        set => Write(dto => dto with { LimiterEnabled = value });
     }
 
     public AudioInputMode LastInputMode

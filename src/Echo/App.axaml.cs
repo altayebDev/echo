@@ -41,6 +41,19 @@ public sealed class App : Application
         services.GetRequiredService<AmbientClassifierStage>().SensitivityOffsetDb =
             settings.AmbientSensitivityOffsetDb;
 
+        // Patch 38: the signal-chain switches restore the same way — flip the
+        // live stages before the first page appears. GetService (not
+        // Required): the desktop head registers a limiter but no howl guard
+        // and no auto-duck, so two of the three singletons legitimately do
+        // not exist there; the setting stays persisted for the next Android
+        // session and the desktop toggle hides itself in Settings.
+        if (services.GetService<FeedbackSuppressorStage>() is { } guard)
+            guard.Enabled = settings.HowlGuardEnabled;
+        if (services.GetService<HowlAutoDuck>() is { } duck)
+            duck.Enabled = settings.HowlAutoDuckEnabled;
+        if (services.GetService<SoftLimiterStage>() is { } limiter)
+            limiter.Enabled = settings.LimiterEnabled;
+
         AudioInputSelector selector = services.GetRequiredService<AudioInputSelector>();
         if (settings.LastInputMode == AudioInputMode.SystemAudio)
         {

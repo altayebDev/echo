@@ -291,4 +291,50 @@ public sealed class HowlAutoDuckTests
 
         Assert.Equal("", vm.HowlDuckStatus);
     }
+
+    // ---- Patch 38: the Enabled switch ---------------------------------------
+
+    [Fact]
+    public void A_disabled_duck_never_engages_even_when_the_bank_is_crowded()
+    {
+        var (duck, guard, limiter, gain) = Build();
+        Crowd(guard, 5);
+        RideLimiter(limiter);
+        duck.Enabled = false;                          // the Settings toggle
+
+        int raises = 0;
+        duck.Changed += (_, _) => raises++;
+        for (int i = 0; i < 6; i++) duck.Poll();       // long past the 3-tick window
+
+        Assert.False(duck.IsEngaged);
+        Assert.Equal(0f, duck.DuckDb);
+        Assert.Equal(1f, gain.Duck);                   // the volume never moved
+        Assert.Equal(0, raises);
+    }
+
+    [Fact]
+    public void Disabling_a_held_duck_releases_it_on_the_next_poll()
+    {
+        var logs = new List<string>();
+        var (duck, guard, limiter, gain) = Build(logs: logs);
+        Crowd(guard, 5);
+        RideLimiter(limiter);
+        Engage(duck);
+        Assert.True(duck.IsEngaged);
+        Assert.NotEqual(1f, gain.Duck);
+
+        bool? raised = null;
+        duck.Changed += (_, e) => raised = e.Engaged;
+        duck.Enabled = false;
+        duck.Poll();
+
+        Assert.False(duck.IsEngaged);
+        Assert.Equal(0f, duck.DuckDb);
+        Assert.Equal(1f, gain.Duck);                   // back to unity, like a volume press
+        Assert.False(raised);                          // the Home chip clears
+        Assert.Contains(logs, l => l.Contains("howl auto-duck: released (howl auto-duck disabled)"));
+
+        duck.Poll();                                   // and it stays disarmed
+        Assert.Equal(1f, gain.Duck);
+    }
 }

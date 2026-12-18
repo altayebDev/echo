@@ -31,6 +31,13 @@ namespace Echo.Core.Audio.Pipeline;
 /// a single gate; the GainStage write is the same volatile contract the
 /// sliders already use. The log lines join the guard's in logcat so the next
 /// device report can attribute a quiet passage to the ramp.
+///
+/// Patch 38: <see cref="Enabled"/> (default on) disarms the controller — the
+/// poll then releases any held duck to unity and never engages again, so the
+/// −3 dB/s ramp cannot touch the volume while the user is trialing the chain
+/// without it. Independent of the guard's own switch: turning the guard off
+/// already starves the duck's notch counter (an empty bank never reads
+/// crowded), this flag is the explicit belt-and-braces off position.
 /// </summary>
 public sealed class HowlAutoDuck : IDisposable
 {
@@ -73,6 +80,16 @@ public sealed class HowlAutoDuck : IDisposable
     private int _sustainTicks;
     private bool _engaged;
     private float _duckDb;
+    private volatile bool _enabled = true;
+
+    /// <summary>Whether the auto-duck may engage. False (Patch 38) releases any
+    /// held duck on the next poll and never engages again — Settings flips it
+    /// at runtime. Default on (Patch 32's sound).</summary>
+    public bool Enabled
+    {
+        get => _enabled;
+        set => _enabled = value;
+    }
 
     /// <summary>Raised on the timer thread (or the caller's thread for
     /// <see cref="NotifyUserVolumeChanged"/>) whenever the engaged state or
@@ -103,6 +120,25 @@ public sealed class HowlAutoDuck : IDisposable
     /// callback is this single entry point.</summary>
     public void Poll()
     {
+        // Patch 38: the off position releases first (the user may have flipped
+        // the toggle while a duck held), then the poll does nothing. Same gate,
+        // same Changed signal as every other release — the Home chip clears.
+        if (!_enabled)
+        {
+            bool released = false;
+            lock (_gate)
+            {
+                if (_engaged || _duckDb > 0f)
+                {
+                    ResetLocked("howl auto-duck disabled");
+                    released = true;
+                }
+                _sustainTicks = 0;
+            }
+            if (released) Changed?.Invoke(this, new HowlDuckEventArgs(false, 0f));
+            return;
+        }
+
         bool raise = false;
         bool engaged;
         float db;

@@ -10,7 +10,7 @@ namespace Echo.Android;
 [Activity(
     Label = "echo",
     Theme = "@style/MyTheme.NoActionBar",
-    Icon = "@drawable/icon",
+    Icon = "@mipmap/icon",   // Patch 38: the adaptive launcher icon (roundIcon same)
     MainLauncher = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
 public class MainActivity : AvaloniaMainActivity

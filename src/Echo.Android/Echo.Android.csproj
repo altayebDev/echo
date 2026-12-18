@@ -22,11 +22,11 @@
     <AndroidEnableProfiledAot Condition=" '$(Configuration)' == 'Release' ">true</AndroidEnableProfiledAot>
   </PropertyGroup>
 
-  <ItemGroup>
-    <AndroidResource Include="Icon.png">
-      <Link>Resources\drawable\icon.png</Link>
-    </AndroidResource>
-  </ItemGroup>
+  <!-- Patch 38: the template's root Icon.png is retired - the launcher
+       identity now lives in Resources: the adaptive icon (mipmap-anydpi-v26)
+       with a vector foreground, density PNGs for the API 23-25 fallback, and
+       the splash drawables. Everything under Resources/ is picked up by the
+       SDK's AndroidResource glob, so there is nothing to include by hand. -->
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Android" />

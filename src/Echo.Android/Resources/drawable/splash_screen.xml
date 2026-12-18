@@ -1,11 +1,14 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
+  <!-- Patch 38: the splash is the brand: the bar-ear tile centred on the
+       warm tan (night: the dark-teal tile on charcoal). The icon tile is
+       its own rounded square, so the launch image matches the launcher. -->
   <item>
     <color android:color="@color/splash_background"/>
   </item>
 
-  <item android:drawable="@drawable/icon"
+  <item android:drawable="@drawable/splash_logo"
         android:width="120dp"
         android:height="120dp"
         android:gravity="center" />

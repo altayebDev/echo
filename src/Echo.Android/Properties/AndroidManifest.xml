@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
   <!-- Template default; harmless to keep. -->
   <uses-permission android:name="android.permission.INTERNET" />
@@ -7,9 +7,13 @@
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <!-- Patch 38: the launcher identity is the adaptive icon (tan ground +
+       bar-ear foreground); roundIcon points at the same composition so
+       circular launchers crop the ground, never the motif. -->
   <application
     android:label="echo"
-    android:icon="@drawable/icon"
+    android:icon="@mipmap/icon"
+    android:roundIcon="@mipmap/icon"
     android:allowBackup="false"
     android:supportsRtl="true" />
 </manifest>
