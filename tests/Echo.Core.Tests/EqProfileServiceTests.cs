@@ -296,7 +296,7 @@ public sealed class EqProfileServiceTests
         public Guid? PartySceneProfileId { get; set; }
         public float AmbientSensitivityOffsetDb { get; set; }
         public int LastVolumePercent { get; set; } = 100;
-        public int MaxVolumePercent { get; set; } = 1500;
+        public int MaxVolumePercent { get; set; } = 3000;
         public float MaxEqBoostDb { get; set; } = 40f;
         public bool CompressionEnabled { get; set; } = true;
         public bool HowlGuardEnabled { get; set; } = true;

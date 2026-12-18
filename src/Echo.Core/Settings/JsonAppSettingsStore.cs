@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text.Json;
 using Echo.Core.Audio.Pipeline;
+using Echo.Core.ViewModels;
 
 namespace Echo.Core.Settings;
 
@@ -18,11 +19,21 @@ namespace Echo.Core.Settings;
 /// keep loading unchanged (the file grew three times: the scene-assignment
 /// keys in Patch 16, the Phase 5.4 keys, the phone-mic key in Patch 26).
 ///
-/// The DTO is versioned (Version 2 from Phase 5.4 on) — future readers can
+/// The DTO is versioned (Version 3 from Patch 40 on) — future readers can
 /// tell which era wrote the file. Every safety limit is re-clamped
 /// defensively on load, so a hand-edited file can never widen the limits:
-/// volume ceiling 100–1500 %, EQ boost ceiling 0–40 dB, sensitivity
-/// offset ±12 dB, last volume 0–1500 %.
+/// volume ceiling 100–3000 %, EQ boost ceiling 0–40 dB, sensitivity
+/// offset ±12 dB, last volume 0–3000 %.
+///
+/// Patch 40's migration, one step inside Read(): the three-stage volume
+/// doubled (3 × 500 % → 3 × 1000 %), so the old shipped top (1500 %) is now
+/// mid-range. A Version-2 (or older) file whose ceiling sits at exactly
+/// 1500 was riding the era's full range, not making a point about 1500 —
+/// it follows the new full range (3000). A ceiling BELOW 1500 was a
+/// deliberate lowering and is respected. Version-3 files skip the step:
+/// once the app writes back as Version 3, a 1500 ceiling is the user's own
+/// choice and persists. A missing key always reads as the shipped default
+/// (3000).
 ///
 /// The file is read once and cached in memory; a write updates the cache and
 /// the file. The old store re-read the file on every property get, which made
@@ -31,7 +42,12 @@ namespace Echo.Core.Settings;
 /// actual changes.</summary>
 public sealed class JsonAppSettingsStore : IAppSettings
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
+
+    /// <summary>The ceiling value that meant "the era's full range" before
+    /// Patch 40 doubled the three-stage slider: a Version-2 file holding
+    /// exactly this rides up to the new full range on load.</summary>
+    public const int Era2FullRangeCeiling = 1500;
 
     private sealed record FileDto(
         int? Version,
@@ -65,13 +81,25 @@ public sealed class JsonAppSettingsStore : IAppSettings
     {
         try
         {
-            return JsonSerializer.Deserialize<FileDto>(File.ReadAllText(_path)) ?? Empty;
+            FileDto dto = JsonSerializer.Deserialize<FileDto>(File.ReadAllText(_path)) ?? Empty;
+            return MigrateEra2Ceiling(dto);
         }
         catch
         {
             return Empty;
         }
     }
+
+    /// <summary>Patch 40's one-time step: a pre-3 file parked at the era's
+    /// shipped top (1500 %) follows the doubled full range. Idempotent per
+    /// file era — a Version-3 file (written by this build from the first
+    /// property change onward) returns untouched, so a user who deliberately
+    /// lowers the ceiling back to 1500 keeps it across restarts.</summary>
+    private static FileDto MigrateEra2Ceiling(FileDto dto) =>
+        dto.Version is null or < CurrentVersion
+        && dto.MaxVolumePercent == Era2FullRangeCeiling
+            ? dto with { MaxVolumePercent = HomeViewModel.MaxVolumePercent }
+            : dto;
 
     private static FileDto Empty => new(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
@@ -114,16 +142,18 @@ public sealed class JsonAppSettingsStore : IAppSettings
 
     public int LastVolumePercent
     {
-        get => Math.Clamp(_cache.LastVolumePercent ?? 100, 0, 1500);
-        set => Write(dto => dto with { LastVolumePercent = Math.Clamp(value, 0, 1500) });
+        get => Math.Clamp(_cache.LastVolumePercent ?? 100, 0, 3000);
+        set => Write(dto => dto with { LastVolumePercent = Math.Clamp(value, 0, 3000) });
     }
 
     public int MaxVolumePercent
     {
-        // Defensive on load: the ceiling can only narrow, never widen past the
-        // three-stage slider's 1500 %, and can never mute the app (min 100 %).
-        get => Math.Clamp(_cache.MaxVolumePercent ?? 1500, 100, 1500);
-        set => Write(dto => dto with { MaxVolumePercent = Math.Clamp(value, 100, 1500) });
+        // Defensive on load: the ceiling can only narrow, never widen past
+        // the three-stage slider's 3000 % (Patch 40's doubled range), and can
+        // never mute the app (min 100 %). A missing key is the shipped
+        // default: the full range. The era-2 ride-up happens in Read().
+        get => Math.Clamp(_cache.MaxVolumePercent ?? 3000, 100, 3000);
+        set => Write(dto => dto with { MaxVolumePercent = Math.Clamp(value, 100, 3000) });
     }
 
     public float MaxEqBoostDb

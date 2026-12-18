@@ -8,7 +8,7 @@ namespace Echo.Core.Audio.Pipeline;
 /// Phase 4 ordering note: keep this stage LAST in the chain (after EQ bands),
 /// so boost is applied after filtering and band math never clips the short domain.
 /// Phase 5.4 safety ceiling: the instance <see cref="Ceiling"/> narrows the
-/// hard-coded 15.0× bound for a session (Settings' master-volume ceiling
+/// hard-coded 30.0× bound for a session (Settings' master-volume ceiling
 /// writes it at runtime; it defaults to the full range and can never exceed
 /// it). The ceiling uses the same volatile-float contract as the gain: a
 /// one-burst stale value is inaudible, and the clamp can only ever be
@@ -22,11 +22,14 @@ namespace Echo.Core.Audio.Pipeline;
 /// </summary>
 public sealed class GainStage : IAudioStage
 {
-    /// <summary>Linear gain multiplier bounds. 1.0 = unity, 15.0 = +23.5 dB ceiling, 0 = mute.
-    /// 15.0 matches the three-stage volume slider (3 × 500 %). The soft limiter
-    /// delivered in Phase 4.4 makes this ceiling safe to ride.</summary>
+    /// <summary>Linear gain multiplier bounds. 1.0 = unity, 30.0 = +29.5 dB ceiling, 0 = mute.
+    /// 30.0 matches the three-stage volume slider (3 × 1000 %, Patch 40's
+    /// doubling of the old 3 × 500 %). The soft limiter delivered in Phase 4.4
+    /// makes this ceiling safe to ride — it sits AFTER this stage and sees the
+    /// boosted signal, so riding 30× still lands on its −0.9 dBFS ceiling,
+    /// never on a wrap.</summary>
     public const float MinGain = 0f;
-    public const float MaxGain = 15f;
+    public const float MaxGain = 30f;
 
     private volatile float _gain = 1f;
     private volatile float _ceiling = MaxGain;

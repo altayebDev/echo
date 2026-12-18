@@ -70,7 +70,7 @@ public sealed class HomeViewModelTests
     // ---- staged slider reveal ---------------------------------------------
 
     [Fact]
-    public void Only_the_first_slider_is_visible_below_500_percent()
+    public void Only_the_first_slider_is_visible_below_1000_percent()
     {
         var (vm, _, _) = Build();
 
@@ -80,18 +80,18 @@ public sealed class HomeViewModelTests
     }
 
     [Fact]
-    public void Stage2_appears_at_500_and_stage3_at_1000()
+    public void Stage2_appears_at_1000_and_stage3_at_2000()
     {
         var (vm, _, _) = Build();
 
-        vm.Stage1 = 500;                            // first slider driven to its end
+        vm.Stage1 = 1000;                           // first slider driven to its end
         Assert.True(vm.ShowStage2);
         Assert.False(vm.ShowStage3);
-        Assert.Equal(500, vm.VolumePercent);
-
-        vm.Stage2 = 1000;                           // second slider driven to its end
-        Assert.True(vm.ShowStage3);
         Assert.Equal(1000, vm.VolumePercent);
+
+        vm.Stage2 = 2000;                           // second slider driven to its end
+        Assert.True(vm.ShowStage3);
+        Assert.Equal(2000, vm.VolumePercent);
     }
 
     [Fact]
@@ -99,18 +99,18 @@ public sealed class HomeViewModelTests
     {
         var (vm, _, _) = Build();
 
-        vm.Stage3 = 1200;
+        vm.Stage3 = 2200;
         Assert.True(vm.ShowStage2);
         Assert.True(vm.ShowStage3);
 
-        vm.Stage3 = 600;                            // drag back into stage-2 territory
+        vm.Stage3 = 1100;                           // drag back into stage-2 territory
         Assert.True(vm.ShowStage2);
         Assert.False(vm.ShowStage3);
-        Assert.Equal(600, vm.VolumePercent);
+        Assert.Equal(1100, vm.VolumePercent);
 
-        vm.Stage2 = 499;                            // and back into stage-1 territory
+        vm.Stage2 = 999;                            // and back into stage-1 territory
         Assert.False(vm.ShowStage2);
-        Assert.Equal(499, vm.VolumePercent);
+        Assert.Equal(999, vm.VolumePercent);
     }
 
     // ---- shared value, no feedback corruption ------------------------------
@@ -120,32 +120,37 @@ public sealed class HomeViewModelTests
     {
         var (vm, _, _) = Build();
 
-        vm.Stage3 = 1200;
+        vm.Stage3 = 2200;
 
-        Assert.Equal(1200, vm.VolumePercent);
-        Assert.Equal(500, vm.Stage1);               // pinned at its end
-        Assert.Equal(1000, vm.Stage2);              // pinned at its end
-        Assert.Equal(1200, vm.Stage3);
+        Assert.Equal(2200, vm.VolumePercent);
+        Assert.Equal(1000, vm.Stage1);              // pinned at its end
+        Assert.Equal(2000, vm.Stage2);              // pinned at its end
+        Assert.Equal(2200, vm.Stage3);
 
-        vm.Stage2 = 700;
+        vm.Stage2 = 1700;
 
-        Assert.Equal(700, vm.VolumePercent);
-        Assert.Equal(500, vm.Stage1);
-        Assert.Equal(700, vm.Stage2);
-        Assert.Equal(1000, vm.Stage3);              // clamped to its range minimum
+        Assert.Equal(1700, vm.VolumePercent);
+        Assert.Equal(1000, vm.Stage1);
+        Assert.Equal(1700, vm.Stage2);
+        Assert.Equal(2000, vm.Stage3);              // clamped to its range minimum
     }
 
     [Fact]
-    public void Volume_never_exceeds_the_1500_percent_ceiling()
+    public void A_narrowed_ceiling_caps_the_stages_reach()
     {
-        var (vm, _, _) = Build();
+        var engine = new FakeEngine();
+        var gain = new GainStage();
+        var settings = new FakeSettings { MaxVolumePercent = 1500 };   // deliberately narrowed
+        var vm = new HomeViewModel(engine, gain, settings: settings);
 
-        vm.Stage3 = 1500;
-        Assert.Equal(1500, vm.VolumePercent);
-        Assert.True(vm.ShowStage3);
+        Assert.Equal(1500, vm.Stage3Max);           // the stage-3 slider stops at the ceiling
 
-        vm.Stage3 = 2000;                           // defensive clamp, slider cannot do this
+        vm.Stage3 = 1500;                           // the stage's end is the ceiling
         Assert.Equal(1500, vm.VolumePercent);
+
+        vm.VolumeStepUpCommand.Execute(null);       // +10 cannot push past it
+        Assert.Equal(1500, vm.VolumePercent);
+        Assert.Equal(15f, gain.Gain);               // and the engine obeys the same limit
     }
 
     // ---- gain reaches the pipeline -----------------------------------------
@@ -158,9 +163,9 @@ public sealed class HomeViewModelTests
         vm.Stage1 = 200;                            // +6 dB
         Assert.Equal(2f, gain.Gain);
 
-        vm.Stage3 = 1500;                           // ceiling: 15.0×
+        vm.Stage3 = 3000;                           // the top: 30.0×
         Assert.Equal(GainStage.MaxGain, gain.Gain);
-        Assert.Equal(15f, gain.Gain);
+        Assert.Equal(30f, gain.Gain);
 
         vm.Stage1 = 0;                              // mute
         Assert.Equal(0f, gain.Gain);
@@ -292,7 +297,7 @@ public sealed class HomeViewModelTests
     }
 
     [Fact]
-    public void Stepping_clamps_at_the_1500_ceiling_and_mute()
+    public void Stepping_clamps_at_the_3000_ceiling_and_mute()
     {
         var (vm, _, _) = Build();
         vm.VolumePercent = HomeViewModel.MaxVolumePercent;
@@ -432,7 +437,7 @@ public sealed class HomeViewModelTests
         public Guid? PartySceneProfileId { get; set; }
         public float AmbientSensitivityOffsetDb { get; set; }
         public int LastVolumePercent { get; set; } = 100;
-        public int MaxVolumePercent { get; set; } = 1500;
+        public int MaxVolumePercent { get; set; } = 3000;   // Patch 40's shipped full range
         public float MaxEqBoostDb { get; set; } = 40f;
         public bool CompressionEnabled { get; set; } = true;
         public bool HowlGuardEnabled { get; set; } = true;

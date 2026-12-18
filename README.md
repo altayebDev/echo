@@ -4,9 +4,9 @@ This README doubles as the delivery log. Every patch gets a section here,
 **oldest first**, so the notes read in the order the work actually happened —
 patch 26 now sits before patch 27, and the newest patch is at the bottom.
 Apply every patch of the latest round, in order (this round ships
-patch 39 alone — the EQ editor's linked-ears switch; patch 38 went in on
-your side as `1604924`, and the rescue block below is history from the
-patch-36 round, already committed as `74a33d6`).
+patch 40 alone — the volume doubles to 3000 % on three 1000 % stages;
+patch 39 went in on your side as `916d2e3`, and the rescue block below is
+history from the patch-36 round, already committed as `74a33d6`).
 
 | Patch | One line |
 | --- | --- |
@@ -24,6 +24,7 @@ patch-36 round, already committed as `74a33d6`).
 | 37 | the tone player's write mode becomes Android.Media.WriteMode — verified against the real Mono.Android, which now also backs the sandbox gate |
 | 38 | the signal chain takes orders — limiter, compression, howl guard and auto-duck each get a Settings switch; the ear-of-bars becomes the launcher icon and the splash |
 | 39 | the EQ editor listens with both ears — a link checkbox mirrors every band edit onto the far ear, and the copy button steps aside while the link holds |
+| 40 | the volume doubles — three stages of 1000 % each, 3000 % = 30.0× end to end; the era-2 ceiling parked at the old top follows up |
 
 ## Rescue commit first (patch 36's new files were never committed — again)
 
@@ -990,3 +991,61 @@ move in the patch, so the commit-without-add trap has nothing to bite.
 - The Avalonia build is clean — the lone AVLN5001 watermark warning is the
   patch-36-era one, unchanged — and the sandbox shim gate compiles the
   real Android sources against the real Mono.Android with 0 errors.
+
+---
+
+## Patch 40 — the volume doubles: three stages of 1000 %, 3000 % end to end
+
+The ask: volume up to 3000 %, each slider 1000 %. The three-stage volume
+took both halves at once: each stage's span went 500 % → 1000 % (the
+sliders now cover 0–1000, 1000–2000, 2000–3000), and the second stage's
+top end became its own const (`Stage2TopPercent`) so the three ranges are
+named values instead of literals.
+
+The engine followed, because it had to: `GainStage.MaxGain` was the
+hard-coded 15.0× bound the slider doc always claimed to match, and leaving
+it behind would have made a 3000 % request silently clamp back to 15× at
+the audio thread. It is 30.0× now (+29.5 dB) — and the claim became a test
+(`The_hard_bound_matches_the_three_stage_slider` pins
+`MaxVolumePercent / 100f == GainStage.MaxGain`, so neither side can move
+alone again). Riding 30× stays safe the way riding 15× was: the soft
+limiter sits AFTER the gain stage and sees the boosted signal, so full-scale
+input lands on its −0.9 dBFS ceiling, never on a wrap; and the `Process`
+saturate-don't-wrap clamp is the last line regardless.
+
+The Settings ceiling grew with the range and ships at the full 3000 %, which
+raised the real question: your `viewoptions.json` already stores
+`MaxVolumePercent: 1500` — the era's shipped top, indistinguishable from a
+deliberate choice. The store's DTO version went 2 → 3 with a one-step
+migration on load: a pre-3 file parked at exactly 1500 was riding the old
+full range, so it follows the new one (3000); a ceiling BELOW 1500 was a
+deliberate lowering and is respected as-is; a Version-3 file — this build
+stamps the new era on its first write — keeps a later 1500 untouched, so
+lowering the ceiling back after the upgrade persists. The defensive
+re-clamps widened to match: ceiling 100–3000 %, last volume 0–3000 %, and a
+hand-edited file still cannot widen anything.
+
+One build fix worth recording: the stage sliders' hardcoded 500/1000 bounds
+became `x:Static` bindings into the VM consts — and Avalonia refused
+(AVLN3000: `RangeBase.Minimum/Maximum` are Double, and the XAML compiler
+will not coerce a static Int32 reference the way it coerces a literal).
+The VM now carries double mirrors (`Stage1SliderMax`…`VolumeCeilingSliderMax`)
+derived from the int consts, so the views read the single source of truth
+and the drift bug class is closed for good. Home's caption, the Settings
+cards (safety limits, signal chain, auto-duck) and the About page now all
+say 3000 %; the − / + steppers still walk the same 10 % tick grid.
+
+### Verified
+
+- **388/383+5** — five new tests: the hard bound matches the three-stage
+  slider; an era-2 ceiling at exactly 1500 rides up to 3000 while its last
+  volume stays a value, not a landmark; an era-2 ceiling below the old top
+  (a deliberate 800) stays put; an era-3 file keeps a deliberate 1500 with
+  no re-migration; and the migrated file re-stamps itself as Version 3 on
+  the next write. The stage-reveal, proxy-sync, gain-reach and
+  ceiling-clamp tests were rewritten for the 1000 % spans, and every test
+  fake's default ceiling now mirrors the shipped 3000.
+- The Avalonia build is clean (0 errors; the warnings are the pre-existing
+  CA1710/CA1711/CA1512 analyzer set and the patch-36-era AVLN5001
+  watermark), and the sandbox shim gate compiles the real Android sources
+  against the real Mono.Android with 0 errors.

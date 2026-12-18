@@ -80,7 +80,7 @@
 
       <!-- Master volume: 100 = unity, above 100 = amplification beyond passthrough.
            Three stages share one value; the next stage appears when the previous one
-           reaches its end (500 %, then 1000 %). -->
+           reaches its end (1000 %, then 2000 %) — each stage covers 1000 % (Patch 40). -->
       <StackPanel Spacing="6">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="Volume" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -88,7 +88,7 @@
           <TextBlock Text="%" VerticalAlignment="Center" Opacity="0.6"/>
           <!-- Nudge buttons (Patch 19; relocated next to the label they
                caption by the device report round): dragging 240 px across
-               500 % cannot land on exactly 100 %. −10/+10 walk the tick
+               1000 % cannot land on exactly 100 %. −10/+10 walk the tick
                grid, 100 % is unity. -->
           <Button Content="−10 %" MinWidth="60" Margin="8,0,0,0"
                   Command="{Binding VolumeStepDownCommand}"
@@ -100,11 +100,15 @@
                   Command="{Binding VolumeStepUpCommand}"
                   ToolTip.Tip="One step louder (10 %)"/>
         </StackPanel>
-        <Slider Minimum="0" Maximum="500"
+        <!-- Stage 1/2 bounds bind to the VM consts (x:Static), so the three
+             ranges can never drift apart again (Patch 40 doubled the span:
+             each stage covers 1000 %) -->
+        <Slider Minimum="0" Maximum="{x:Static vm:HomeViewModel.Stage1SliderMax}"
                 Value="{Binding Stage1}"
                 TickFrequency="10" IsSnapToTickEnabled="True"
                 Width="240" HorizontalAlignment="Left"/>
-        <Slider Minimum="500" Maximum="1000"
+        <Slider Minimum="{x:Static vm:HomeViewModel.Stage2SliderMin}"
+                Maximum="{x:Static vm:HomeViewModel.Stage2SliderMax}"
                 Value="{Binding Stage2}"
                 TickFrequency="10" IsSnapToTickEnabled="True"
                 Width="240" HorizontalAlignment="Left"
@@ -112,12 +116,12 @@
         <!-- Stage 3's Maximum is the persisted safety ceiling (Phase 5.4);
              stages 1-2 keep their fixed ranges — the ceiling only shrinks
              the top end, and the ViewModel clamps every value regardless -->
-        <Slider Minimum="1000" Maximum="{Binding Stage3Max}"
+        <Slider Minimum="{x:Static vm:HomeViewModel.Stage3SliderMin}" Maximum="{Binding Stage3Max}"
                 Value="{Binding Stage3}"
                 TickFrequency="10" IsSnapToTickEnabled="True"
                 Width="240" HorizontalAlignment="Left"
                 IsVisible="{Binding ShowStage3}"/>
-        <TextBlock Text="100 % = as heard · above 100 % amplifies · next stage appears at 500 % and 1000 %"
+        <TextBlock Text="100 % = as heard · above 100 % amplifies · next stage appears at 1000 % and 2000 %"
                    FontSize="11" Opacity="0.5" TextWrapping="Wrap"/>
       </StackPanel>
 

@@ -161,7 +161,7 @@ public sealed class JsonAppSettingsStoreTests
             var store = new JsonAppSettingsStore(dir);
 
             Assert.Equal(100, store.LastVolumePercent);       // restore starts at unity…
-            Assert.Equal(1500, store.MaxVolumePercent);       // …with the full range allowed
+            Assert.Equal(3000, store.MaxVolumePercent);       // …with the full range allowed (Patch 40's doubled top)
             Assert.Equal(15f, store.MaxEqBoostDb);            // EQ ceiling = the measured whistle line (patch 30)
             Assert.True(store.CompressionEnabled);            // 5.2's sound stays the default
             Assert.Equal(0f, store.AmbientSensitivityOffsetDb);
@@ -208,7 +208,7 @@ public sealed class JsonAppSettingsStoreTests
 
             var store = new JsonAppSettingsStore(dir);
 
-            Assert.Equal(1500, store.MaxVolumePercent);       // ceiling narrowed to the hard bound
+            Assert.Equal(3000, store.MaxVolumePercent);       // ceiling narrowed to the hard bound (Patch 40's 3000)
             Assert.Equal(40f, store.MaxEqBoostDb);            // boost ceiling at the equalizer's own
             Assert.Equal(12f, store.AmbientSensitivityOffsetDb);
             Assert.Equal(0, store.LastVolumePercent);         // last volume clamped into range
@@ -231,7 +231,7 @@ public sealed class JsonAppSettingsStoreTests
 
             string json = File.ReadAllText(Path.Combine(dir, "viewoptions.json"));
 
-            Assert.Contains("\"Version\": 2", json);   // JsonOptions.WriteIndented → "key": value
+            Assert.Contains("\"Version\": 3", json);   // JsonOptions.WriteIndented → "key": value (Patch 40 raised the era)
         }
         finally
         {
@@ -286,6 +286,98 @@ public sealed class JsonAppSettingsStoreTests
             Assert.True(store.HowlGuardEnabled);           // the new keys fall to "the shipped sound"
             Assert.True(store.HowlAutoDuckEnabled);
             Assert.True(store.LimiterEnabled);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // ---- Patch 40: the era-2 ceiling rides up to the doubled range ----------
+
+    [Fact]
+    public void Era2_ceiling_at_the_old_top_follows_the_new_top()
+    {
+        string dir = FreshDir();
+        try
+        {
+            // exactly what the patch 31–39 era app wrote after any settings
+            // change: Version 2, ceiling parked at the era's shipped top
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"Version\":2,\"MaxVolumePercent\":1500,\"LastVolumePercent\":1500}");
+
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.Equal(3000, store.MaxVolumePercent);   // the old top was "full range" — it follows
+            Assert.Equal(1500, store.LastVolumePercent);  // the last volume is a value, not a landmark
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Era2_ceiling_below_the_old_top_was_deliberate_and_stays()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"Version\":2,\"MaxVolumePercent\":800}");
+
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.Equal(800, store.MaxVolumePercent);    // a deliberate lowering is respected
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Era3_file_keeps_a_deliberate_1500_ceiling()
+    {
+        string dir = FreshDir();
+        try
+        {
+            // written by THIS build (any property write stamps Version 3):
+            // 1500 here is the user's own choice, not the old default
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"Version\":3,\"MaxVolumePercent\":1500}");
+
+            var store = new JsonAppSettingsStore(dir);
+
+            Assert.Equal(1500, store.MaxVolumePercent);   // no re-migration on the new era
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Era2_migration_stamps_version_3_on_the_next_write()
+    {
+        string dir = FreshDir();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "viewoptions.json"),
+                "{\"Version\":2,\"MaxVolumePercent\":1500}");
+
+            var store = new JsonAppSettingsStore(dir);
+            Assert.Equal(3000, store.MaxVolumePercent);   // the ride-up happened
+
+            store.AllowPhoneMic = true;                   // any write re-stamps the era…
+
+            string json = File.ReadAllText(Path.Combine(dir, "viewoptions.json"));
+            Assert.Contains("\"Version\": 3", json);      // …and the file says so
+            Assert.Contains("\"MaxVolumePercent\": 3000", json);
         }
         finally
         {

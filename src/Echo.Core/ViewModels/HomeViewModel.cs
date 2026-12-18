@@ -11,11 +11,29 @@ namespace Echo.Core.ViewModels;
 
 public partial class HomeViewModel : ViewModelBase
 {
-    /// <summary>Each volume slider stage covers this many percent (0–500, 500–1000, 1000–1500).</summary>
-    public const int StageSpanPercent = 500;
+    /// <summary>Each volume slider stage covers this many percent
+    /// (0–1000, 1000–2000, 2000–3000 — Patch 40 doubled the old 500 % span
+    /// so each stage carries 1000 %).</summary>
+    public const int StageSpanPercent = 1000;
 
-    /// <summary>3 stages × 500 % — matches GainStage.MaxGain (15.0×).</summary>
+    /// <summary>The second stage's top end: twice the span (2000 %). Lives
+    /// beside StageSpanPercent so the stage sliders in the view can bind via
+    /// x:Static and the three ranges can never drift apart again.</summary>
+    public const int Stage2TopPercent = 2 * StageSpanPercent;
+
+    /// <summary>3 stages × 1000 % — matches GainStage.MaxGain (30.0×).</summary>
     public const int MaxVolumePercent = 3 * StageSpanPercent;
+
+    // The slider bounds as doubles: Avalonia's RangeBase.Minimum/Maximum are
+    // Double properties and its XAML compiler will not coerce an x:Static
+    // Int32 into them (AVLN3000 — a plain Binding converts at runtime, a
+    // static member reference must already be the right type). These mirror
+    // the int consts above, so the single source of truth stays here.
+    public static readonly double Stage1SliderMax = StageSpanPercent;
+    public static readonly double Stage2SliderMin = StageSpanPercent;
+    public static readonly double Stage2SliderMax = Stage2TopPercent;
+    public static readonly double Stage3SliderMin = Stage2TopPercent;
+    public static readonly double VolumeCeilingSliderMax = MaxVolumePercent;
 
     private readonly IAudioEngine _engine;
     private readonly GainStage? _gainStage;
@@ -158,7 +176,7 @@ public partial class HomeViewModel : ViewModelBase
     private string _howlDuckStatus = "";
 
     /// <summary>Phase 5.4 safety limit: the loudest volume the UI and the
-    /// engine allow (100–1500 %; persisted in settings, re-clamped there on
+    /// engine allow (100–3000 %; persisted in settings, re-clamped there on
     /// load). Read live from settings, so a ceiling lowered in this session
     /// clamps the very next slider move or step button — and the gain stage
     /// obeys immediately via its Ceiling, while the slider's reach updates on
@@ -167,7 +185,7 @@ public partial class HomeViewModel : ViewModelBase
         Math.Clamp(_settings?.MaxVolumePercent ?? MaxVolumePercent, 100, MaxVolumePercent);
 
     /// <summary>The stage-3 slider's reach follows the ceiling (stage 1 and 2
-    /// keep their fixed 500/1000 ranges — the ceiling can only shrink the
+    /// keep their fixed 1000/2000 ranges — the ceiling can only shrink the
     /// top end, and ShowStage2/3 already hide stages the volume can't reach).</summary>
     public int Stage3Max => VolumeCeilingPercent;
 
@@ -181,24 +199,24 @@ public partial class HomeViewModel : ViewModelBase
     // coerces an out-of-range value and echoes the coerced result back over the
     // source of truth (the classic multi-range-slider feedback bug).
     [ObservableProperty]
-    private int _stage1;   // 0–500
+    private int _stage1;   // 0–1000
 
     [ObservableProperty]
-    private int _stage2;   // 500–1000
+    private int _stage2;   // 1000–2000
 
     [ObservableProperty]
-    private int _stage3;   // 1000–1500
+    private int _stage3;   // 2000–3000
 
     private bool _syncingProxies;
 
-    /// <summary>The second slider appears once the first reaches its 500 % end.</summary>
+    /// <summary>The second slider appears once the first reaches its 1000 % end.</summary>
     public bool ShowStage2 => VolumePercent >= StageSpanPercent;
 
-    /// <summary>The third slider appears once the second reaches its 1000 % end.</summary>
+    /// <summary>The third slider appears once the second reaches its 2000 % end.</summary>
     public bool ShowStage3 => VolumePercent >= 2 * StageSpanPercent;
 
     // Slider → GainStage. 0 = mute, 100 = unity (no change), ceiling = the
-    // persisted safety limit (default 1500 = 15.0×). Every control funnels
+    // persisted safety limit (default 3000 = 30.0×). Every control funnels
     // through here — sliders, −/+ steps, the 100 % reset — which also makes
     // it the one place to tell the duck the user spoke (Patch 32): raising
     // the volume after an auto-duck releases the duck and clears its chip.
@@ -253,7 +271,7 @@ public partial class HomeViewModel : ViewModelBase
         VolumePercent = Math.Clamp(VolumePercent - VolumeStepPercent, 0, MaxVolumePercent);
 
     /// <summary>Back to unity (100 %) — the exact passthrough point that is
-    /// fiddly to hit by dragging a 240 px slider across 500 %.</summary>
+    /// fiddly to hit by dragging a 240 px slider across 1000 %.</summary>
     [RelayCommand]
     private void VolumeReset() => VolumePercent = 100;
 

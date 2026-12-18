@@ -62,20 +62,22 @@ public interface IAppSettings
 
     /// <summary>Phase 5.4: the master volume the user last set (percent;
     /// 100 = unity). Restored on start instead of resetting every launch to
-    /// 100 %. Clamped to 0…1500 on load.</summary>
+    /// 100 %. Clamped to 0…3000 on load.</summary>
     int LastVolumePercent { get; set; }
 
     /// <summary>Phase 5.4 safety limit: the loudest master volume the UI and
-    /// the engine allow, in percent (100–1500; default 1500 = the three-stage
-    /// slider's full range). Lowering it clamps the live gain immediately via
+    /// the engine allow, in percent (100–3000; default 3000 = the three-stage
+    /// slider's full range, Patch 40's doubling of the old 1500). Lowering it
+    /// clamps the live gain immediately via
     /// <see cref="GainStage.Ceiling"/> and shrinks the volume slider's reach
     /// on the next launch.</summary>
     int MaxVolumePercent { get; set; }
 
     /// <summary>Phase 5.4 safety limit: the loudest EQ boost the active
     /// profile may ask for, in dB (0–40). Default 15 — the device report
-    /// round measured the whistle line (at 1500 % master volume a boost of
-    /// about a third of the scale stayed clean, the full scale howled), and
+    /// round measured the whistle line (at that era's full 1500 % master
+    /// volume a boost of about a third of the scale stayed clean, the full
+    /// scale howled; at 3000 % the clean boost is smaller still), and
     /// Patch 30 holds the generated profiles under it at generation time
     /// too. Clamped in EqProfileService.ApplyActiveToEngine — negative
     /// band gains (dips) are never touched.</summary>
@@ -102,7 +104,7 @@ public interface IAppSettings
 
     /// <summary>Patch 38: the safety limiter (Phase 4.4's peak ceiling at
     /// −0.9 dBFS) on/off. Default on. Off returns the last stage to raw
-    /// passthrough: full loudness at 1500 %, and hard clipping instead of the
+    /// passthrough: full loudness at 3000 %, and hard clipping instead of the
     /// ceiling whenever the boost outruns the headset. Heads without the
     /// stage ignore the value (it is written but never applied).</summary>
     bool LimiterEnabled { get; set; }

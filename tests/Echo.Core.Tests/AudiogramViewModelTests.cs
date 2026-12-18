@@ -53,7 +53,7 @@ public sealed class AudiogramViewModelTests
         // Phase 5.4 members — plain settable properties; defaults match the store.
         public float AmbientSensitivityOffsetDb { get; set; }
         public int LastVolumePercent { get; set; } = 100;
-        public int MaxVolumePercent { get; set; } = 1500;
+        public int MaxVolumePercent { get; set; } = 3000;
         public float MaxEqBoostDb { get; set; } = 40f;
         public bool CompressionEnabled { get; set; } = true;
         public bool HowlGuardEnabled { get; set; } = true;

@@ -250,7 +250,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     // ---- Safety limits (Phase 5.4) -------------------------------------------
 
-    /// <summary>Master-volume ceiling, percent (100–1500). Persisted; also
+    /// <summary>Master-volume ceiling, percent (100–3000). Persisted; also
     /// narrows the gain stage immediately, so live audio obeys before the
     /// user ever leaves this page. Home re-reads the ceiling per clamp.</summary>
     [ObservableProperty]
@@ -265,7 +265,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     /// <summary>Live readout riding the master-volume ceiling's thumb —
-    /// "1500 %" at the shipped top. Western digits on every locale (CA1305,
+    /// "3000 %" at the shipped top. Western digits on every locale (CA1305,
     /// the same invariant-digits contract as the audiogram labels).</summary>
     public string VolumeCeilingText =>
         VolumeCeilingPercent.ToString(CultureInfo.InvariantCulture) + " %";

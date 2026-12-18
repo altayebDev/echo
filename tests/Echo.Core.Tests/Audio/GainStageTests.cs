@@ -1,11 +1,13 @@
 // tests/Echo.Core.Tests/Audio/GainStageTests.cs
 using Echo.Core.Audio.Pipeline;
+using Echo.Core.ViewModels;
 using Xunit;
 
 namespace Echo.Core.Tests.Audio;
 
 /// <summary>Phase 5.4 safety ceiling on the master gain: the instance
-/// Ceiling narrows the hard 15.0× bound, Gain clamps to it, lowering the
+/// Ceiling narrows the hard 30.0× bound (Patch 40 doubled the old 15.0×
+/// along with the volume slider), Gain clamps to it, lowering the
 /// ceiling clamps the CURRENT gain down in the same setter (a lowered limit
 /// must reach the live audio immediately), and nothing can ever exceed the
 /// hard bound — not the ceiling, not the gain.</summary>
@@ -32,12 +34,22 @@ public sealed class GainStageTests
     [Fact]
     public void Ceiling_cannot_exceed_the_hard_bound()
     {
-        var stage = new GainStage { Ceiling = 25f };
+        var stage = new GainStage { Ceiling = 45f };
 
         Assert.Equal(GainStage.MaxGain, stage.Ceiling);
 
-        stage.Gain = 25f;
+        stage.Gain = 45f;
         Assert.Equal(GainStage.MaxGain, stage.Gain);   // the hard bound still rules
+    }
+
+    [Fact]
+    public void The_hard_bound_matches_the_three_stage_slider()
+    {
+        // Patch 40's contract: the engine's hard ceiling and the UI's
+        // three-stage slider say the same thing — 3000 % is 30.0×, end to end.
+        Assert.Equal(3000, HomeViewModel.MaxVolumePercent);
+        Assert.Equal(3 * HomeViewModel.StageSpanPercent, HomeViewModel.MaxVolumePercent);
+        Assert.Equal(HomeViewModel.MaxVolumePercent / 100f, GainStage.MaxGain);
     }
 
     [Fact]
@@ -81,7 +93,7 @@ public sealed class GainStageTests
     public void Process_saturates_instead_of_wrapping()
     {
         var stage = new GainStage();
-        stage.Gain = 15f;                           // the hard ceiling
+        stage.Gain = 30f;                           // the hard ceiling
 
         short[] buffer = [-16000, 4000];
         stage.Process(buffer, buffer.Length);
@@ -136,7 +148,7 @@ public sealed class GainStageTests
     public void Duck_zero_mutes_even_at_full_gain()
     {
         var stage = new GainStage();
-        stage.Gain = 15f;
+        stage.Gain = 30f;                           // the hard ceiling
 
         stage.Duck = 0f;
 

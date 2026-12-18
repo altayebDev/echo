@@ -18,7 +18,7 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Text="What Echo is" FontWeight="SemiBold"/>
-          <TextBlock Text="Echo turns an Android phone and any headset into a personal sound amplifier. The microphone feeds a low-latency DSP pipeline — a 9-band equalizer (125 Hz – 8 kHz) shaped to your hearing, a master volume up to 1500 %, a feedback suppressor and a soft limiter — and the result plays into your headphones, wired or Bluetooth. Everything runs on the device; no audio ever leaves it."
+          <TextBlock Text="Echo turns an Android phone and any headset into a personal sound amplifier. The microphone feeds a low-latency DSP pipeline — a 9-band equalizer (125 Hz – 8 kHz) shaped to your hearing, a master volume up to 3000 %, a feedback suppressor and a soft limiter — and the result plays into your headphones, wired or Bluetooth. Everything runs on the device; no audio ever leaves it."
                      TextWrapping="Wrap" Opacity="0.8"/>
         </StackPanel>
       </Border>

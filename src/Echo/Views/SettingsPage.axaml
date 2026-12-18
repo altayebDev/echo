@@ -109,7 +109,7 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Text="Safety limits" FontWeight="SemiBold"/>
-          <TextBlock Text="Hard ceilings on how loud Echo can ever play. They persist across launches, apply to the live sound the moment you change them, and a hand-edited settings file can never widen them. Master volume: 100–1500 % (lowering it clamps the current volume too). EQ boost: caps how far any profile may boost a band above its flat level — cuts are never limited. The boost ceiling ships at 15 dB, the point the device report measured as the whistle line at full volume; raise it only while your headset stays quiet, and lower volume buys back headroom for higher boosts."
+          <TextBlock Text="Hard ceilings on how loud Echo can ever play. They persist across launches, apply to the live sound the moment you change them, and a hand-edited settings file can never widen them. Master volume: 100–3000 % (lowering it clamps the current volume too; Patch 40 doubled the range — a pre-40 ceiling parked at the old 1500 % top follows up to 3000 %). EQ boost: caps how far any profile may boost a band above its flat level — cuts are never limited. The boost ceiling ships at 15 dB, the point the device report measured as the whistle line at the era's full volume; raise it only while your headset stays quiet, and lower volume buys back headroom for higher boosts."
                      Opacity="0.7" TextWrapping="Wrap"/>
           <StackPanel Spacing="4">
             <!-- Ceiling readouts (Patch 31): the number this round asked
@@ -121,7 +121,7 @@
               <TextBlock Grid.Column="1" FontSize="12" Opacity="0.8"
                          Text="{Binding VolumeCeilingText}"/>
             </Grid>
-            <Slider Minimum="100" Maximum="1500" TickFrequency="100"
+            <Slider Minimum="100" Maximum="{x:Static vm:HomeViewModel.VolumeCeilingSliderMax}" TickFrequency="100"
                     Value="{Binding VolumeCeilingPercent}"/>
             <TextBlock FontSize="11" Opacity="0.6"
                        Text="The volume slider and its +10 buttons stop here."/>
@@ -149,7 +149,7 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Text="Signal chain" FontWeight="SemiBold"/>
-          <TextBlock Text="The amplification chain is more than volume: quiet-sound compression, the howl guard's notches, the automatic whistle dampening and the peak limiter each shape what reaches you — and each can take loudness away. Every one ships on; turn off any you do not want and the change is audible immediately, without stopping playback. With all four off the chain is plain EQ × volume: the full 1500 % loudness, and none of the protections."
+          <TextBlock Text="The amplification chain is more than volume: quiet-sound compression, the howl guard's notches, the automatic whistle dampening and the peak limiter each shape what reaches you — and each can take loudness away. Every one ships on; turn off any you do not want and the change is audible immediately, without stopping playback. With all four off the chain is plain EQ × volume: the full 3000 % loudness, and none of the protections."
                      Opacity="0.7" TextWrapping="Wrap"/>
           <ToggleSwitch Content="Peak limiter"
                         IsChecked="{Binding LimiterEnabled}"
@@ -174,7 +174,7 @@
                         IsVisible="{Binding HasHowlAutoDuck}"/>
           <TextBlock FontSize="11" Opacity="0.6" TextWrapping="Wrap"
                      IsVisible="{Binding HasHowlAutoDuck}"
-                     Text="When the whistle bank is crowded and the limiter rides its ceiling, the master volume ramps down 3 dB a second (to −12 dB) to break the loop — it holds until you touch the volume. Off means the volume never moves by itself; if the volume ever seemed to waste the 1500 %, this was the likely hand."
+                     Text="When the whistle bank is crowded and the limiter rides its ceiling, the master volume ramps down 3 dB a second (to −12 dB) to break the loop — it holds until you touch the volume. Off means the volume never moves by itself; if the volume ever seemed to waste the full 3000 %, this was the likely hand."
                      />
         </StackPanel>
       </Border>
